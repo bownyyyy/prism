@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-30
+
 ### Added
 - Assistant now keeps separate, searchable conversations. Pin, rename or archive a chat, ask questions in a dedicated note or topic thread, and save selected turns through an editable note proposal.
 - Notes now includes calendar reviews, dated backfill and a timeline by recording, event or creation time. Settings can help classify older notes, move them out of the library and restore them later.
