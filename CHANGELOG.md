@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-29
+
 ### Added
 - Quiet daily in-app OTA update checks in Settings with an optional HTTPS mirror, release notes, and resumable SHA-256 verified downloads.
 - Windows incremental file-level delta updates with automatic fallback to the full installer, guarded exit, and boot-crash rollback; Android pre-install validation of package ID, version code, and signing certificate via scoped `FileProvider`.
