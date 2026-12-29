@@ -52,6 +52,7 @@ void main() {
           if (click != null) await app.click(keyOf(click));
           FocusManager.instance.primaryFocus?.unfocus();
           await app.settle(loops: 7);
+          await app.waitForImages();
           expect(find.textContaining('暂时无法显示'), findsNothing);
           expect(find.textContaining('操作未完成'), findsNothing);
           if (route.startsWith('/graph')) expect(find.text(questionTitle), findsWidgets);

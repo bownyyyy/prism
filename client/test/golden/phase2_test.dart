@@ -71,6 +71,7 @@ void main() {
           }
           FocusManager.instance.primaryFocus?.unfocus();
           await app.settle(loops: 8);
+          await app.waitForImages();
           final boundary = tester.renderObject<RenderRepaintBoundary>(keyOf('phase2-root'));
           final image = await tester.runAsync(() => boundary.toImage(pixelRatio: dpr));
           try {

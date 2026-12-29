@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,8 @@ import 'package:prism_client/data/network/live_feed.dart';
 import 'package:prism_client/data/network/protocol.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/data/voice/xfyun_iat.dart';
+import 'package:prism_client/features/dynamic_views/workspace.dart';
+import 'package:prism_client/features/shared/media.dart';
 import 'package:prism_client/state/voice.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/platform/client_host.dart';
@@ -285,6 +288,61 @@ class PhaseApp {
     await tester.pump(const Duration(milliseconds: 420));
     await tester.pump();
     expect(tester.takeException(), isNull);
+  }
+
+  Future<void> waitForImages({int maxAttempts = 200}) async {
+    // Wait deterministically for every mounted async cover/thumbnail provider
+    // and every RawImage codec decode to finish before capturing goldens.
+    var cleanPasses = 0;
+    for (var i = 0; i < maxAttempts; i++) {
+      var pending = false;
+      for (final widget in tester.widgetList<ViewCover>(find.byType(ViewCover))) {
+        if (!widget.row.photo && widget.row.cover == null) continue;
+        final state = container.read(
+          coverProvider((
+            id: widget.row.id,
+            v: widget.row.version,
+            field: widget.row.photo ? null : widget.row.cover,
+          )),
+        );
+        if (state.isLoading) {
+          pending = true;
+          break;
+        }
+      }
+      if (!pending) {
+        for (final widget in tester.widgetList<PhotoThumb>(find.byType(PhotoThumb))) {
+          if (!widget.cached) continue;
+          final state = container.read(
+            mediaProvider((id: widget.id, version: widget.version, localOnly: true)),
+          );
+          if (state.isLoading) {
+            pending = true;
+            break;
+          }
+        }
+      }
+      if (!pending) {
+        for (final render in tester.renderObjectList<RenderImage>(find.byType(RawImage))) {
+          if (render.image == null) {
+            pending = true;
+            break;
+          }
+        }
+      }
+      if (!pending) {
+        cleanPasses++;
+        await tester.pump();
+        if (cleanPasses >= 2) return;
+        continue;
+      }
+      cleanPasses = 0;
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      });
+    }
+    await tester.pump();
   }
 
   Future<void> click(Finder finder) async {

@@ -62,6 +62,7 @@ void main() {
           if (prepare != null) await prepare(a, t);
           FocusManager.instance.primaryFocus?.unfocus();
           await a.settle(loops: 9);
+          await a.waitForImages();
           expect(find.textContaining('暂时无法显示'), findsNothing);
           expect(find.textContaining('操作未完成'), findsNothing);
           final boundary = t.renderObject<RenderRepaintBoundary>(keyOf('phase2-root'));
