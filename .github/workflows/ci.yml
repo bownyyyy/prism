@@ -38,7 +38,9 @@ jobs:
         working-directory: server
 
   client-test:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
     defaults:
       run:
         working-directory: client
@@ -61,13 +63,13 @@ jobs:
           flutter-version: '3.41.1'
           channel: stable
           cache: true
-      - run: python3 -m pip install -r tool/requirements-fonts.txt
+      - run: python -m pip install -r tool/requirements-fonts.txt
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test tool
       - run: flutter analyze
-      - run: python3 tool/check_ui_glyphs.py
-      - run: python3 tool/check_source.py source
-      - run: flutter test
+      - run: python tool/check_ui_glyphs.py
+      - run: python tool/check_source.py source
+      - run: flutter test --concurrency=2
       - run: dart test test/integration -r expanded
 
   android-unit-test:
@@ -86,22 +88,39 @@ jobs:
           channel: stable
           cache: true
       - name: Install the Android SDK components locked by the project
-        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | head -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - name: Write local.properties and provision the ignored Gradle wrapper
         working-directory: client
         run: |
           flutter pub get
           flutter build apk --config-only --flavor prod --target lib/main.dart
-      - run: ./gradlew test --console=plain
+      - run: chmod +x gradlew && ./gradlew test --console=plain
         working-directory: client/android
       - run: python3 client/tool/check_source.py gradle
 
   windows-native-test:
     runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: '3.41.1'

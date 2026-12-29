@@ -85,6 +85,11 @@ def safe(path, root):
     return path
 
 
+def version_sort_key(name):
+    return (bool(re.fullmatch(r'\d+(?:\.\d+)*', name)),
+            tuple(int(part) for part in re.findall(r'\d+', name)))
+
+
 def source_map():
     if os.environ.get('PRISM_REDIST'):
         crt = Path(os.environ['PRISM_REDIST'])
@@ -96,7 +101,7 @@ def source_map():
         candidates = [p for p in (Path(home) / 'VC/Redist/MSVC').glob('*/x64/Microsoft.VC*.CRT')
                       if all((p / name).is_file() for name in RUNTIME)]
         require(candidates, 'Missing x64 CRT. Set PRISM_REDIST.')
-        crt = max(candidates, key=lambda path: tuple(map(int, path.parents[1].name.split('.'))))
+        crt = max(candidates, key=lambda path: version_sort_key(path.parents[1].name))
     return {name: (crt if name in RUNTIME else RELEASE) / name for name in WIN_FILES}
 
 
@@ -104,7 +109,10 @@ def android_tools():
     sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT')
     require(sdk, 'Set ANDROID_HOME or ANDROID_SDK_ROOT')
     candidates = [p for p in (Path(sdk) / 'build-tools').glob('*')
-                  if re.fullmatch(r'\d+\.\d+\.\d+', p.name) and (p / 'lib/apksigner.jar').is_file()]
+                  if re.fullmatch(r'\d+\.\d+\.\d+', p.name)
+                  and (p / 'lib/apksigner.jar').is_file()
+                  and (p / executable('zipalign')).is_file()
+                  and (p / executable('aapt')).is_file()]
     require(candidates, 'Missing Android build tools')
     return max(candidates, key=lambda path: tuple(map(int, path.name.split('.'))))
 
