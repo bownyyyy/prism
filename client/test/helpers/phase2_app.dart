@@ -287,6 +287,22 @@ class PhaseApp {
     }
     await tester.pump(const Duration(milliseconds: 420));
     await tester.pump();
+    // A busy machine can still be writing the encrypted WAL after the
+    // virtual debounce has fired. Drain the actual request and any follow-up
+    // projections without advancing animation time or changing goldens.
+    // A response can clear pendingCalls before its broadcast change has
+    // reached Riverpod. Require two quiet UI frames across real event turns.
+    var quiet = 0;
+    for (var i = 0; i < 100 && quiet < 2; i++) {
+      final busy = worker.pendingCalls > 0;
+      await tester.runAsync(
+        () => Future<void>.delayed(busy ? const Duration(milliseconds: 6) : Duration.zero),
+      );
+      await tester.pump();
+      quiet = !busy && worker.pendingCalls == 0 ? quiet + 1 : 0;
+    }
+    // Paint post-frame state (for example a verified computation badge).
+    await tester.pump();
     expect(tester.takeException(), isNull);
   }
 

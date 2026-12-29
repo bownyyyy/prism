@@ -1,5 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:prism_client/shell/ui.dart';
+
+class NoteTriageEntry extends StatelessWidget {
+  const NoteTriageEntry({super.key});
+  @override
+  Widget build(BuildContext context) => SettingsRow(
+    '数据整理',
+    subtitle: '核对旧笔记的来源，查看和恢复已归档内容。',
+    action: PrismButton(
+      label: '笔记整理 ›',
+      style: PrismButtonStyle.secondary,
+      onPressed: () => context.go('/settings?tab=triage'),
+    ),
+  );
+}
 
 class SettingsBox extends StatelessWidget {
   const SettingsBox(this.title, {super.key, this.action, required this.children});

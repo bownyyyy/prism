@@ -7,7 +7,10 @@ import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/data/db/encrypted_db.dart';
 import 'package:prism_client/data/db/local_store.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
+import 'package:prism_client/domain/models/assistant.dart';
+import 'package:prism_client/domain/models/knowledge.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
+import 'package:prism_client/domain/models/record.dart';
 import 'package:test/test.dart';
 
 import '../helpers/vault.dart';
@@ -163,6 +166,140 @@ void main() {
       ]),
     );
   }
+
+  test('real core | independent chats, gateway proposals, locks and reversible archive', () async {
+    await start();
+    await pair();
+    await save(desktop, 'anchor', '河岸独有的散步路线');
+    final first = await desktop.send(const EnsureContextConversation('anchor', title: '月台'));
+    final other = await desktop.send(const CreateConversation(title: '独立会话'));
+    await desktop.send(UpdateConversation(first.id, first.v, pinned: true));
+    final source = await desktop.send(
+      SubmitCapture('a', const {'text': '月台交换'}, send: true, conversationId: first.id),
+    );
+    await desktop.send(
+      SubmitCapture('b', const {'text': '另一段对话'}, send: true, conversationId: other.id),
+    );
+    await desktop.send(
+      const SaveEdits([
+        Edit('memory', {'text': '散步偏好', 'tier': 'topic', 'topic': '旅行'}, id: 'preference'),
+      ]),
+    );
+    await desktop.send(const SyncLibrary());
+    final proposals = await core.request('proposals');
+    final adopt = proposals.string('adopt')!, local = proposals.string('local')!;
+    await phone.send(const SyncLibrary());
+    final chats = await phone.send(const LoadConversations());
+    expect(chats.first.id, first.id);
+    expect(chats.first.conversation.contextId, 'anchor');
+    expect(chats.first.pinned, isTrue);
+    final detail = await phone.send(LoadConversationDetail(first.id));
+    expect(detail.messages.single.id, source.id);
+    expect(detail.artifacts.where((a) => a.isNoteProposal), hasLength(3));
+    expect((await phone.send(LoadConversationDetail(other.id))).messages.single.text, '另一段对话');
+    final memory = await phone.send(const GetObject('preference')) as MemoryObject;
+    expect(memory.tier, MemoryTier.topic);
+    expect(memory.ownerLocked, isTrue);
+    await phone.send(
+      SaveEdits([
+        Edit(
+          'memory',
+          const {'tier': 'core', 'ownerLocked': false},
+          id: memory.id,
+          expected: memory.v,
+        ),
+      ]),
+    );
+    final note = await phone.send(AdoptNoteProposal(adopt, 1, text: '我在月台和朋友交换了书。'));
+    final private = await phone.send(
+      AdoptNoteProposal(local, 1, text: 'PRIVATE_CANARY', local: true),
+    );
+    await phone.send(DismissNoteProposal(proposals.string('dismiss')!, 1));
+    await phone.send(UpdateConversation(other.id, other.v, status: 'archived'));
+    await phone.send(const SyncLibrary());
+    await desktop.send(const SyncLibrary());
+    expect((await phone.send(const GetStatus())).pending, 0);
+    expect(await phone.send(const GetConflicts()), isEmpty);
+    final synced = await desktop.send(GetObject(note.id)) as RecordObject;
+    expect(synced.origin, RecordOrigin.conversationDistilled);
+    expect(synced.just, isTrue);
+    expect(synced.sourceConversationId, first.id);
+    expect(synced.refs.single.id, source.id);
+    expect(synced.text, note.text);
+    expect(await desktop.send(GetObject(private.id)), isNull);
+    expect(await phone.send(GetAdoptedNote(adopt)), note.id);
+    expect(await phone.send(GetAdoptedNote(local)), private.id);
+    expect(await desktop.send(GetAdoptedNote(local)), isNull);
+    expect((await desktop.send(GetObject(adopt)) as ArtifactObject).proposalStatus, 'adopted');
+    final accepted = await desktop.send(LoadConversationDetail(first.id));
+    expect(accepted.artifacts.map((a) => a.proposalStatus), ['adopted', 'adopted']);
+    expect((await desktop.send(const LoadConversations())).any((c) => c.id == other.id), isFalse);
+    expect((await desktop.send(GetObject(other.id)) as ConversationObject).archived, isTrue);
+    final unlocked = await desktop.send(const GetObject('preference')) as MemoryObject;
+    expect(unlocked.tier, MemoryTier.core);
+    expect(unlocked.ownerLocked, isFalse);
+    await core.request('settle');
+    expect(
+      (await desktop.send(const Recall('河岸独有的散步路线'))).items.map((e) => e.id),
+      contains('anchor'),
+    );
+    await phone.send(const ApplyNoteTriage([NoteTriageAction.softArchive('anchor', 1)]));
+    await phone.send(const SyncLibrary());
+    await desktop.send(const SyncLibrary());
+    expect(
+      (await desktop.send(const Recall('河岸独有的散步路线'))).items.map((e) => e.id),
+      isNot(contains('anchor')),
+    );
+    expect((await desktop.send(const ListArchivedNotes())).single.id, 'anchor');
+    await desktop.send(const ApplyNoteTriage([NoteTriageAction.restoreArchived('anchor', 2)]));
+    await desktop.send(const SyncLibrary());
+    await phone.send(const SyncLibrary());
+    expect(
+      (await phone.send(const Recall('河岸独有的散步路线'))).items.map((e) => e.id),
+      contains('anchor'),
+    );
+    // The voice orb can open a dedicated chat and send in one offline command.
+    final voice = await phone.send(
+      const SubmitCapture(
+        'voice:main',
+        {'text': '关于海风的提问'},
+        send: true,
+        conversationId: 'voice-chat',
+        createConversation: true,
+      ),
+    );
+    expect((await phone.send(const GetStatus())).pending, 1);
+    await phone.send(const SyncLibrary());
+    await desktop.send(const SyncLibrary());
+    final thread = await desktop.send(const LoadConversationDetail('voice-chat'));
+    expect(thread.messages.single.id, voice.id);
+    expect(thread.conversation.archived, isFalse);
+    expect(thread.conversation.title, '关于海风的提问');
+    final continuation = await desktop.send(
+      const CreateConversation(title: '续聊', draft: 'DRAFT_CANARY'),
+    );
+    await desktop.send(const SyncLibrary());
+    await phone.send(const SyncLibrary());
+    expect((await phone.send(LoadConversationDetail(continuation.id))).messages, isEmpty);
+    expect(await phone.send(GetDraft(DraftKeys.chat(continuation.id))), isNull);
+    expect(
+      (await desktop.send(GetDraft(DraftKeys.chat(continuation.id))))?['text'],
+      'DRAFT_CANARY',
+    );
+    await desktop.send(Erase(first.id));
+    await desktop.send(const SyncLibrary());
+    await phone.send(const SyncLibrary());
+    expect(await phone.send(GetObject(source.id)), isNull);
+    expect(await phone.send(GetObject(adopt)), isNull);
+    expect((await phone.send(GetObject(note.id)) as RecordObject).sourceConversationId, isNull);
+    final retained = await phone.send(GetObject(private.id)) as RecordObject;
+    expect(retained.text, 'PRIVATE_CANARY');
+    expect(retained.sourceConversationId, isNull);
+    expect(retained.evidence, isEmpty);
+    expect((await phone.send(GetHistory(private.id))).single.references(), isEmpty);
+    expect((await phone.send(LoadConversationDetail(other.id))).messages.single.text, '另一段对话');
+    await core.trace();
+  });
 
   test('real core | voice status, local fallback, private export, quota and revocation', () async {
     await start();
@@ -462,6 +599,20 @@ void main() {
       expect((await desktop.send(const GetMedia('media', 2))).photo, photo);
       expect((await phone.send(const GetMedia('media', 2))).files.single, file);
       expect((await phone.send(const GetMedia('media', 2))).photos.single, photo);
+      await phone.send(const ApplyNoteTriage([NoteTriageAction.softArchive('media', 2)]));
+      await phone.send(const SyncLibrary());
+      await desktop.send(const SyncLibrary());
+      expect((await desktop.send(const ListArchivedNotes())).single.id, 'media');
+      expect((await desktop.send(const GetObject('media')))!.data['custom'], {'a': '未知字段'});
+      final retained = await desktop.send(const GetMedia('media', 3));
+      expect(retained.photo, photo);
+      expect(retained.photos.single, photo);
+      expect(retained.files.single, file);
+      await phone.send(const ApplyNoteTriage([NoteTriageAction.restoreArchived('media', 3)]));
+      await phone.send(const SyncLibrary());
+      await desktop.send(const SyncLibrary());
+      expect((await desktop.send(const GetObject('media')) as RecordObject).archived, isFalse);
+      expect((await desktop.send(const GetMedia('media', 4))).photo, photo);
     },
   );
 

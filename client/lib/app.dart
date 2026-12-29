@@ -58,7 +58,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           route('/today', (_) => const TodayScreen(), key: 'today'),
           route('/capture', (_) => const TodayScreen(), key: 'today'),
           route('/notes', (_) => const NotesScreen(), key: 'library'),
-          route('/notes/write', (_) => const WritingScreen()),
+          route(
+            '/notes/write',
+            (s) => WritingScreen(
+              key: ValueKey(s.uri.queryParameters['date']),
+              date: s.uri.queryParameters['date'],
+            ),
+          ),
           route('/notes/:id', (s) => NotesScreen(id: s.pathParameters['id']), key: 'library'),
           route('/graph', (_) => const GraphScreen()),
           route('/assistant', (_) => const AssistantScreen()),

@@ -9,6 +9,30 @@ import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/state/session.dart';
 
+enum NoteViewMode { list, calendar, timeline }
+
+final noteViewProvider = StateProvider<NoteViewMode>((ref) => NoteViewMode.list);
+final reviewDayProvider = StateProvider<DateTime>((ref) {
+  final now = ref.read(clockProvider).now;
+  return DateTime(now.year, now.month, now.day);
+});
+final calendarProvider = StateNotifierProvider.autoDispose
+    .family<ProjectionReader<NoteCalendarMonth>, AsyncValue<NoteCalendarMonth>, (int, int)>(
+      (ref, month) => ProjectionReader(
+        ref.watch(libraryProvider),
+        () => GetNoteCalendarMonth(month.$1, month.$2),
+        projectionTypes,
+      ),
+    );
+final dayReviewProvider = StateNotifierProvider.autoDispose
+    .family<ProjectionReader<DayReview>, AsyncValue<DayReview>, DateTime>(
+      (ref, day) =>
+          ProjectionReader(ref.watch(libraryProvider), () => GetDayReview(day), projectionTypes),
+    );
+final timelineProvider = ChangeNotifierProvider<NotesController>(
+  (ref) => NotesController(ref.watch(libraryProvider)),
+);
+
 final notesProvider = ChangeNotifierProvider<NotesController>(
   (ref) => NotesController(ref.watch(libraryProvider)),
 );
@@ -57,6 +81,13 @@ class NotesController extends ChangeNotifier {
   bool semantic = false, busy = false, more = false, searching = false;
   String query = '';
   NoteFilter filter = NoteFilter.all;
+  String dimension = NoteDimension.expressed;
+  void changeDimension(String value) {
+    if (dimension == value) return;
+    dimension = value;
+    unawaited(_load());
+  }
+
   double offset = 0;
   List<NoteRow> rows = const [];
   int? total;
@@ -151,6 +182,7 @@ class NotesController extends ChangeNotifier {
           GetNotePage(
             query: query,
             filter: filter,
+            dimension: dimension,
             offset: next.length,
             anchors: semantic ? _recall?.items : null,
           ),

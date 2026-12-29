@@ -187,7 +187,11 @@ void main() {
         await app.key(LogicalKeyboardKey.escape, ctrl: false);
         expect(app.path, '/today');
         if (!mobile) {
-          await app.click(find.text('AI 助手').first);
+          await app.click(keyOf('nav-/assistant'));
+          expect(app.path, '/assistant');
+          expect(keyOf('chat-search'), findsOneWidget);
+          await app.click(find.text('任务 1'));
+          await app.click(keyOf('queue-asking'));
           expect(app.path, contains('work=asking'));
           expect(t.widget<TextField>(fieldWithin('reply-field')).focusNode!.hasFocus, isTrue);
         }
@@ -204,7 +208,7 @@ void main() {
     expect(find.text('发送回答'), findsNothing);
     await t.binding.handlePopRoute();
     await app.settle();
-    expect(app.path, '/assistant');
+    expect(app.path, '/assistant?tab=tasks');
     expect(keyOf('reply-card'), findsOneWidget);
   }, mobile: true);
   phase3Test(

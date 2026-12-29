@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/data/db/dao_objects.dart';
+import 'package:prism_client/domain/models/record.dart';
+import 'package:prism_client/design_system/components/prism_markdown.dart';
 import 'package:prism_client/design_system/components/prism_omnibox.dart';
 import 'package:prism_client/features/shared/media.dart';
 import 'package:prism_client/shell/ui.dart';
@@ -12,14 +15,22 @@ import 'package:prism_client/state/capture.dart';
 import 'package:prism_client/state/session.dart';
 
 class MainComposer extends ConsumerStatefulWidget {
-  const MainComposer({super.key});
+  const MainComposer({super.key, this.conversationId, this.onSent});
+  final String? conversationId;
+  final VoidCallback? onSent;
   @override
   ConsumerState<MainComposer> createState() => _MainComposerState();
 }
 
 class _MainComposerState extends ConsumerState<MainComposer> {
-  late final _draft = ref.read(captureProvider(DraftKeys.main));
-  late final _text = TextEditingController(text: _draft.text);
+  bool get _chat => widget.conversationId != null;
+  late final _key = _chat ? DraftKeys.chat(widget.conversationId!) : DraftKeys.main;
+  late final _draft = ref.read(captureProvider(_key));
+  late final _text = PrismMarkdownEditingController(
+    text: _draft.text,
+    mode: _chat ? PrismMarkdownMode.chat : PrismMarkdownMode.reading,
+  );
+  bool _loaded = false;
   final _focus = FocusNode();
   bool _hadKeyboard = false;
 
@@ -62,12 +73,22 @@ class _MainComposerState extends ConsumerState<MainComposer> {
     super.dispose();
   }
 
-  Future<void> _submit(bool send) async {
+  Future<void> _submit() async {
+    final send = _chat;
     final editing = _text.value;
     if (editing.isComposingRangeValid && !editing.composing.isCollapsed) return;
-    final saved = await attempt(context, () => _draft.submit(send: send));
+    final saved = await attempt(
+      context,
+      () => _draft.submit(
+        send: send,
+        conversationId: widget.conversationId ?? PrismConstants.mainConversationId,
+        origin: send ? null : RecordOrigin.personal,
+        expressed: send ? null : ref.read(clockProvider).utcIso(),
+      ),
+    );
     if (!mounted || saved == null) return;
     _text.clear();
+    if (send) widget.onSent?.call();
     if (!send) notice(context, saved.local ? '已存为仅本机笔记' : '已存为笔记');
     if (context.handset) {
       _focus.unfocus();
@@ -82,33 +103,39 @@ class _MainComposerState extends ConsumerState<MainComposer> {
 
   @override
   Widget build(BuildContext context) {
-    final draft = ref.watch(captureProvider(DraftKeys.main));
+    final draft = ref.watch(captureProvider(_key));
+    if (draft.ready && !_loaded) {
+      _loaded = true;
+      if (_text.text != draft.text) _text.text = draft.text;
+    }
     final mobile = context.handset;
     final t = context.prism;
+    void voice() => unawaited(
+      openVoiceSheet(
+        context,
+        insert: (text) {
+          if (!mounted) return;
+          final selection = _text.selection;
+          final a = selection.isValid ? selection.start : _text.text.length;
+          final b = selection.isValid ? selection.end : a;
+          _text.value = TextEditingValue(
+            text: _text.text.replaceRange(a, b, text),
+            selection: TextSelection.collapsed(offset: a + text.length),
+          );
+          focusEditor(_focus);
+        },
+      ),
+    );
     final box = PrismOmnibox(
+      mode: _chat ? PrismComposerMode.chat : PrismComposerMode.note,
       controller: _text,
       focusNode: _focus,
-      busy: draft.busy,
-      onSend: (_) => unawaited(_submit(true)),
-      onSave: (_, {required localOnly}) => unawaited(_submit(false)),
+      busy: !draft.ready || draft.busy,
+      onSend: (_) => unawaited(_submit()),
+      onSave: (_, {required localOnly}) => unawaited(_submit()),
       localOnly: draft.local,
       onLocalOnlyChanged: (v) => draft.update({'local': v}),
-      onVoice: () => unawaited(
-        openVoiceSheet(
-          context,
-          insert: (text) {
-            if (!mounted) return;
-            final selection = _text.selection;
-            final a = selection.isValid ? selection.start : _text.text.length;
-            final b = selection.isValid ? selection.end : a;
-            _text.value = TextEditingValue(
-              text: _text.text.replaceRange(a, b, text),
-              selection: TextSelection.collapsed(offset: a + text.length),
-            );
-            focusEditor(_focus);
-          },
-        ),
-      ),
+      onVoice: voice,
       onAttach: _attach,
       attachment: draft.attachment,
       onRemoveAttachment: () => draft.update({}, clearMedia: true),
@@ -154,31 +181,31 @@ class _MainComposerState extends ConsumerState<MainComposer> {
                           control: true,
                           includeRepeats: false,
                         ): () =>
-                            unawaited(_submit(true)),
+                            unawaited(_submit()),
                         const SingleActivator(
                           LogicalKeyboardKey.enter,
                           control: true,
                           shift: true,
                           includeRepeats: false,
                         ): () =>
-                            unawaited(_submit(false)),
+                            unawaited(_submit()),
                       },
                       child: TextField(
                         controller: _text,
                         focusNode: _focus,
-                        readOnly: draft.busy,
-                        canRequestFocus: !draft.busy,
+                        readOnly: !draft.ready || draft.busy,
+                        canRequestFocus: draft.ready && !draft.busy,
                         minLines: 1,
                         maxLines: 4,
                         style: PrismTypography.input.copyWith(color: t.ink1),
                         keyboardType: TextInputType.multiline,
                         textInputAction: TextInputAction.newline,
                         decoration: InputDecoration.collapsed(
-                          hintText: context.scale > 1.15
-                              ? (draft.local ? '仅本机笔记…' : '输入消息…')
+                          hintText: _chat
+                              ? '发消息给 AI 助手…'
                               : draft.local
-                              ? '写一条仅存本机的笔记…'
-                              : '输入消息，或点右下角语音…',
+                              ? '仅本机笔记…'
+                              : '随手记下这一刻…',
                           hintStyle: PrismTypography.input.copyWith(color: t.ink3),
                         ),
                       ),
@@ -189,7 +216,7 @@ class _MainComposerState extends ConsumerState<MainComposer> {
                       touch: true,
                       onTap: draft.busy ? null : () => focusEditor(_focus),
                       padding: const EdgeInsets.all(5),
-                      child: label('存笔记', medium: true, color: t.ink2),
+                      child: label(_chat ? '发送' : '存笔记', medium: true, color: t.ink2),
                     ),
                 ],
               ),
@@ -206,28 +233,35 @@ class _MainComposerState extends ConsumerState<MainComposer> {
                           label: '添加附件或照片',
                           onPressed: draft.busy ? null : _attach,
                         ),
-                        PrismFilterChip(
-                          label: '仅本机',
-                          selected: draft.local,
-                          onSelected: (v) => draft.update({'local': v}),
+                        PrismIconButton(
+                          icon: PrismIcons.microphone,
+                          label: '语音输入',
+                          onPressed: !draft.ready || draft.busy ? null : voice,
                         ),
+                        if (!_chat)
+                          PrismFilterChip(
+                            label: '仅本机',
+                            selected: draft.local,
+                            onSelected: (v) => draft.update({'local': v}),
+                          ),
                       ],
                     ),
                     Wrap(
                       spacing: 5,
                       children: [
-                        PrismButton(
-                          label: '存笔记',
-                          style: PrismButtonStyle.secondary,
-                          pill: true,
-                          onPressed: draft.canSave ? () => _submit(false) : null,
-                        ),
-                        PrismButton(
-                          label: '发送',
-                          trailing: PrismIcons.arrowUp,
-                          pill: true,
-                          onPressed: draft.canSend ? () => _submit(true) : null,
-                        ),
+                        if (!_chat)
+                          PrismButton(
+                            label: '存笔记',
+                            pill: true,
+                            onPressed: draft.canSave ? _submit : null,
+                          ),
+                        if (_chat)
+                          PrismButton(
+                            label: '发送',
+                            trailing: PrismIcons.arrowUp,
+                            pill: true,
+                            onPressed: draft.canSend ? _submit : null,
+                          ),
                       ],
                     ),
                   ],
@@ -235,7 +269,7 @@ class _MainComposerState extends ConsumerState<MainComposer> {
             ],
           ),
         );
-        return EditorTarget(focus: _focus, enabled: !draft.busy, child: surface);
+        return EditorTarget(focus: _focus, enabled: draft.ready && !draft.busy, child: surface);
       },
     );
     return CaptureDrop(

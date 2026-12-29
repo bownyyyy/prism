@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:prism_client/core/clock.dart';
 import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/core/ids.dart';
 import 'package:prism_client/data/db/dao_objects.dart';
@@ -43,6 +44,8 @@ part 'runtime.dart';
 part 'voice_requests.dart';
 part 'workspace_requests.dart';
 part 'capture_requests.dart';
+part 'conversation_requests.dart';
+part 'triage_requests.dart';
 part 'graph_requests.dart';
 part 'assistant_requests.dart';
 part 'ledger_requests.dart';

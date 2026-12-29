@@ -5,7 +5,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/core/ids.dart';
+import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
@@ -209,7 +211,14 @@ class CaptureController extends ChangeNotifier {
     }
   }
 
-  Future<PrismObject?> submit({required bool send, SourceRef? source}) async {
+  Future<PrismObject?> submit({
+    required bool send,
+    SourceRef? source,
+    String conversationId = PrismConstants.mainConversationId,
+    RecordOrigin? origin,
+    bool createConversation = false,
+    String? expressed,
+  }) async {
     if (!(send ? canSend : canSave)) return null;
     busy = true;
     error = null;
@@ -217,7 +226,16 @@ class CaptureController extends ChangeNotifier {
     try {
       await ensureSaved();
       final saved = await library.request(
-        SubmitCapture(key, _header, send: send, source: source, opId: PrismIds.operationId()),
+        SubmitCapture(
+          key,
+          {..._header, 'expressed': ?expressed},
+          send: send,
+          createConversation: createConversation,
+          source: source,
+          conversationId: conversationId,
+          origin: origin,
+          opId: PrismIds.operationId(),
+        ),
       );
       _header = const {};
       _dirty = false;

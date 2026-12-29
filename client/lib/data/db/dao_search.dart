@@ -5,7 +5,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 /// Wire offsets and snippet offsets are code points. Convert to UTF-16 only
 /// at the boundary where a Dart substring or editor selection is required.
-final class Passage {
+final class Passage implements Pattern {
   const Passage(this.start, this.end);
   final int start;
   final int end;
@@ -36,6 +36,22 @@ final class Passage {
   String extract(String text) {
     final range = units(text);
     return text.substring(range.start, range.end);
+  }
+
+  /// A passage is an anchored pattern, not a substring search. This exposes
+  /// exactly the requested occurrence to generic text and design widgets
+  /// without coupling them to SQLite or the recall protocol.
+  @override
+  Iterable<Match> allMatches(String string, [int start = 0]) sync* {
+    RangeError.checkValueInInterval(start, 0, string.length, 'start');
+    final range = units(string);
+    if (range.start >= start) yield _PassageMatch(this, string, range.start, range.end);
+  }
+
+  @override
+  Match? matchAsPrefix(String string, [int start = 0]) {
+    final match = allMatches(string, start).firstOrNull;
+    return match?.start == start ? match : null;
   }
 
   /// Search the original text. Normalizing or lowercasing it first would
@@ -72,6 +88,28 @@ final class Passage {
   }
 }
 
+final class _PassageMatch implements Match {
+  const _PassageMatch(this.pattern, this.input, this.start, this.end);
+  @override
+  final Passage pattern;
+  @override
+  final String input;
+  @override
+  final int start, end;
+  @override
+  int get groupCount => 0;
+  @override
+  String group(int group) {
+    RangeError.checkValueInInterval(group, 0, 0, 'group');
+    return input.substring(start, end);
+  }
+
+  @override
+  String operator [](int group) => this.group(group);
+  @override
+  List<String> groups(List<int> groupIndices) => groupIndices.map(group).toList();
+}
+
 final class SearchHit {
   const SearchHit(
     this.id,
@@ -100,11 +138,58 @@ final class DaoSearch {
     String? type = 'record',
     int limit = 32,
     int offset = 0,
+    bool excludeArchived = true,
+    bool Function(String id)? visible,
+  }) {
+    if (limit < 1 || limit > 256 || offset < 0) throw ArgumentError('Invalid page');
+    final result = <SearchHit>[];
+    var skip = offset;
+    _matches(
+      raw,
+      type: type,
+      excludeArchived: excludeArchived,
+      visible: visible,
+      accept: (hit, _) {
+        if (skip > 0) {
+          skip--;
+        } else {
+          result.add(hit);
+        }
+        return result.length == limit;
+      },
+    );
+    return List.unmodifiable(result);
+  }
+
+  /// Group after applying visibility. A long thread must not displace a
+  /// different conversation whose only matching turn is much older.
+  Map<String, SearchHit> findConversations(String raw, {bool Function(String id)? visible}) {
+    final found = <String, SearchHit>{};
+    _matches(
+      raw,
+      chat: true,
+      visible: visible,
+      accept: (hit, thread) {
+        final id = hit.type == 'conversation' ? hit.id : thread;
+        if (id != null && !found.containsKey(id) && (visible == null || visible(id))) {
+          found[id] = hit;
+        }
+        return false;
+      },
+    );
+    return found;
+  }
+
+  void _matches(
+    String raw, {
+    required bool Function(SearchHit hit, String? thread) accept,
+    String? type,
+    bool chat = false,
+    bool excludeArchived = true,
     bool Function(String id)? visible,
   }) {
     final query = raw.trim();
-    if (query.isEmpty || query.contains('\x00')) return const [];
-    if (limit < 1 || limit > 256 || offset < 0) throw ArgumentError('Invalid page');
+    if (query.isEmpty || query.contains('\x00')) return;
     final trigram = query.runes.take(3).length == 3;
     // SQLite lower() folds ASCII only. For a short cased Unicode query
     // stream candidates once and apply the original-text Dart matcher.
@@ -115,53 +200,52 @@ final class DaoSearch {
         : unicodeScan
         ? '1'
         : '(instr(lower(f.title),lower(?))>0 OR instr(lower(f.body),lower(?))>0)';
-    final filter = type == null ? '' : 'AND h.type=?';
+    final filter = [
+      if (chat) "AND h.type IN ('conversation','message')",
+      if (type != null) 'AND h.type=?',
+      if (excludeArchived && !chat && (type == null || type == 'record'))
+        r"AND (h.type<>'record' OR coalesce(json_extract(h.data_json,'$.archived'),0)=0)",
+    ].join(' ');
     final parameters = <Object?>[
       if (trigram) '"${query.replaceAll('"', '""')}"' else if (!unicodeScan) ...[query, query],
       ?type,
     ];
-    final out = <SearchHit>[];
-    var skip = offset;
     // Keep bodies out of the sort. A common trigram may match every note.
     // Materialize only the ordered row ids, then fetch text lazily until the
     // requested number of visible matches has been reached.
-    final statement = _db.prepare('''SELECT hit.id,hit.type,hit.v,body.title,body.body
-        FROM (SELECT h.rowid AS n,h.id,h.type,h.v
+    final thread = chat ? r"json_extract(h.data_json,'$.conversationId')" : 'NULL';
+    final statement = _db.prepare('''SELECT hit.id,hit.type,hit.v,hit.thread,body.title,body.body
+        FROM (SELECT h.rowid AS n,h.id,h.type,h.v,$thread AS thread
           FROM objects_fts f JOIN objects_head h ON h.rowid=f.rowid
           WHERE $predicate AND h.deleted=0 $filter ORDER BY h.updated DESC,h.id LIMIT -1
         ) hit CROSS JOIN objects_fts body ON body.rowid=hit.n''');
     try {
       final rows = statement.selectCursor(parameters);
-      while (out.length < limit && rows.moveNext()) {
+      while (rows.moveNext()) {
         final row = rows.current;
         final id = row['id']! as String;
         for (final field in ['body', 'title']) {
+          if (chat && (row['type'] == 'message') != (field == 'body')) continue;
           final text = row[field] as String? ?? '';
           final hit = Passage.locate(text, query);
           if (hit == null) continue;
           if (visible != null && !visible(id)) break;
-          if (skip > 0) {
-            skip--;
-            break;
-          }
           final excerpt = hit.snippet(text);
-          out.add(
-            SearchHit(
-              id,
-              row['v']! as int,
-              row['type']! as String,
-              field,
-              hit,
-              excerpt.text,
-              excerpt.start,
-            ),
+          final match = SearchHit(
+            id,
+            row['v']! as int,
+            row['type']! as String,
+            field,
+            hit,
+            excerpt.text,
+            excerpt.start,
           );
+          if (accept(match, row['thread'] as String?)) return;
           break;
         }
       }
     } finally {
       statement.close();
     }
-    return List.unmodifiable(out);
   }
 }

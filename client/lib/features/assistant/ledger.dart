@@ -366,7 +366,7 @@ class _Detail extends StatelessWidget {
     final t = context.prism, e = item.event;
     final path = item.title == null || e.type == null || e.targetId == null
         ? null
-        : linkedPath(e.type!, e.targetId!);
+        : linkedPath(e.type!, e.targetId!, conversationId: item.conversationId);
     final fields = {
       for (final f in item.fields)
         const {

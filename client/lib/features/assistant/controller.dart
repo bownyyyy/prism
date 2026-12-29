@@ -1,7 +1,48 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/activity.dart';
+import 'package:prism_client/domain/models/knowledge.dart';
 import 'package:prism_client/state/session.dart';
+
+typedef ChatFilter = ({String query, bool archived, int limit});
+final conversationsProvider = StateNotifierProvider.autoDispose
+    .family<
+      ProjectionReader<List<ConversationSummary>>,
+      AsyncValue<List<ConversationSummary>>,
+      ChatFilter
+    >(
+      (ref, k) => ProjectionReader(
+        ref.watch(libraryProvider),
+        () => LoadConversations(
+          query: k.query,
+          includeArchived: k.archived,
+          archivedOnly: k.archived,
+          limit: k.limit,
+        ),
+        projectionTypes,
+      ),
+    );
+
+typedef ChatPage = ({String id, int offset, String? anchor});
+final conversationProvider = StateNotifierProvider.autoDispose
+    .family<ProjectionReader<ConversationDetail>, AsyncValue<ConversationDetail>, ChatPage>(
+      (ref, k) => ProjectionReader(
+        ref.watch(libraryProvider),
+        () => LoadConversationDetail(k.id, offset: k.offset, anchor: k.anchor),
+        projectionTypes,
+        id: k.id,
+      ),
+    );
+
+final adoptedNoteProvider = StateNotifierProvider.autoDispose
+    .family<ProjectionReader<String?>, AsyncValue<String?>, String>(
+      (ref, id) => ProjectionReader(
+        ref.watch(libraryProvider),
+        () => GetAdoptedNote(id),
+        projectionTypes,
+        id: id,
+      ),
+    );
 
 final lastModelProvider =
     StateNotifierProvider.autoDispose<ProjectionReader<Activity?>, AsyncValue<Activity?>>(
@@ -37,10 +78,14 @@ final taskProvider = StateNotifierProvider.autoDispose
     );
 
 final governanceProvider = StateNotifierProvider.autoDispose
-    .family<ProjectionReader<Governance>, AsyncValue<Governance>, ({bool retired, int limit})>(
+    .family<
+      ProjectionReader<Governance>,
+      AsyncValue<Governance>,
+      ({bool retired, int limit, MemoryTier? tier})
+    >(
       (ref, k) => ProjectionReader(
         ref.watch(libraryProvider),
-        () => LoadGovernance(retired: k.retired, limit: k.limit),
+        () => LoadGovernance(retired: k.retired, limit: k.limit, tier: k.tier),
         projectionTypes,
       ),
     );

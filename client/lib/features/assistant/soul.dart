@@ -12,6 +12,8 @@ import 'package:prism_client/features/assistant/controller.dart';
 import 'package:prism_client/features/assistant/labels.dart';
 import 'package:prism_client/features/assistant/reply.dart';
 import 'package:prism_client/features/shared/linked_objects.dart';
+import 'package:prism_client/features/shared/text_prompt.dart';
+import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
 
@@ -22,11 +24,30 @@ class SoulScreen extends ConsumerStatefulWidget {
 }
 
 class _SoulScreenState extends ConsumerState<SoulScreen> {
-  bool _retired = false;
+  MemoryTier? _tier = MemoryTier.core;
+  bool get _retired => _tier == null;
+
+  Future<void> _addMemory() async {
+    final text = await sheetDialog<String>(
+      context,
+      const TextPrompt('添加个人原则/认知', hint: '希望 AI 长期记住什么？', lines: 8, action: '添加'),
+    );
+    if (text == null || !mounted) return;
+    final result = await attempt(
+      context,
+      () => ref
+          .read(libraryProvider)
+          .save(
+            Edit('memory', {'text': text, 'tier': 'core', 'status': 'active', 'ownerLocked': true}),
+          ),
+    );
+    if (mounted && result != null) setState(() => _tier = MemoryTier.core);
+  }
+
   int _limit = 24;
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(governanceProvider((retired: _retired, limit: _limit)));
+    final state = ref.watch(governanceProvider((retired: _retired, limit: _limit, tier: _tier)));
     final data = state.valueOrNull;
     final soul = ref.watch(objectProvider('soul'));
     if (soul.hasError || state.hasError) return NoticeView(failureText(soul.error ?? state.error!));
@@ -60,22 +81,34 @@ class _SoulScreenState extends ConsumerState<SoulScreen> {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        Text('协作记忆', style: PrismTypography.cardTitle),
-                        Wrap(
-                          spacing: 5,
-                          runSpacing: 5,
-                          children: [
-                            for (final off in [false, true])
-                              PrismFilterChip(
-                                label: off ? '已停用' : '生效中',
-                                selected: _retired == off,
-                                onSelected: (_) => setState(() {
-                                  _retired = off;
-                                  _limit = 24;
-                                }),
-                              ),
-                          ],
+                        Text('认知与记忆', style: PrismTypography.cardTitle),
+                        PrismButton(
+                          label: '添加个人原则/认知',
+                          leading: PrismIcons.plus,
+                          style: PrismButtonStyle.secondary,
+                          onPressed: _addMemory,
                         ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 6,
+                      children: [
+                        for (final (tier, title, count) in [
+                          (MemoryTier.core, '核心认知', data?.coreCount),
+                          (MemoryTier.topic, '专题认知', data?.topicCount),
+                          (MemoryTier.clue, '检索线索', data?.clueCount),
+                          (null, '已归档', data?.archivedCount),
+                        ])
+                          PrismFilterChip(
+                            key: ValueKey('tier-${tier?.name ?? 'archived'}'),
+                            label: count == null ? title : '$title $count',
+                            selected: _tier == tier,
+                            onSelected: (_) => setState(() {
+                              _tier = tier;
+                              _limit = 24;
+                            }),
+                          ),
                       ],
                     ),
                     if (data != null && data.memories.isEmpty)
@@ -499,6 +532,20 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
     super.dispose();
   }
 
+  Future<void> _move() async {
+    final m = widget.item;
+    final topic = await sheetDialog<String>(
+      context,
+      TextPrompt('移入专题', initial: m.topic ?? '', hint: '专题名称'),
+    );
+    if (!mounted || topic == null) return;
+    if (widget.item.v != m.v) {
+      notice(context, '内容已更新，请重新核对。');
+      return;
+    }
+    await _save({'tier': 'topic', 'topic': topic});
+  }
+
   Future<void> _save(Json fields) async {
     if (_busy) return;
     final m = widget.item;
@@ -532,6 +579,20 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 5,
         children: [
+          if (m.ownerLocked || m.topic != null)
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if (m.ownerLocked)
+                  const PrismStatusPill(
+                    label: '已锁定',
+                    icon: PrismIcons.lock,
+                    status: PrismStatus.neutral,
+                  ),
+                if (m.topic != null) PrismStatusPill(label: m.topic!, status: PrismStatus.neutral),
+              ],
+            ),
           if (_editing)
             Field(
               key: const ValueKey('memory-edit'),
@@ -590,6 +651,30 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
                               _base = m.v;
                               _editing = true;
                             }),
+                    ),
+                    PrismButton(
+                      label: m.ownerLocked ? '解锁' : '锁定',
+                      style: PrismButtonStyle.ghost,
+                      onPressed: _busy ? null : () => _save({'ownerLocked': !m.ownerLocked}),
+                    ),
+                    if (!widget.retired && m.tier != MemoryTier.topic)
+                      PrismButton(
+                        label: '移入专题',
+                        style: PrismButtonStyle.ghost,
+                        onPressed: _busy ? null : _move,
+                      ),
+                    if (!widget.retired && m.tier != MemoryTier.core)
+                      PrismButton(
+                        label: '升为核心',
+                        style: PrismButtonStyle.ghost,
+                        onPressed: _busy
+                            ? null
+                            : () => _save({'tier': 'core', 'status': 'active', 'topic': null}),
+                      ),
+                    PrismButton(
+                      label: '在图谱中查看',
+                      style: PrismButtonStyle.ghost,
+                      onPressed: () => navigate(context, ref, graphPath(m.id)),
                     ),
                     PrismButton(
                       label: widget.retired ? '恢复' : '停用',

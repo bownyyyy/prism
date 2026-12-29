@@ -38,7 +38,9 @@ final class EncryptedDb {
       db.execute('PRAGMA busy_timeout=5000');
       // Verify key and schema version before allowing any writes or migration.
       final current = db.userVersion;
-      if (current != 0 && current != 2) throw StateError('Unsupported database version');
+      if (current != 0 && current != 2 && current != 3) {
+        throw StateError('Unsupported database version');
+      }
       final mode = db.select('PRAGMA journal_mode=WAL').single.values.first;
       if (mode != 'wal') throw StateError('WAL unavailable');
       db.execute('''
@@ -51,6 +53,14 @@ final class EncryptedDb {
         throw StateError('Secure deletion unavailable');
       }
       if (current == 0) db.execute(_schema);
+      if (current < 3) {
+        try {
+          db.execute(_upgradeToV3);
+        } catch (_) {
+          if (!db.autocommit) db.execute('ROLLBACK');
+          rethrow;
+        }
+      }
       final mediaKey = Uint8List.fromList(
         Hmac(sha256, key).convert(utf8.encode('Prism.Next/v2/media/aes-gcm')).bytes,
       );
@@ -109,6 +119,45 @@ final class EncryptedDb {
     handle.close();
   }
 }
+
+// Preserve the v2 cipher, FTS rowids, media paths, outbox and immutable history.
+// Some v2 clients already retained these fields as unknown wire extensions.
+const _upgradeToV3 = r'''
+BEGIN IMMEDIATE;
+CREATE INDEX IF NOT EXISTS record_expressed ON objects_head(
+  coalesce(json_extract(data_json,'$.archived'),0),
+  coalesce(json_extract(data_json,'$.expressed'),created) DESC)
+  WHERE type='record' AND deleted=0;
+CREATE INDEX IF NOT EXISTS record_occurred ON objects_head(
+  coalesce(json_extract(data_json,'$.archived'),0),
+  coalesce(json_extract(data_json,'$.occurred.start'),json_extract(data_json,'$.occurred'),
+           json_extract(data_json,'$.expressed'),created) DESC)
+  WHERE type='record' AND deleted=0;
+CREATE INDEX IF NOT EXISTS record_created ON objects_head(
+  coalesce(json_extract(data_json,'$.archived'),0),created DESC)
+  WHERE type='record' AND deleted=0;
+CREATE INDEX IF NOT EXISTS conversation_context ON objects_head(
+  json_extract(data_json,'$.contextId'),updated DESC)
+  WHERE type='conversation' AND deleted=0;
+CREATE INDEX IF NOT EXISTS conversation_recent ON objects_head(
+  coalesce(json_extract(data_json,'$.status'),'active'),
+  coalesce(json_extract(data_json,'$.pinned'),0) DESC,updated DESC)
+  WHERE type='conversation' AND deleted=0;
+CREATE INDEX IF NOT EXISTS memory_tier ON objects_head(json_extract(data_json,'$.tier'),updated DESC)
+  WHERE type='memory' AND deleted=0;
+INSERT OR IGNORE INTO object_sources(owner,revision,source)
+  SELECT id,0,CASE type WHEN 'record' THEN json_extract(data_json,'$.sourceConversationId')
+    WHEN 'conversation' THEN json_extract(data_json,'$.contextId') END
+  FROM objects_head WHERE deleted=0 AND type IN ('record','conversation');
+INSERT OR IGNORE INTO object_sources(owner,revision,source)
+  SELECT id,v,CASE json_extract(envelope_json,'$.type')
+    WHEN 'record' THEN json_extract(data_json,'$.sourceConversationId')
+    WHEN 'conversation' THEN json_extract(data_json,'$.contextId') END
+  FROM objects_history WHERE json_type(data_json,'$.sourceConversationId')='text'
+    OR json_type(data_json,'$.contextId')='text';
+PRAGMA user_version=3;
+COMMIT;
+''';
 
 const _schema = r'''
 BEGIN IMMEDIATE;

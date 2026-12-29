@@ -82,10 +82,7 @@ class _Sidebar extends ConsumerWidget {
       compact: compact,
       current: uri,
       need: d.path == '/assistant' ? need : 0,
-      onTap: () {
-        final work = d.path == '/assistant' ? ref.read(questionProvider) : null;
-        navigate(context, ref, work == null ? d.path : taskPath(work.id, reply: true));
-      },
+      onTap: () => navigate(context, ref, d.path),
     );
     final search = HoverTile(
       hint: compact ? '搜索或跳转…  Ctrl K' : null,

@@ -26,6 +26,14 @@ final class PrismClock {
     return tz.TZDateTime.from(instant, tz.getLocation(zone));
   }
 
+  /// Convert a calendar wall day independently of this device's time zone.
+  DateTime onDay(DateTime date, {int hour = 12, int minute = 0}) {
+    if (zoneId == null) return DateTime(date.year, date.month, date.day, hour, minute);
+    if (zoneId == 'UTC') return DateTime.utc(date.year, date.month, date.day, hour, minute);
+    final zone = (now as tz.TZDateTime).location;
+    return tz.TZDateTime(zone, date.year, date.month, date.day, hour, minute);
+  }
+
   String utcIso([DateTime? instant]) => (instant ?? utcNow).toUtc().toIso8601String();
 
   static String hhmm(DateTime wallTime) =>

@@ -92,3 +92,148 @@ abstract final class GraphBuilder {
     return Neighborhood(center, groups, offset: offset, includeList: includeList);
   }
 }
+
+enum GraphLayer {
+  notes({'record'}),
+  cognition({'memory', 'claim', 'wiki'}),
+  themes({'question', 'answer', 'topic', 'direction', 'experience', 'method', 'understanding'});
+
+  const GraphLayer(this.types);
+  final Set<String> types;
+  static const all = {notes, cognition, themes};
+}
+
+final class GraphOverview {
+  GraphOverview(Iterable<PrismObject> nodes, Iterable<RelationObject> edges)
+    : nodes = List.unmodifiable(nodes),
+      edges = List.unmodifiable(edges);
+  final List<PrismObject> nodes;
+  final List<RelationObject> edges;
+
+  /// Connected components, including a singleton for each isolated page.
+  List<List<PrismObject>> get clusters {
+    final remaining = {for (final node in nodes) node.id: node};
+    final adjacent = <String, Set<String>>{};
+    for (final edge in edges) {
+      (adjacent[edge.from!] ??= {}).add(edge.to!);
+      (adjacent[edge.to!] ??= {}).add(edge.from!);
+    }
+    final groups = <List<PrismObject>>[];
+    while (remaining.isNotEmpty) {
+      final queue = [remaining.remove(remaining.keys.first)!];
+      for (var i = 0; i < queue.length; i++) {
+        for (final id in adjacent[queue[i].id] ?? const <String>{}) {
+          final next = remaining.remove(id);
+          if (next != null) queue.add(next);
+        }
+      }
+      groups.add(List.unmodifiable(queue));
+    }
+    return List.unmodifiable(groups);
+  }
+}
+
+/// Edges are accepted, revision-pinned evidence, never text similarity.
+/// A hidden endpoint cannot nominate a visible neighbour by association.
+abstract final class GraphOverviewBuilder {
+  static GraphOverview build(
+    Iterable<PrismObject> objects, {
+    Set<GraphLayer> layers = GraphLayer.all,
+    int limit = 48,
+    bool includeIsolated = true,
+    PolicyEvaluator? evaluator,
+  }) {
+    if (limit < 1) throw ArgumentError('Invalid node limit');
+    final rows = <String, PrismObject>{};
+    for (final o in objects) {
+      if ((rows[o.id]?.v ?? 0) <= o.v) rows[o.id] = o;
+    }
+    final policy = evaluator ?? PolicyEvaluator((id) => rows[id]);
+    final types = layers.expand((layer) => layer.types).toSet();
+    bool valid(PrismObject? o, Set<String> seen) {
+      if (o == null ||
+          o.deleted ||
+          o.toJson()['stale'] == true ||
+          o.data['stale'] == true ||
+          o.status == 'stale' ||
+          o is RelationObject && !o.accepted ||
+          o.type == 'artifact' && o.data['kind'] == 'note_proposal' && o.status != 'adopted' ||
+          !policy.canProject(o) ||
+          !policy.allows(o)) {
+        return false;
+      }
+      if (!seen.add(o.id)) return true;
+      for (final ref in o.evidence) {
+        final source = rows[ref.id] ?? policy.lookup(ref.id);
+        if (!ref.matches(source) || !valid(source, seen)) return false;
+      }
+      return true;
+    }
+
+    int recent(PrismObject a, PrismObject b) {
+      final order = b.updated.compareTo(a.updated);
+      return order == 0 ? a.id.compareTo(b.id) : order;
+    }
+
+    final nodes = <String, PrismObject>{
+      for (final o in rows.values)
+        if (types.contains(o.type) && valid(o, {})) o.id: o,
+    };
+    final relations = rows.values.whereType<RelationObject>().toList()..sort(recent);
+    (String?, String?, String?) pair(RelationObject e) =>
+        (e.from ?? '').compareTo(e.to ?? '') <= 0 ? (e.from, e.to, e.kind) : (e.to, e.from, e.kind);
+    final seen = {
+      for (final e in relations)
+        if (!e.deleted && e.status == 'rejected') pair(e),
+    };
+    final verified = <RelationObject>[];
+    for (final e in relations) {
+      final a = e.from, b = e.to;
+      if (!e.accepted ||
+          a == b ||
+          !nodes.containsKey(a) ||
+          !nodes.containsKey(b) ||
+          e.kind == null ||
+          e.kind!.trim().isEmpty ||
+          !valid(e, {}) ||
+          e.evidence.any((ref) => ref.v == null) ||
+          !e.evidence.any((ref) => ref.id == a) ||
+          !e.evidence.any((ref) => ref.id == b) ||
+          !seen.add(pair(e))) {
+        continue;
+      }
+      verified.add(e);
+    }
+
+    final selected = <String>{};
+    // First give distinct pairs a chance, then fill out their neighbourhoods.
+    for (final distinct in [true, false]) {
+      for (final edge in verified) {
+        final missing = {edge.from!, edge.to!}..removeAll(selected);
+        if (distinct && missing.length != 2 || selected.length + missing.length > limit) continue;
+        selected.addAll(missing);
+        if (selected.length == limit) break;
+      }
+    }
+    if (includeIsolated && selected.length < limit) {
+      final remaining = nodes.values.where((node) => !selected.contains(node.id)).toList()
+        ..sort((a, b) {
+          final locked =
+              (b.data['ownerLocked'] == true ? 1 : 0) - (a.data['ownerLocked'] == true ? 1 : 0);
+          return locked == 0 ? recent(a, b) : locked;
+        });
+      for (final layer in layers) {
+        final first = remaining.where((node) => layer.types.contains(node.type)).firstOrNull;
+        if (first != null && selected.length < limit) selected.add(first.id);
+      }
+      for (final o in remaining) {
+        if (selected.length == limit) break;
+        selected.add(o.id);
+      }
+    }
+    return GraphOverview(
+      selected.map((id) => nodes[id]!),
+      verified.where((e) => selected.contains(e.from) && selected.contains(e.to)),
+    );
+  }
+}

@@ -16,6 +16,19 @@ enum Projection { desktop, android }
 
 enum Resolution { keepLocal, acceptRemote, mergeEdit }
 
+/// All queries share one indexed expression per timeline dimension.
+abstract final class NoteDimension {
+  static const expressed = 'expressed', occurred = 'occurred', created = 'created';
+  static String column(String dimension) => switch (dimension) {
+    expressed => r"coalesce(json_extract(data_json,'$.expressed'),created)",
+    occurred =>
+      r"""coalesce(json_extract(data_json,'$.occurred.start'),json_extract(data_json,'$.occurred'),
+       json_extract(data_json,'$.expressed'),created)""",
+    created => 'created',
+    _ => throw ArgumentError('Unknown note dimension'),
+  };
+}
+
 final class DataChange {
   DataChange(Iterable<String> ids, Iterable<String> kinds)
     : entityIds = Set.unmodifiable(ids),
@@ -41,6 +54,14 @@ typedef Conflict = ({PrismObject local, PrismObject? remote, String? reason, boo
 abstract final class DraftKeys {
   static const main = 'draft:prism:main';
   static const composer = 'record:new';
+  static String chat(String id) => 'chat:$id';
+  static String writing(String? day) {
+    if (day == null || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(day)) return composer;
+    final parsed = DateTime.tryParse('${day}T12:00:00Z');
+    if (parsed == null || parsed.toIso8601String().substring(0, 10) != day) return composer;
+    return '$composer:$day';
+  }
+
   static String work(String id, int v, WorkAction action) {
     if (!PrismIds.isValid(id) ||
         v < 1 ||
@@ -126,7 +147,7 @@ final class ObjectDao {
     });
   }
 
-  Hydration hydrate(DateTime now, String? zone) {
+  Hydration hydrate(DateTime now, String? zone, {bool includeChat = true}) {
     final clock = PrismClock(zoneId: zone);
     final wall = clock.localize(now);
     final day = DateTime.utc(wall.year, wall.month, wall.day);
@@ -148,16 +169,18 @@ final class ObjectDao {
           return local.year == wall.year && local.month == wall.month && local.day == wall.day;
         })
         .where((o) => policy.ownerVisible(o));
-    final messages = sql
-        .select(
-          r'''SELECT * FROM objects_head WHERE deleted=0 AND type='message'
+    final messages = !includeChat
+        ? const <MessageObject>[]
+        : sql
+              .select(
+                r'''SELECT * FROM objects_head WHERE deleted=0 AND type='message'
       AND json_extract(data_json,'$.conversationId')=? ORDER BY created DESC,rowid DESC LIMIT 30''',
-          [PrismConstants.mainConversationId],
-        )
-        .reversed
-        .map((r) => _read(r))
-        .whereType<MessageObject>()
-        .where((m) => policy.ownerVisible(m));
+                [PrismConstants.mainConversationId],
+              )
+              .reversed
+              .map((r) => _read(r))
+              .whereType<MessageObject>()
+              .where((m) => policy.ownerVisible(m));
     // Derive the badge and the banner from the same permission-checked set.
     // A page of expired waits must never obscure an older answerable question.
     final questions = sql
@@ -195,6 +218,84 @@ final class ObjectDao {
       .select(r"""SELECT * FROM objects_head WHERE type='action' AND deleted=0
         AND coalesce(json_extract(data_json,'$.done'),0)=0""")
       .map((row) => _read(row) as ActionObject);
+
+  List<MessageObject> conversationPage(String id, {required int limit, required int offset}) {
+    if (limit < 1 || offset < 0) throw ArgumentError('Invalid page');
+    final statement = sql.prepare(r'''SELECT * FROM objects_head WHERE type='message' AND deleted=0
+        AND json_extract(data_json,'$.conversationId')=? ORDER BY created DESC,rowid DESC''');
+    try {
+      final cursor = statement.selectCursor([id]);
+      final messages = <MessageObject>[];
+      var skip = offset;
+      while (messages.length < limit && cursor.moveNext()) {
+        final message = _read(cursor.current) as MessageObject;
+        if (!policy.ownerVisible(message)) continue;
+        if (skip > 0) {
+          skip--;
+        } else {
+          messages.add(message);
+        }
+      }
+      return messages.reversed.toList(growable: false);
+    } finally {
+      statement.close();
+    }
+  }
+
+  /// Dates supplied by calendar controls are wall dates. Only instants with
+  /// an explicit zone need conversion. Keep a one-day margin in SQL for
+  /// offsets, then test each candidate in the requested IANA zone (incl. DST).
+  List<({String id, String date, String? conversationId})> datedObjects(
+    String type,
+    DateTime start,
+    DateTime end, {
+    required String? zone,
+    String dimension = NoteDimension.expressed,
+    bool excludeArchived = true,
+  }) {
+    final stamp = switch (type) {
+      'record' => NoteDimension.column(dimension),
+      'action' =>
+        r"coalesce(json_extract(data_json,'$.start'),json_extract(data_json,'$.deadline'))",
+      'message' => NoteDimension.column(NoteDimension.expressed),
+      _ => throw ArgumentError('Invalid date source'),
+    };
+    final active = type == 'record' && excludeArchived
+        ? r"AND coalesce(json_extract(data_json,'$.archived'),0)=0"
+        : '';
+    final chat = type == 'message' ? r"json_extract(data_json,'$.conversationId')" : 'NULL';
+    String key(DateTime d) =>
+        DateTime.utc(d.year, d.month, d.day).toIso8601String().substring(0, 10);
+    final from = key(start), until = key(end);
+    final clock = PrismClock(zoneId: zone);
+    final absolute = RegExp(r'(?:[zZ]|[+-]\d{2}:?\d{2})$');
+    final result = <({String id, String date, String? conversationId})>[];
+    final rows = sql.select(
+      '''
+      SELECT id,author,$stamp AS stamp,$chat AS thread FROM objects_head
+      WHERE type='$type' AND deleted=0 $active AND $stamp>=? AND $stamp<?
+      ORDER BY stamp DESC,rowid DESC''',
+      [
+        key(DateTime.utc(start.year, start.month, start.day - 1)),
+        key(DateTime.utc(end.year, end.month, end.day + 1)),
+      ],
+    );
+    for (final row in rows) {
+      final value = row['stamp'];
+      if (value is! String) continue;
+      final time = DateTime.tryParse(value);
+      if (time == null) continue;
+      final date = key(absolute.hasMatch(value) ? clock.localize(time) : time);
+      final id = row['id']! as String;
+      if (date.compareTo(from) < 0 ||
+          date.compareTo(until) >= 0 ||
+          row['author'] == 'bot' && visible(id) == null) {
+        continue;
+      }
+      result.add((id: id, date: date, conversationId: row['thread'] as String?));
+    }
+    return result;
+  }
 
   Iterable<PrismObject> widgetCandidates() => sql
       .select(

@@ -204,7 +204,7 @@ class ScheduleProposalCard extends StatelessWidget {
         return Transform.scale(
           scale: 1 - .012 * math.sin(math.pi * amount),
           child: CustomPaint(
-            foregroundPainter: _ProposalBorder(
+            foregroundPainter: PrismProposalBorder(
               color: Color.lerp(t.line2, t.line, amount)!,
               width: width,
               radius: radius,
@@ -400,7 +400,7 @@ class _DayTile extends StatelessWidget {
           if (entry != null) ...[
             const SizedBox(height: 4),
             CustomPaint(
-              foregroundPainter: _ProposalBorder(
+              foregroundPainter: PrismProposalBorder(
                 color: fixed ? t.line : t.line2,
                 width: context.hairline,
                 radius: 6,
@@ -425,8 +425,8 @@ class _DayTile extends StatelessWidget {
   }
 }
 
-class _ProposalBorder extends CustomPainter {
-  const _ProposalBorder({
+class PrismProposalBorder extends CustomPainter {
+  const PrismProposalBorder({
     required this.color,
     required this.width,
     required this.radius,
@@ -465,7 +465,7 @@ class _ProposalBorder extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ProposalBorder oldDelegate) =>
+  bool shouldRepaint(PrismProposalBorder oldDelegate) =>
       width != oldDelegate.width ||
       radius != oldDelegate.radius ||
       color != oldDelegate.color ||

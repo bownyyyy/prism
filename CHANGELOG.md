@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Assistant now keeps separate, searchable conversations. Pin, rename or archive a chat, ask questions in a dedicated note or topic thread, and save selected turns through an editable note proposal.
+- Notes now includes calendar reviews, dated backfill and a timeline by recording, event or creation time. Settings can help classify older notes, move them out of the library and restore them later.
+- The graph now opens on connected groups of notes, AI knowledge and themes. Filter layers, inspect a source, add a verified link or focus on one neighborhood.
+- Review core memories, topics and retrieval clues in Assistant. Personal principles can be locked, corrected or archived. Nightly reflection uses cited sources and respects recent dismissals.
+
+### Changed
+- Today puts the schedule and today's personal notes together. Quick capture saves a note, and the voice sheet offers sending to AI as a separate action.
+- Chat, note reading and editor previews share Markdown formatting, including tables, task lists and code blocks. Wide writing windows can show editing and preview side by side.
+- Global search groups personal notes, schedules and collections separately from chat history. Archived notes stay out of active search.
+
 ## [2.2.0] - 2026-12-29
 
 ### Added

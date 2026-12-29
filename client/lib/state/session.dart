@@ -315,17 +315,25 @@ class ProjectionReader<T> extends StateNotifier<AsyncValue<T>> {
   final DataRequest<T> Function() request;
   late final StreamSubscription<DataChange> _changes;
   Timer? _timer;
-  bool _pending = false, _reading = false;
-  Future<void> refresh() async {
+  bool _pending = false;
+  Future<void>? _active;
+  Future<void> refresh() {
     _pending = true;
-    if (_reading) return;
-    _reading = true;
-    while (_pending && mounted) {
-      _pending = false;
-      final result = await AsyncValue.guard(() => library.request(request()));
-      if (mounted && !_pending) state = result;
+    // Even when a data-change notification started the first read, callers
+    // awaiting a write must wait for the final authoritative revision.
+    return _active ??= _drain();
+  }
+
+  Future<void> _drain() async {
+    try {
+      while (_pending && mounted) {
+        _pending = false;
+        final result = await AsyncValue.guard(() => library.request(request()));
+        if (mounted && !_pending) state = result;
+      }
+    } finally {
+      _active = null;
     }
-    _reading = false;
   }
 
   @override
@@ -342,7 +350,7 @@ final todayProvider = StateNotifierProvider<ProjectionReader<DayDetails>, AsyncV
   final clock = ref.watch(clockProvider);
   return ProjectionReader(
     ref.watch(libraryProvider),
-    () => LoadDay(clock.now),
+    () => LoadDay(clock.now, includeChat: false),
     projectionTypes,
     interval: const Duration(minutes: 1),
   );

@@ -312,8 +312,11 @@ void seedPhase2(
       }
       if (ask) {
         put(
+          make('conversation', 'river-chat', {'contextId': 'river', 'title': '笔记问答 · $riverTitle'}),
+        );
+        put(
           make('message', 'ask', {
-            'conversationId': main,
+            'conversationId': 'river-chat',
             'role': 'user',
             'text': '我以前还有过不用独处也很松快的时候吗？',
             'refs': [
@@ -326,7 +329,7 @@ void seedPhase2(
             'message',
             'askresponse',
             {
-              'conversationId': main,
+              'conversationId': 'river-chat',
               'role': 'assistant',
               'text': '有一次，看完展后谁也没说走，又在美术馆台阶上并排坐了一会儿。你也写过，八月那次多人聚餐回来反而更累了。',
               'replyTo': 'ask',

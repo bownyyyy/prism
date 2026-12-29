@@ -99,7 +99,21 @@ final class AppendDraftMedia extends DataRequest<Json> {
 /// A single SQLCipher transaction materializes attachments + message/note
 /// and consumes the exact draft. Network availability is irrelevant.
 final class SubmitCapture extends DataRequest<PrismObject> {
-  const SubmitCapture(this.key, this.fields, {required this.send, this.source, this.opId});
+  const SubmitCapture(
+    this.key,
+    this.fields, {
+    required this.send,
+    this.source,
+    this.opId,
+    this.conversationId = PrismConstants.mainConversationId,
+    this.createConversation = false,
+    this.origin,
+    this.sourceConversationId,
+  });
+  final String conversationId;
+  final bool createConversation;
+  final RecordOrigin? origin;
+  final String? sourceConversationId;
   final String key;
   final Json fields;
   final bool send;
@@ -120,6 +134,15 @@ final class SubmitCapture extends DataRequest<PrismObject> {
     final edits = <Edit>[];
     if (send) {
       if (local || just || text.trim().isEmpty && media.isEmpty) throw StateError('Unable to send');
+      if (createConversation) {
+        final first = String.fromCharCodes(text.trim().runes.take(30)).split('\n').first;
+        edits.add(
+          Edit('conversation', {
+            'title': first.isEmpty ? '语音对话' : first,
+            'status': 'active',
+          }, id: conversationId),
+        );
+      }
       final refs = <SourceRef>[?source];
       if (media.isNotEmpty) {
         final id = PrismIds.operationId();
@@ -145,7 +168,7 @@ final class SubmitCapture extends DataRequest<PrismObject> {
       edits.add(
         Edit('message', {
           'text': text,
-          'conversationId': PrismConstants.mainConversationId,
+          'conversationId': conversationId,
           'role': 'user',
           'mode': 'queue',
           if (refs.isNotEmpty) 'refs': [for (final ref in refs) ref.toJson()],
@@ -157,6 +180,8 @@ final class SubmitCapture extends DataRequest<PrismObject> {
           if (title.isNotEmpty && text.trim().isNotEmpty) 'title': title,
           'text': text.trim().isEmpty && title.isNotEmpty ? title : text,
           'just': just,
+          'origin': ?(origin?.wire ?? data['origin']),
+          'sourceConversationId': ?(sourceConversationId ?? data['sourceConversationId']),
           ...media,
           for (final k in ['occurred', 'expressed', 'source', 'quote', 'zone'])
             if (data[k] != null) k: data[k],

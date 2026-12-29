@@ -7,7 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_client/features/notes/notes.dart';
-import 'package:prism_client/features/today/assistant.dart';
+import 'package:prism_client/features/today/journal.dart';
 import 'package:prism_client/shell/command_palette.dart';
 import 'package:prism_client/shell/ui.dart';
 
@@ -296,7 +296,7 @@ void main() {
         final app = PhaseApp(t);
         try {
           await app.start(reduced: reduced);
-          final assistant = find.byType(AssistantPane);
+          final assistant = find.byType(TodayJournalPane);
           final before = t.element(assistant);
           final width = t.getSize(assistant).width;
           app.go('/today?focus=1');

@@ -168,7 +168,11 @@ class _PrismSwipeBackState extends ConsumerState<PrismSwipeBack>
         uri.queryParameters['ask'] == '1' ||
         uri.queryParameters['edit'] == '1' ||
         uri.path == '/notes/write' &&
-            ref.watch(captureProvider(DraftKeys.composer).select((draft) => draft.canSave));
+            ref.watch(
+              captureProvider(
+                DraftKeys.writing(uri.queryParameters['date']),
+              ).select((draft) => draft.canSave),
+            );
     final width = context.screenWidth;
     final t = context.prism;
     final reduced = MediaQuery.disableAnimationsOf(context);

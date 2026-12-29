@@ -8,6 +8,10 @@ import 'package:prism_client/core/clock.dart';
 import 'package:prism_client/data/db/dao_search.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/design_system/components/echo_quote_card.dart';
+import 'package:prism_client/design_system/components/prism_markdown.dart';
+import 'package:prism_client/domain/models/assistant.dart';
+import 'package:prism_client/features/notes/markdown_preview.dart';
+import 'package:prism_client/features/notes/note_card.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/features/notes/controller.dart';
@@ -83,6 +87,11 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
       _openedHistory = false;
     }
     final date = wall(note.expressed ?? note.created);
+    final distilled =
+        note.origin == RecordOrigin.conversationDistilled || note.origin == RecordOrigin.aiSaved;
+    final source = distilled && note.sourceConversationId != null
+        ? ref.watch(objectProvider(note.sourceConversationId!)).valueOrNull
+        : null;
     final allowed = ref.watch(noteAccessProvider(note.id).select((a) => a.valueOrNull == true));
     final hit = widget.hit;
     final target = hit != null && hit.id == note.id && hit.v == note.v ? hit.passage : null;
@@ -158,6 +167,27 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
                             color: t.ink3,
                             lines: null,
                           ),
+                        if (distilled)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 5),
+                            child: Wrap(
+                              spacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                label(
+                                  originBadge(note.origin)!,
+                                  size: PrismSize.caption,
+                                  color: t.accentInk,
+                                ),
+                                if (source is ConversationObject)
+                                  PrismButton(
+                                    label: '查看原会话 ›',
+                                    style: PrismButtonStyle.ghost,
+                                    onPressed: () => navigate(context, ref, chatPath(source.id)),
+                                  ),
+                              ],
+                            ),
+                          ),
                         const SizedBox(height: 6),
                         if (note.title.trim().isNotEmpty) ...[
                           _PassageText(
@@ -177,11 +207,11 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
                           QuoteBlock(text: quote, source: note.data['source'] as String?),
                           const SizedBox(height: 14),
                         ],
-                        _PassageText(
-                          note.text,
-                          PrismTypography.reading,
-                          hit?.inTitle == true ? null : target,
-                          _scroll,
+                        PrismMarkdown(
+                          text: note.text,
+                          mode: PrismMarkdownMode.reading,
+                          highlight: hit?.inTitle == true ? null : target,
+                          scrollController: _scroll,
                         ),
                         _Echo(note.id),
                       ],
@@ -355,7 +385,8 @@ class _Edit extends ConsumerStatefulWidget {
 class _EditState extends ConsumerState<_Edit> {
   late final _original = widget.note;
   late final _title = TextEditingController(text: _original.title);
-  late final _text = TextEditingController(text: _original.text);
+  late final _text = PrismMarkdownEditingController(text: _original.text);
+  bool _preview = false;
   late bool _just = _original.just;
   bool _saving = false;
   String? _error;
@@ -374,29 +405,40 @@ class _EditState extends ConsumerState<_Edit> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
       children: [
-        if (_original.deferred == null)
-          TextField(
-            controller: _title,
-            style: PrismTypography.title,
-            textInputAction: TextInputAction.next,
-            onSubmitted: (_) => focusEditor(widget.bodyFocus),
-            decoration: const InputDecoration.collapsed(hintText: '标题').copyWith(
-              contentPadding: context.handset ? const EdgeInsets.symmetric(vertical: 8) : null,
-            ),
-          )
-        else
-          label('只修改正文和分析选项，保留原附件。', color: t.ink2, lines: null),
-        TextField(
-          key: const ValueKey('edit-body'),
-          focusNode: widget.bodyFocus,
-          controller: _text,
-          style: PrismTypography.reading,
-          minLines: 5,
-          maxLines: null,
-          keyboardType: TextInputType.multiline,
-          autofocus: true,
-          decoration: const InputDecoration.collapsed(hintText: '正文'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: MarkdownModeSwitch(
+            index: _preview ? 1 : 0,
+            onSelect: (i) => setState(() => _preview = i == 1),
+          ),
         ),
+        if (_preview)
+          MarkdownPreview(title: _title.text, body: _text.text)
+        else ...[
+          if (_original.deferred == null)
+            TextField(
+              controller: _title,
+              style: PrismTypography.title,
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => focusEditor(widget.bodyFocus),
+              decoration: const InputDecoration.collapsed(hintText: '标题').copyWith(
+                contentPadding: context.handset ? const EdgeInsets.symmetric(vertical: 8) : null,
+              ),
+            )
+          else
+            label('只修改正文和分析选项，保留原附件。', color: t.ink2, lines: null),
+          TextField(
+            key: const ValueKey('edit-body'),
+            focusNode: widget.bodyFocus,
+            controller: _text,
+            style: PrismTypography.reading,
+            minLines: 5,
+            maxLines: null,
+            keyboardType: TextInputType.multiline,
+            autofocus: true,
+            decoration: const InputDecoration.collapsed(hintText: '正文'),
+          ),
+        ],
         if (_error != null || stale)
           label(stale ? '笔记已有新版本，请复制手改内容后重新打开。' : _error!, color: t.ink2, lines: null),
         Wrap(

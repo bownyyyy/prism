@@ -8,6 +8,7 @@ import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/data/db/local_store.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/assistant.dart';
+import 'package:prism_client/design_system/components/prism_chips.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/features/assistant/permissions.dart';
 import 'package:prism_client/state/session.dart';
@@ -91,7 +92,7 @@ void main() {
         final fixture = _Service();
         try {
           await a.start(
-            route: mobile ? '/assistant' : '/assistant?work=race',
+            route: mobile ? '/assistant?tab=tasks' : '/assistant?work=race',
             size: mobile ? const Size(390, 844) : const Size(1280, 800),
             populated: false,
           );
@@ -325,7 +326,7 @@ void main() {
       await a.text(fieldWithin('memory-edit'), '保留原文与出处。');
       await a.click(find.text('保存纠正'));
       await a.click(find.text('停用'));
-      await a.click(find.text('已停用').last);
+      await a.click(keyOf('tier-archived'));
       await a.click(find.text('恢复'));
       await a.click(find.text('添加定时任务'));
       await a.text(fieldWithin('automation-title'), '周日复习');
@@ -338,9 +339,23 @@ void main() {
       a.go('/assistant?tab=perms');
       await a.settle();
       final tools = toolGroups.values.expand((g) => g.keys).toSet();
+      var expectedVersion = 0;
       for (final id in tools) {
-        await a.click(keyOf('tool-$id'));
+        final toggle = keyOf('tool-$id');
+        expect(t.widget<PrismSwitch>(toggle).onChanged, isNotNull, reason: id);
+        await a.click(toggle);
         if (id == 'search_memory') await a.click(find.text('确认关闭'));
+        // Wait for the actual SQLCipher projection. Do not retry a click or
+        // advance to another tool while an earlier write is being reconciled.
+        for (var i = 0; i < 50; i++) {
+          final current = t.widget<PrismSwitch>(toggle);
+          if (!current.value && current.onChanged != null) break;
+          await a.settle(loops: 1);
+        }
+        expect(t.widget<PrismSwitch>(toggle).value, isFalse, reason: id);
+        final policy = (await a.request(const GetObject('policy'))) as PolicyObject;
+        expect(policy.v, ++expectedVersion, reason: id);
+        expect(policy.disabledTools, contains(id));
       }
       await t.runAsync(() async {
         await a.worker.send(const SyncLibrary());

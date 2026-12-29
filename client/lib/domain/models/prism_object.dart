@@ -155,7 +155,7 @@ abstract base class PrismObject {
 
   /// Include structural dependencies when evaluating privacy or deleting data.
   /// Membership alone does not give the assistant access to a member.
-  Iterable<SourceRef> references({bool includeMembers = true}) sync* {
+  Iterable<SourceRef> references({bool includeMembers = true, bool includeOrigin = true}) sync* {
     final seen = <String>{};
     for (final r in evidence) {
       seen.add(r.id);
@@ -177,6 +177,8 @@ abstract base class PrismObject {
     }
     final links = <Object?>[
       if (type == 'relation') ...[data['from'], data['to']],
+      if (type == 'conversation') data['contextId'],
+      if (includeOrigin && type == 'record') data['sourceConversationId'],
       for (final key in const [
         'questionId',
         'topicId',

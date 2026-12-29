@@ -27,7 +27,7 @@ void main() {
         expect(db.handle.select('pragma cipher_settings').toString(), contains('HMAC_SHA512'));
         expect(db.handle.select('pragma journal_mode').single.values.first, 'wal');
         expect(db.handle.select('pragma secure_delete').single.values.first, 1);
-        expect(db.handle.userVersion, 2);
+        expect(db.handle.userVersion, 3);
         store.write(() {
           store.putHead(object('record', 'note', {'text': secret}));
           store.putDraft(DraftKeys.main, {'text': 'DRAFT-SECRET'});

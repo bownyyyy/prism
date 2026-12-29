@@ -44,6 +44,7 @@ final class FindChoices extends DataRequest<List<ObjectChoice>> {
     for (final row in rows) {
       final o = dao.visible(row['id']! as String);
       if (o == null ||
+          o is ArtifactObject && o.isNoteProposal ||
           !owner &&
               (!dao.policy.allows(o) ||
                   o.status == 'stale' ||
@@ -55,6 +56,66 @@ final class FindChoices extends DataRequest<List<ObjectChoice>> {
       if (result.length >= limit) break;
     }
     return result;
+  }
+}
+
+final class LoadGraphOverview extends DataRequest<GraphOverview> {
+  const LoadGraphOverview({this.layers = GraphLayer.all, this.limit = 48});
+  final Set<GraphLayer> layers;
+  final int limit;
+
+  @override
+  GraphOverview _run(_Runtime r) {
+    if (limit < 1 || limit > 1000) throw ArgumentError('Invalid graph limit');
+    final dao = r.dao;
+    final cache = <String, PrismObject?>{};
+    PrismObject? lookup(String id) => cache.putIfAbsent(id, () => dao.head(id));
+    final policy = PolicyEvaluator(lookup, version: dao.revision);
+    final graph = <PrismObject>[];
+    final endpoints = <String>{};
+    for (final row in dao.sql.select(r'''
+      SELECT id FROM objects_head WHERE type='relation' AND deleted=0
+        AND json_extract(data_json,'$.status') IN ('accepted','rejected')''')) {
+      final edge = lookup(row['id']! as String);
+      if (edge is! RelationObject) continue;
+      graph.add(edge);
+      if (edge.accepted) endpoints.addAll([?edge.from, ?edge.to]);
+    }
+    final types = layers.expand((layer) => layer.types).toSet();
+    for (final id in endpoints) {
+      final node = lookup(id);
+      if (node != null && types.contains(node.type)) graph.add(node);
+    }
+    // Only decode enough isolated pages to fill the canvas. Large notes,
+    // media and unrelated chat history never need an unbounded hydration.
+    for (final layer in layers) {
+      final rows = dao.sql.select(
+        r'''
+        SELECT id FROM objects_head WHERE deleted=0 AND local=0
+          AND type IN (SELECT value FROM json_each(?))
+          AND coalesce(json_extract(data_json,'$.archived'),0)=0
+          AND coalesce(json_extract(data_json,'$.just'),0)=0
+        ORDER BY coalesce(json_extract(data_json,'$.ownerLocked'),0) DESC,updated DESC,id''',
+        [jsonEncode(layer.types.toList())],
+      );
+      var added = 0;
+      for (final row in rows) {
+        final id = row['id']! as String;
+        if (endpoints.contains(id)) continue;
+        final o = lookup(id);
+        if (o == null ||
+            o.data['stale'] == true ||
+            o.toJson()['stale'] == true ||
+            o.status == 'stale' ||
+            !policy.canProject(o) ||
+            !policy.allows(o)) {
+          continue;
+        }
+        graph.add(o);
+        if (++added == limit) break;
+      }
+    }
+    return GraphOverviewBuilder.build(graph, layers: layers, limit: limit, evaluator: policy);
   }
 }
 

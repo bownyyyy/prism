@@ -81,7 +81,7 @@ void main() {
         expect(keyOf('ask-note'), findsNothing);
         expect(app.library.network, 0);
         await app.restart(route: app.path);
-        expect(find.text('我把🌱和书放在窗边。'), findsOneWidget);
+        expect(find.text('我把🌱和书放在窗边。', findRichText: true), findsOneWidget);
         expect((await app.request(const GetStatus())).pending, local ? 0 : 1);
       },
     );
@@ -122,7 +122,9 @@ void main() {
       await app.text(keyOf('ask-input'), '那天记下了什么？');
       await app.click(find.byTooltip('发送问题'));
       final m = (await app.request(const ListObjects('message'))).first as MessageObject;
-      expect(m.conversationId, 'prism:main');
+      expect(m.conversationId, isNot('prism:main'));
+      final context = await app.request(GetObject(m.conversationId!)) as ConversationObject;
+      expect(context.contextId, 'river');
       expect(m.refs.single.toJson(), {'id': 'river', 'v': 1});
       await app.key(LogicalKeyboardKey.escape, ctrl: false);
       expect(app.path, '/notes/river');
@@ -223,7 +225,11 @@ void main() {
       final render = t.renderObject<RenderParagraph>(highlight);
       final paragraph = render.text.toPlainText();
       final relative = paragraph.indexOf('🌇 尽头的灯塔');
-      expect(note.text.indexOf(paragraph) + relative, range.start);
+      // Markdown soft breaks collapse to spaces in a rendered paragraph.
+      // Match the entire prefix before this range in the original text.
+      final prefix = paragraph.substring(0, relative);
+      expect(note.text.substring(range.start - prefix.length, range.start), prefix);
+      expect(note.text.indexOf('$prefix🌇 尽头的灯塔') + relative, range.start);
       final boxes = render.getBoxesForSelection(
         TextSelection(baseOffset: relative, extentOffset: relative + range.end - range.start),
       );

@@ -43,7 +43,8 @@ void main() {
                 findsOneWidget,
                 reason: '$width',
               );
-              expect(find.byType(SchedulePane), w < 840 ? findsNothing : findsOneWidget);
+              expect(find.byType(SchedulePane), findsOneWidget);
+              expect(tester.widget<SchedulePane>(find.byType(SchedulePane)).summary, w < 840);
               if (!phone) expect(tester.getSize(keyOf('sidebar')).width, w >= 1180 ? 216 : 58);
               for (final route in [
                 if (w < 840) '/today?schedule=1' else '/today?focus=1',
@@ -56,6 +57,8 @@ void main() {
                 '/settings?tab=conflicts',
                 '/graph',
                 '/assistant',
+                '/assistant?tab=chat&chat=prism%3Amain',
+                '/settings?tab=triage',
                 '/collections/movies',
               ]) {
                 app.go(route);

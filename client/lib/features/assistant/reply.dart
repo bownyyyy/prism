@@ -84,7 +84,7 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
   final _text = TextEditingController();
   final _focus = FocusNode();
   late final _key = DraftKeys.work(widget.work.id, widget.work.v, widget.action);
-  bool _ready = false, _sending = false;
+  bool _ready = false, _sending = false, _focused = false;
   String? _error;
   @override
   void dispose() {
@@ -144,13 +144,15 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
     if (!_ready && draft.ready) {
       _text.text = draft.text;
       _ready = true;
-      if (widget.focus) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && !stale) focusEditor(_focus);
-        });
-      }
     }
     final enabled = _ready && !_sending && !stale && !current.pending;
+    if (!widget.focus) _focused = false;
+    if (enabled && widget.focus && !_focused) {
+      _focused = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.focus && _focus.canRequestFocus) focusEditor(_focus);
+      });
+    }
     final title = Text(
       '「${w.question?.trim() ?? ''}」',
       style: PrismTypography.serif(PrismSize.cardTitle.sp, weight: FontWeight.w500, height: 1.55),

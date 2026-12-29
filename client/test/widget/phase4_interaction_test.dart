@@ -96,7 +96,7 @@ void main() {
         await a.click(find.text('返回'));
         await a.click(keyOf('gallery-open-movie0'));
         expect(a.path, notePath('source0'));
-        expect(find.textContaining('听完了全部片尾曲'), findsWidgets);
+        expect(find.textContaining('听完了全部片尾曲', findRichText: true), findsWidgets);
       },
       kind: 'films',
       mobile: mobile,

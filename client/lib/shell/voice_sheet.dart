@@ -4,6 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:prism_client/core/constants.dart';
+import 'package:prism_client/core/ids.dart';
+import 'package:prism_client/domain/models/assistant.dart';
+import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/data/voice/xfyun_iat.dart';
 import 'package:prism_client/shell/interactive_sheet.dart';
 import 'package:prism_client/shell/navigation.dart';
@@ -31,16 +35,26 @@ Future<void> openVoiceSheet(
   try {
     final router = GoRouter.of(context);
     final scope = ProviderScope.containerOf(context, listen: false);
+    final uri = router.routeInformationProvider.value.uri;
+    final selected = uri.path == '/assistant' ? uri.queryParameters['chat'] : null;
+    String? sent;
     final settings = await navigator.push(
       PrismSheetRoute<bool>(
         context: context,
         axis: Axis.vertical,
         label: '收起听写',
         scrim: t.subtle.withValues(alpha: .86),
-        child: VoiceSheet(insert: insert, autoDictate: autoDictate),
+        child: VoiceSheet(
+          insert: insert,
+          autoDictate: autoDictate,
+          conversationId: selected,
+          onSent: (id) => sent = id,
+        ),
       ),
     );
-    if (settings == true && navigator.mounted) {
+    if (sent != null && navigator.mounted) {
+      router.go(chatPath(sent!));
+    } else if (settings == true && navigator.mounted) {
       final current = router.routeInformationProvider.value.uri;
       if (current.path != '/settings') {
         scope.read(returnPathProvider.notifier).state = current.toString();
@@ -53,7 +67,15 @@ Future<void> openVoiceSheet(
 }
 
 class VoiceSheet extends ConsumerStatefulWidget {
-  const VoiceSheet({super.key, this.insert, this.autoDictate = true});
+  const VoiceSheet({
+    super.key,
+    this.insert,
+    this.autoDictate = true,
+    this.conversationId,
+    this.onSent,
+  });
+  final String? conversationId;
+  final ValueChanged<String>? onSent;
   final bool autoDictate;
   final ValueChanged<String>? insert;
   @override
@@ -224,8 +246,24 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
         widget.insert!(_text.text);
         _draft.update({'text': ''});
       } else {
-        final saved = await _draft.submit(send: send);
+        final selected = widget.conversationId;
+        final chat = selected == null ? null : ref.read(objectProvider(selected)).valueOrNull;
+        if (send && selected != null && (chat is! ConversationObject || chat.archived)) {
+          setState(() => _issue = '当前对话不可用，请恢复或选择其他对话。');
+          return;
+        }
+        final create = send && selected == null;
+        final target =
+            selected ?? (create ? PrismIds.operationId() : PrismConstants.mainConversationId);
+        final saved = await _draft.submit(
+          send: send,
+          conversationId: target,
+          createConversation: create,
+          expressed: send ? null : ref.read(clockProvider).utcIso(),
+          origin: send ? null : RecordOrigin.personal,
+        );
         if (saved == null) return;
+        if (send) widget.onSent?.call(target);
       }
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -238,6 +276,7 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
     final t = context.prism;
     final draft = ref.watch(captureProvider(_key));
     final insert = widget.insert != null;
+    if (!insert && widget.conversationId != null) ref.watch(objectProvider(widget.conversationId!));
     final contents = SingleChildScrollView(
       primary: false,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
@@ -410,7 +449,6 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                     child: PrismButton(
                       key: const ValueKey('voice-save'),
                       label: '存为笔记',
-                      style: PrismButtonStyle.secondary,
                       stretch: true,
                       onPressed: !_active && draft.canSave ? () => _submit(false) : null,
                     ),
@@ -419,7 +457,8 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                   child: PrismButton(
                     key: const ValueKey('voice-send'),
                     stretch: true,
-                    label: insert ? '插入正文' : '发给助手 ↑',
+                    label: insert ? '插入正文' : '发给 AI',
+                    style: insert ? PrismButtonStyle.primary : PrismButtonStyle.secondary,
                     onPressed: !_active && (insert ? draft.canSave : draft.canSend)
                         ? () => _submit(true)
                         : null,

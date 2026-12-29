@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_client/data/update/update_controller.dart';
 import 'package:prism_client/features/settings/appearance.dart';
+import 'package:prism_client/features/settings/note_triage.dart';
 import 'package:prism_client/features/settings/conflicts.dart';
 import 'package:prism_client/features/settings/devices.dart';
 import 'package:prism_client/features/settings/update_section.dart';
@@ -20,7 +21,8 @@ class SettingsScreen extends ConsumerWidget {
       'devices' => 1,
       'conflicts' => 2,
       'voice' => 3,
-      'update' => 4,
+      'triage' => 4,
+      'update' => 5,
       _ => 0,
     };
     final compact = context.narrow || context.scale > 1.45;
@@ -32,6 +34,7 @@ class SettingsScreen extends ConsumerWidget {
         compact ? '设备' : '服务器与设备',
         if (context.handset) n == 0 ? '冲突' : '冲突 $n' else n == 0 ? '同步冲突' : '同步冲突 · $n',
         compact ? '语音' : '语音听写',
+        compact ? '整理' : '笔记整理',
       ],
       index: page,
       onSelect: (i) => context.go(settingsPath(i)),
@@ -55,7 +58,7 @@ class SettingsScreen extends ConsumerWidget {
                 child: SingleChildScrollView(
                   primary: false,
                   scrollDirection: Axis.horizontal,
-                  reverse: compact && page == 3,
+                  reverse: compact && page >= 3,
                   child: tabs,
                 ),
               ),
@@ -65,8 +68,8 @@ class SettingsScreen extends ConsumerWidget {
               children: [
                 PrismButton(
                   label: compact ? '更新' : '关于与更新',
-                  style: page == 4 ? PrismButtonStyle.secondary : PrismButtonStyle.ghost,
-                  selected: page == 4,
+                  style: page == 5 ? PrismButtonStyle.secondary : PrismButtonStyle.ghost,
+                  selected: page == 5,
                   onPressed: () => context.go('/settings?tab=update'),
                 ),
                 if (ref.watch(availableUpdateProvider) != null)
@@ -89,21 +92,23 @@ class SettingsScreen extends ConsumerWidget {
             ),
         ],
       ),
-      child: SingleChildScrollView(
-        key: PageStorageKey('settings-$page'),
-        primary: false,
-        padding: EdgeInsets.symmetric(
-          vertical: context.handset ? 14 : 20,
-          horizontal: context.narrow ? 14 : 24,
-        ),
-        child: switch (page) {
-          1 => const DevicesPage(),
-          2 => const ConflictsPage(),
-          3 => const VoiceSettings(),
-          4 => const UpdateSection(),
-          _ => const AppearancePage(),
-        },
-      ),
+      child: page == 4
+          ? const NoteTriage()
+          : SingleChildScrollView(
+              key: PageStorageKey('settings-$page'),
+              primary: false,
+              padding: EdgeInsets.symmetric(
+                vertical: context.handset ? 14 : 20,
+                horizontal: context.narrow ? 14 : 24,
+              ),
+              child: switch (page) {
+                1 => const DevicesPage(),
+                2 => const ConflictsPage(),
+                3 => const VoiceSettings(),
+                5 => const UpdateSection(),
+                _ => const AppearancePage(),
+              },
+            ),
     );
   }
 }

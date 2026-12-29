@@ -17,7 +17,8 @@ final class TopicObject extends PrismObject {
 
 abstract base class KnowledgeObject extends PrismObject {
   KnowledgeObject(Json j, String kind)
-    : super.decoded(j, kind, const {
+    : super.decoded(j, kind, {
+        if (kind == 'memory') ...['tier', 'ownerLocked', 'topic', 'kind'],
         'title',
         'text',
         'topicId',
@@ -43,8 +44,21 @@ final class ClaimObject extends KnowledgeObject {
   ClaimObject(Json j) : super(j, 'claim');
 }
 
+enum MemoryTier { core, topic, clue }
+
 final class MemoryObject extends KnowledgeObject {
   MemoryObject(Json j) : super(j, 'memory');
+  bool get ownerLocked => data['ownerLocked'] == true;
+  String? get topic => data.string('topic');
+  MemoryTier get tier => tierOf(data);
+  static MemoryTier tierOf(Json data) => switch (data['tier']) {
+    'core' => MemoryTier.core,
+    'topic' => MemoryTier.topic,
+    'clue' => MemoryTier.clue,
+    _ when data['title'] == '线索' || data['kind'] == 'clue' => MemoryTier.clue,
+    _ when data['status'] == 'topic' => MemoryTier.topic,
+    _ => MemoryTier.core,
+  };
 }
 
 final class QuestionObject extends KnowledgeObject {

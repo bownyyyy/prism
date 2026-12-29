@@ -57,7 +57,7 @@ void main() {
         expect(keyOf('node-stale'), findsNothing);
         expect(find.byType(GraphNode), findsNWidgets(5));
       },
-      route: '/graph',
+      route: '/graph?id=rest',
       dark: dark,
     );
   }
@@ -88,7 +88,7 @@ void main() {
       expect(keyOf('list-candidate'), findsNothing);
       expect(keyOf('list-stale'), findsNothing);
     },
-    route: '/graph',
+    route: '/graph?id=rest',
     crowded: true,
   );
 
@@ -120,9 +120,9 @@ void main() {
       await app.click(keyOf('graph-open'));
       expect(app.path, '/notes/river');
       expect(find.byType(ReadingPaper), findsOneWidget);
-      expect(find.textContaining('桥洞底下'), findsOneWidget);
+      expect(find.textContaining('桥洞底下', findRichText: true), findsOneWidget);
     },
-    route: '/graph',
+    route: '/graph?id=rest',
     reduced: false,
   );
 
@@ -155,7 +155,7 @@ void main() {
       });
       expect((await app.request(const GetNeighborhood('rest'))).count, 4);
     },
-    route: '/graph',
+    route: '/graph?id=rest',
   );
 
   phase3Test('04 create a real question, search and open Wiki in notes', (app, t) async {
@@ -175,7 +175,7 @@ void main() {
     await app.click(keyOf('graph-open'));
     expect(app.path, startsWith('/notes/'));
     expect(find.text('我的Wiki'), findsWidgets);
-  }, route: '/graph');
+  }, route: '/graph?id=rest');
 
   phase3Test(
     '04 handset zoom and return via bottom preview',
@@ -204,7 +204,7 @@ void main() {
       await app.click(find.text('全部关联 ›'));
       expect(find.byType(GraphList), findsOneWidget);
     },
-    route: '/graph',
+    route: '/graph?id=rest',
     mobile: true,
   );
 
@@ -218,7 +218,7 @@ void main() {
         expect(find.text(contradictionTitle), findsOneWidget);
         expect(t.widget<Text>(find.text(contradictionTitle)).maxLines, isNull);
       },
-      route: '/graph',
+      route: '/graph?id=rest',
       scale: scale,
       mobile: true,
     );

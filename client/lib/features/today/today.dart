@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/life.dart';
-import 'package:prism_client/features/today/assistant.dart';
+import 'package:prism_client/features/today/journal.dart';
 import 'package:prism_client/features/today/schedule.dart';
 import 'package:prism_client/features/today/schedule_editor.dart';
 import 'package:prism_client/shell/navigation.dart';
@@ -49,7 +49,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     }
     _editing = id;
     if (context.narrow && uri.schedule) return const SchedulePane();
-    if (context.narrow) return const AssistantPane();
+    if (context.narrow) return const TodayJournalPane();
     final saved = ref.watch<double>(preferencesProvider.select((p) => p.dayWidth));
     final width = _width ?? saved;
     return LayoutBuilder(
@@ -95,7 +95,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 ],
               ),
             ),
-            const Expanded(child: AssistantPane()),
+            const Expanded(child: TodayJournalPane()),
           ],
         );
       },

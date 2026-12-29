@@ -51,12 +51,20 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
       return;
     }
     final uri = widget.uri;
-    if (uri.path == '/graph' && uri.graphTrail.isNotEmpty) {
+    if (uri.path == '/graph' && uri.queryParameters.containsKey('id')) {
       navigate(context, ref, uri.previousGraph);
       return;
     }
     if (uri.path == '/assistant' && uri.queryParameters.isNotEmpty) {
-      navigate(context, ref, uri.queryParameters['from'] == 'today' ? '/today' : '/assistant');
+      navigate(
+        context,
+        ref,
+        uri.queryParameters['from'] == 'today'
+            ? '/today'
+            : uri.queryParameters['work'] != null
+            ? '/assistant?tab=tasks'
+            : '/assistant',
+      );
       return;
     }
     if (uri.asking ||
@@ -67,7 +75,7 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
     }
     if (uri.path == '/notes/write' &&
         context.handset &&
-        ref.read(captureProvider(DraftKeys.composer)).canSave) {
+        ref.read(captureProvider(DraftKeys.writing(uri.queryParameters['date']))).canSave) {
       if (!await confirmChoice(context, '离开写作？', '草稿会留在本机。下次写笔记时可以继续。', '保留草稿并返回') || !mounted) {
         return;
       }

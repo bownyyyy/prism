@@ -198,7 +198,7 @@ void main() {
   });
 
   _phoneTest('task search reopens and shared fields dismiss outside the field', (app, t) async {
-    await app.start(size: _phone, route: '/assistant');
+    await app.start(size: _phone, route: '/assistant?tab=tasks');
     for (var i = 0; i < 2; i++) {
       await app.click(find.byTooltip('搜索任务'));
       expect(keyOf('task-search'), findsOneWidget);

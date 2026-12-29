@@ -5,6 +5,7 @@ const LedgerFilter allEvents = (trigger: null, type: null, result: null);
 typedef LogItem = ({
   Activity event,
   String? title,
+  String? conversationId,
   int? current,
   bool eligible,
   bool matches,
@@ -52,7 +53,7 @@ LogItem _logItem(ObjectDao dao, Activity e) {
     final ref = SourceRef.fromJson(source);
     final item = _project(dao, ref.id);
     if (item != null && ref.matches(item)) {
-      sources[ref.id] = (title: _title(item), type: item.type);
+      sources[ref.id] = _citation(item);
     }
   }
   return (
@@ -61,6 +62,7 @@ LogItem _logItem(ObjectDao dao, Activity e) {
         ? _title(current)
         : null,
     current: current?.v,
+    conversationId: visible && current is MessageObject ? current.conversationId : null,
     eligible:
         e.compensationCandidate &&
         canRestore &&

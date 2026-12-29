@@ -41,9 +41,9 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     if (widget.workId != null) _selected = widget.workId;
   }
 
-  void _open(String id) {
+  void _open(String id, {bool reply = false}) {
     _selected = id;
-    navigate(context, ref, taskPath(id));
+    navigate(context, ref, taskPath(id, reply: reply));
   }
 
   @override
@@ -158,9 +158,16 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
         for (final (i, w) in group.rows.indexed) {
           if (i > 0 || folded) section.add(const SizedBox(height: 6));
           if (tier == WorkTier.ask && w.id == inline) {
-            section.add(_InlineQuestion(w, onOpen: () => _open(w.id)));
+            section.add(_InlineQuestion(w, onOpen: () => _open(w.id, reply: true)));
           } else {
-            section.add(_QueueTile(w, tier, selected: id == w.id, onTap: () => _open(w.id)));
+            section.add(
+              _QueueTile(
+                w,
+                tier,
+                selected: id == w.id,
+                onTap: () => _open(w.id, reply: tier == WorkTier.ask),
+              ),
+            );
           }
         }
         if (group.total > group.rows.length) {

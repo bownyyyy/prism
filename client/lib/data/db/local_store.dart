@@ -167,6 +167,76 @@ final class LocalStore {
         () => _save(edits, opId: opId, consumeDraft: consumeDraft, now: at ?? DateTime.now()),
       );
 
+  /// A continuation starts with a reviewed, private draft. Only the empty
+  /// thread metadata is eligible to sync before the owner presses Send.
+  ConversationObject createConversation(String title, {String? contextId, String? draft}) =>
+      dao.write(() {
+        final conversation =
+            _save([
+                  Edit('conversation', {
+                    'title': title.trim(),
+                    'status': 'active',
+                    'contextId': ?contextId,
+                  }),
+                ], now: DateTime.now()).single
+                as ConversationObject;
+        if (draft != null && draft.trim().isNotEmpty) {
+          dao.putDraft(DraftKeys.chat(conversation.id), {'text': draft});
+        }
+        return conversation;
+      });
+
+  /// Store the link for this device inside the same transaction. The artifact
+  /// command must never carry a local note id, or its edited contents.
+  RecordObject adoptNote(Edit note, ArtifactObject proposal) => dao.write(() {
+    final saved =
+        _save([
+              note,
+              Edit('artifact', const {'status': 'adopted'}, id: proposal.id, expected: proposal.v),
+            ], now: DateTime.now()).first
+            as RecordObject;
+    dao.setMeta('adopted-note/${proposal.id}', saved.id);
+    return saved;
+  });
+
+  /// A heads-only client must materialize the exact revision before changing
+  /// metadata. Preserve the media and all unknown fields in the same writer
+  /// transaction, even if another device edited the note during the download.
+  void editRecordMetadata(List<Edit> edits, Map<String, Json> media) => dao.write(() {
+    for (final edit in edits) {
+      final current = dao.visible(edit.id!);
+      if (current is! RecordObject ||
+          current.v != edit.expected ||
+          edit.type != 'record' ||
+          edit.deleted ||
+          edit.fields.keys.any((k) => !const {'origin', 'just', 'archived'}.contains(k))) {
+        throw const StaleRevision();
+      }
+      final deferred = current.deferred;
+      if (deferred != null) {
+        final payload = media[current.id];
+        if (payload == null ||
+            payload['id'] != current.id ||
+            payload['v'] != current.v ||
+            dao.dirty(current.id) ||
+            (payload['photo'] == null ? 0 : 1) + payload.list<String>('photos').length !=
+                deferred.images ||
+            payload.list<Json>('files').length != deferred.files) {
+          throw const StaleRevision();
+        }
+        final wire = {...current.toJson()}..remove('deferred');
+        wire['data'] = {
+          ...current.data,
+          for (final key in ['photo', 'photos', 'files'])
+            if (payload[key] != null) key: payload[key],
+        };
+        dao.putHead(RecordObject(wire));
+      }
+      // Separate commands keep media-rich batches below the wire size limit.
+      _save([edit], now: DateTime.now());
+    }
+  });
+
   List<PrismObject> _save(
     List<Edit> edits, {
     required DateTime now,
@@ -243,6 +313,14 @@ final class LocalStore {
           data.remove('completed');
         }
         if (old != null && !adopt) data['manual'] = true;
+      }
+      if (e.type == 'memory' && !e.deleted && compensates == null) {
+        if (!e.fields.containsKey('ownerLocked') && (old == null || data['text'] != old.text)) {
+          data['ownerLocked'] = true;
+        }
+        if (!data.containsKey('tier')) {
+          data['tier'] = MemoryObject.tierOf(data).name;
+        }
       }
       final wire = <String, Object?>{
         ...?old?.toJson(),
@@ -444,8 +522,10 @@ final class LocalStore {
     if (o is MessageObject &&
         (old != null ||
             o.deleted ||
+            o.data['text'] is! String ||
             o.role != 'user' ||
             o.local ||
+            o.data['conversationId'] is! String ||
             o.conversationId != PrismConstants.mainConversationId &&
                 dao.visible(o.conversationId ?? '') is! ConversationObject)) {
       throw StateError('不能改写或伪造消息');
@@ -461,6 +541,70 @@ final class LocalStore {
       throw StateError('设置编号不正确');
     }
     if (o.deleted) return;
+    final d = o.data;
+    bool validId(Object? id) => id is String && PrismIds.isValid(id);
+    if (d['title'] != null && d['title'] is! String || d['text'] != null && d['text'] is! String) {
+      throw ArgumentError('Invalid title or text');
+    }
+    if (o is RecordObject) {
+      final source = d['sourceConversationId'];
+      if (d['origin'] != null && RecordOrigin.parse(d['origin']) == null ||
+          d['archived'] != null && d['archived'] is! bool ||
+          source != null &&
+              (!validId(source) ||
+                  source == o.id ||
+                  !const <String?>{
+                    null,
+                    'conversation',
+                  }.contains(dao.visible(source as String)?.type))) {
+        throw ArgumentError('Invalid record metadata');
+      }
+    }
+    if (o is ConversationObject) {
+      final context = d['contextId'];
+      if (!const <Object?>{null, 'active', 'archived'}.contains(d['status']) ||
+          d['pinned'] != null && d['pinned'] is! bool ||
+          context != null &&
+              (!validId(context) ||
+                  !const {'record', 'topic'}.contains(dao.visible(context as String)?.type))) {
+        throw ArgumentError('Invalid conversation metadata');
+      }
+    }
+    if (o is MemoryObject &&
+        (d.containsKey('tier') && !MemoryTier.values.any((tier) => tier.name == d['tier']) ||
+            d.containsKey('ownerLocked') && d['ownerLocked'] is! bool ||
+            d['topic'] != null && d['topic'] is! String)) {
+      throw ArgumentError('Invalid memory metadata');
+    }
+    if (o is ArtifactObject &&
+        (d['kind'] == 'note_proposal' || old?.data['kind'] == 'note_proposal')) {
+      if (old != null &&
+          (['kind', 'conversationId', 'workId'].any((k) => d[k] != old.data[k]) ||
+              old.status != 'draft' && old.status != d['status'])) {
+        throw StateError('不能更改提案来源或已确认的状态');
+      }
+      if (o.text.trim().isEmpty ||
+          !const {'draft', 'adopted', 'dismissed'}.contains(d['status']) ||
+          !const <Object?>{
+            null,
+            'conversation_distilled',
+            'personal_polish',
+          }.contains(d['origin']) ||
+          d['occurred'] != null &&
+              (d['occurred'] is! String || DateTime.tryParse(o.occurred!) == null) ||
+          !validId(d['conversationId']) ||
+          dao.visible(o.conversationId!) is! ConversationObject ||
+          !validId(d['workId']) ||
+          d['refs'] is! List<Object?> ||
+          !d
+              .list<Object?>('refs')
+              .every(
+                (ref) =>
+                    ref is Json && validId(ref['id']) && ref['v'] is int && ref.number('v')! > 0,
+              )) {
+        throw ArgumentError('Invalid note proposal');
+      }
+    }
     if (utf8.encode(jsonEncode(o.data)).length > 12 * 1024 * 1024) throw StateError('单条内容超过 12 MB');
     if (o is SoulObject && !SoulObject.validName(o.name ?? '')) throw StateError('助手名称不正确');
     if (o is RecordObject &&

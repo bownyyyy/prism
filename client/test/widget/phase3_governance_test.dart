@@ -97,9 +97,9 @@ void main() {
       expect(here('加上版次'), findsOneWidget);
       await a.click(here('停用'));
       expect(m, findsNothing);
-      await a.click(find.text('已停用'));
+      await a.click(keyOf('tier-archived'));
       await a.click(here('恢复'));
-      await a.click(find.text('生效中'));
+      await a.click(keyOf('tier-core'));
       expect(here('加上版次'), findsOneWidget);
       final saved = await a.request(const GetObject('memory-book')) as MemoryObject;
       expect(saved.v, 4);

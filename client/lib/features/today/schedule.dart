@@ -104,7 +104,8 @@ class DayPill extends ConsumerWidget {
 }
 
 class SchedulePane extends ConsumerStatefulWidget {
-  const SchedulePane({super.key});
+  const SchedulePane({super.key, this.summary = false});
+  final bool summary;
   @override
   ConsumerState<SchedulePane> createState() => _SchedulePaneState();
 }
@@ -140,6 +141,48 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
     final tablet = !context.windows;
     Future<void> add() => editSchedule(context);
     Future<void> calendar() => sheetDialog<void>(context, const _Calendar());
+    if (widget.summary) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const DayPill(),
+          PaneBar(
+            title: label('今日日程', strong: true),
+            divider: false,
+            children: [
+              PrismIconButton(icon: PrismIcons.plus, label: '添加日程', onPressed: add),
+              PrismIconButton(icon: PrismIcons.refresh, label: '从现在重排', onPressed: _trial),
+              PrismIconButton(icon: PrismIcons.calendar, label: '月历', onPressed: calendar),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            child: Column(
+              spacing: 7,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final a in upcoming.take(2)) _ScheduleCard(item: a, day: data!),
+                if (upcoming.isEmpty)
+                  label(
+                    previous.isEmpty ? '今天还没有安排' : '今天的安排已结束',
+                    size: PrismSize.secondary,
+                    color: t.ink3,
+                  ),
+                if (upcoming.length > 2 || previous.isNotEmpty)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: PrismButton(
+                      label: '查看全部日程 ›',
+                      style: PrismButtonStyle.ghost,
+                      onPressed: () => context.go('/today?schedule=1'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     final header = LayoutBuilder(
       builder: (context, box) {
         final small = box.maxWidth < 336 * context.scale || compact;
@@ -148,7 +191,7 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
           leading: compact
               ? PrismIconButton(
                   icon: PrismIcons.arrowLeft,
-                  label: '返回对话',
+                  label: '返回今日',
                   onPressed: () => context.go('/today'),
                 )
               : null,

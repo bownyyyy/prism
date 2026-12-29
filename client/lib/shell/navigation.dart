@@ -21,6 +21,10 @@ const settingsDestination = (
 );
 
 String notePath(String id) => '/notes/${Uri.encodeComponent(id)}';
+String chatPath(String id, {String? message}) => Uri(
+  path: '/assistant',
+  queryParameters: {'tab': 'chat', 'chat': id, 'message': ?message},
+).toString();
 String graphPath(String id) => Uri(path: '/graph', queryParameters: {'id': id}).toString();
 String taskPath(String id, {bool reply = false, bool today = false}) => Uri(
   path: '/assistant',
@@ -37,6 +41,7 @@ String settingsPath(int index) => switch (index) {
   1 => '/settings?tab=devices',
   2 => '/settings?tab=conflicts',
   3 => '/settings?tab=voice',
+  4 => '/settings?tab=triage',
   _ => '/settings',
 };
 

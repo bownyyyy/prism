@@ -44,7 +44,11 @@ final class Purge {
     final heads = <String, int>{};
     final dependents = <String, List<(SourceRef, PrismObject)>>{};
     void collect(PrismObject o) {
-      if (o.deleted || roots.contains(o.id) || !localRequest && o.local) return;
+      // A device-private saved note survives a remote chat purge, but its
+      // stale source pointers must disappear from both head and history.
+      final saved =
+          o.type == 'record' && o.author == 'user' && o.data['sourceConversationId'] != null;
+      if (o.deleted || roots.contains(o.id) || !localRequest && o.local && !saved) return;
       revisions[(o.id, o.v)] = o;
       for (final r in o.references()) {
         (dependents[r.id] ??= []).add((r, o));
@@ -78,6 +82,9 @@ final class Purge {
             o.author != 'user' ||
             const {'work', 'relation'}.contains(o.type) ||
             o.type == 'message' && roots.contains(o.data['conversationId']) ||
+            o.type == 'artifact' &&
+                o.data['kind'] == 'note_proposal' &&
+                roots.contains(o.data['conversationId']) ||
             o.type == 'action' && o.data['sourceClause'] != null && o.data['manual'] != true;
         if (!derived) continue;
         blocked.add((o.id, o.v));
@@ -92,6 +99,10 @@ final class Purge {
       dao.db.media.forgetDownloads(id);
       dao.db.media.unlink('shadow/$id');
       dao.setMeta('shadow/$id', null);
+      dao.setMeta('adopted-note/$id', null);
+      if (dao.draft(DraftKeys.chat(id), media: false) != null) {
+        dao.putDraft(DraftKeys.chat(id), null);
+      }
       dao.sql.execute('DELETE FROM legacy_alarms WHERE id=? OR id=?', [id, 'action:$id']);
       for (final row in dao.sql.select('SELECT v FROM objects_history WHERE id=?', [id])) {
         dao.db.media.unlink('rev/$id/${row['v']}');
@@ -298,6 +309,8 @@ final class Purge {
     }
     for (final k in [
       'sourceId',
+      'sourceConversationId',
+      'contextId',
       'topicId',
       'questionId',
       'directionId',

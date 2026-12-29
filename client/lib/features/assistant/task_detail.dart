@@ -49,7 +49,10 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
           ? const SizedBox.shrink()
           : NoticeView(
               state.hasError ? failureText(state.error!) : '任务已不可用',
-              action: PrismButton(label: '返回任务列表', onPressed: () => context.go('/assistant')),
+              action: PrismButton(
+                label: '返回任务列表',
+                onPressed: () => context.go('/assistant?tab=tasks'),
+              ),
             );
     }
     final t = context.prism, w = data.work, now = ref.read(clockProvider).now;
@@ -121,7 +124,7 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
             label: '任务列表',
             leading: PrismIcons.arrowLeft,
             style: PrismButtonStyle.ghost,
-            onPressed: () => context.go('/assistant'),
+            onPressed: () => context.go('/assistant?tab=tasks'),
           ),
         ),
       LayoutBuilder(

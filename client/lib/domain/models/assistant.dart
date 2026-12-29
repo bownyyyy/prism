@@ -2,7 +2,11 @@ import 'package:prism_client/domain/models/life.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 
 final class ConversationObject extends PrismObject {
-  ConversationObject(Json j) : super.decoded(j, 'conversation', const {'title'});
+  ConversationObject(Json j)
+    : super.decoded(j, 'conversation', const {'title', 'status', 'pinned', 'contextId'});
+  bool get archived => status == 'archived';
+  bool get pinned => data['pinned'] == true;
+  String? get contextId => data.string('contextId');
 }
 
 final class MessageObject extends PrismObject {
@@ -135,8 +139,16 @@ final class ArtifactObject extends PrismObject {
         'viewId',
         'refs',
         'status',
+        'origin',
+        'occurred',
+        'noteSummary',
       });
   String? get kind => data.string('kind');
+  bool get isNoteProposal => kind == 'note_proposal';
+  String get proposalStatus => status ?? 'draft';
+  String? get origin => data.string('origin');
+  String? get occurred => data.string('occurred');
+  String? get noteSummary => data.string('noteSummary');
   String? get workId => data.string('workId');
   String? get viewId => data.string('viewId');
   String? get conversationId => data.string('conversationId');

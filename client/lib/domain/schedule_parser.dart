@@ -71,6 +71,9 @@ abstract final class ScheduleParser {
   }) {
     if (note.deleted ||
         note.just ||
+        note.archived ||
+        note.origin != RecordOrigin.personal ||
+        note.sourceConversationId != null ||
         note.author != 'user' ||
         note.text.isEmpty ||
         const [

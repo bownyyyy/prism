@@ -11,7 +11,7 @@ export 'phase3_seed.dart';
 void phase3Test(
   String name,
   Future<void> Function(PhaseApp app, WidgetTester tester) verify, {
-  String route = '/assistant',
+  String route = '/assistant?tab=tasks',
   bool mobile = false,
   bool dark = false,
   bool crowded = false,

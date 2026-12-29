@@ -13,7 +13,9 @@ import 'package:prism_client/design_system/components/prism_buttons.dart';
 import 'package:prism_client/design_system/components/schedule_proposal.dart';
 import 'package:prism_client/design_system/components/tool_run_summary.dart';
 import 'package:prism_client/domain/models/assistant.dart';
+import 'package:prism_client/features/assistant/message_turn.dart';
 import 'package:prism_client/features/today/schedule.dart';
+import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/history_drawer.dart';
 import 'package:prism_client/shell/voice_sheet.dart';
 import 'package:prism_client/state/session.dart';
@@ -52,9 +54,20 @@ void main() {
     await app.key(LogicalKeyboardKey.keyH);
     expect(find.byType(HistoryDrawer), findsOneWidget);
     await app.click(find.text('旧会话 · 看过的电影'));
-    expect(find.text('上次看了哪一部电影？'), findsOneWidget);
+    expect(app.path, chatPath('old'));
+    expect(
+      find.descendant(
+        of: find.byType(MessageTurn),
+        matching: find.text('上次看了哪一部电影？', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(HistoryDrawer), findsNothing);
     await app.key(LogicalKeyboardKey.escape, ctrl: false);
-    expect(find.text('旧会话 · 看过的电影'), findsOneWidget);
+    expect(app.path, '/assistant');
+    expect(find.text('旧会话 · 看过的电影'), findsWidgets);
+    await app.key(LogicalKeyboardKey.keyH);
+    expect(find.byType(HistoryDrawer), findsOneWidget);
     await app.key(LogicalKeyboardKey.keyH);
     expect(find.byType(HistoryDrawer), findsNothing);
     await app.key(LogicalKeyboardKey.keyB);
@@ -106,7 +119,7 @@ void main() {
   });
 
   verify(
-    'Ctrl+Enter sends to main only, Ctrl+Shift+Enter saves privately, Enter never commits IME',
+    'Shortcuts respect the active composer, Ctrl+Shift+Enter saves privately, Enter never commits IME',
     (app, t) async {
       await app.start(draft: {'text': '未发的主草稿'});
       final box = find.descendant(of: find.byType(PrismOmnibox), matching: find.byType(TextField));
@@ -121,6 +134,9 @@ void main() {
       );
       await app.key(LogicalKeyboardKey.enter);
       expect((await app.request(const GetStatus())).pending, 0);
+      app.go(chatPath('prism:main'));
+      await app.settle();
+      expect(find.text('存笔记'), findsNothing);
       await app.text(box, '继续主对话');
       await app.key(LogicalKeyboardKey.enter);
       final messages = await app.request(const ListObjects('message'));
@@ -128,11 +144,14 @@ void main() {
         messages.whereType<MessageObject>().where((m) => m.text == '继续主对话').single.conversationId,
         'prism:main',
       );
+      app.go('/today');
+      await app.settle();
+      expect(find.text('发送'), findsNothing);
       await app.click(find.text('仅本机'));
       await app.text(box, 'PRIVATE_CANARY 独立笔记');
-      await app.key(LogicalKeyboardKey.enter);
-      expect((await app.request(const GetStatus())).pending, 1);
       await app.key(LogicalKeyboardKey.enter, shift: true);
+      expect((await app.request(const GetStatus())).pending, 1);
+      expect((await app.request(const ListObjects('message'))).length, messages.length);
       expect((await app.request(const ListObjects('record'))).first.local, isTrue);
       expect((await app.request(const GetStatus())).pending, 1);
       expect(await app.request(const GetDraft(DraftKeys.main)), isNull);
@@ -181,9 +200,9 @@ void main() {
       await t.drag(rail, const Offset(238, 0));
       await app.settle();
       expect(t.getSize(find.byType(SchedulePane)).width, 440);
-      await app.click(find.text('专注对话'));
+      await app.click(find.byTooltip('专注笔记'));
       expect(find.byType(SchedulePane), findsNothing);
-      await app.click(find.text('显示日程'));
+      await app.click(find.byTooltip('显示日程'));
       await app.click(find.text('从现在重排'));
       expect(keyOf('trial'), findsOneWidget);
       expect((await app.request(const GetStatus())).pending, 0);
@@ -209,6 +228,9 @@ void main() {
       );
       expect(await app.request(GetDraft(DraftKeys.work('asking', 3, WorkAction.reply))), isNull);
       await app.key(LogicalKeyboardKey.escape, ctrl: false);
+      expect(app.path, '/today');
+      app.go(chatPath('prism:main'));
+      await app.settle();
       await app.click(
         find.descendant(of: find.byType(ToolRunSummary), matching: find.byType(PrismPressable)),
       );
@@ -219,7 +241,7 @@ void main() {
         (await app.request(const ListObjects('action'))).where((a) => a.title == '挑开篇照片').length,
         1,
       );
-      await app.restart();
+      await app.restart(route: chatPath('prism:main'));
       expect(find.text('已加入日程'), findsOneWidget);
     },
   );
@@ -241,15 +263,25 @@ void main() {
         expect(retained, isNotNull);
         void publish(String text, {String run = 'stream1'}) =>
             stream.add((conversationId: 'prism:main', workId: 'live', runId: run, text: text));
+        for (var i = 0; i < 30; i++) {
+          publish('隐式预览 $i');
+          await t.pump(LiveFeed.frame);
+          expect(keyOf('stream-preview'), findsNothing);
+          expect(boundary.debugLayer!.firstChild, same(retained));
+          expect(t.widget(keyOf('sidebar')), same(screen));
+          expect(app.container.read(todayProvider).requireValue, same(day));
+        }
+        app.go(chatPath('prism:main'));
+        await app.settle();
+        final sidebar = t.widget(keyOf('sidebar'));
         publish('过期运行', run: 'old');
         await t.pump();
         expect(keyOf('stream-preview'), findsNothing);
         for (var i = 0; i < 30; i++) {
           publish('临时预览 $i');
           await t.pump(LiveFeed.frame);
-          expect(find.text('临时预览 $i'), findsOneWidget);
-          expect(boundary.debugLayer!.firstChild, same(retained));
-          expect(t.widget(keyOf('sidebar')), same(screen));
+          expect(find.text('临时预览 $i', findRichText: true), findsOneWidget);
+          expect(t.widget(keyOf('sidebar')), same(sidebar));
           expect(app.container.read(todayProvider).requireValue, same(day));
         }
         expect(await app.request(const FindLocal('临时预览', type: null)), isEmpty);
@@ -274,7 +306,7 @@ void main() {
       app,
       t,
     ) async {
-      await app.start(running: true);
+      await app.start(running: true, route: chatPath('prism:main'));
       await app.click(find.text(label));
       if (action == WorkAction.amend) {
         await app.text(find.byType(TextField).last, '记得只用原文。');
@@ -340,7 +372,8 @@ void main() {
       expect(keyOf('mobile-dock'), findsNothing);
       expect(keyOf('voice-orb'), findsNothing);
       expect(t.getBottomRight(find.byType(TextField)).dy, lessThanOrEqualTo(523));
-      expect(t.getBottomRight(find.text('发送')).dy, lessThanOrEqualTo(523));
+      expect(find.text('发送'), findsNothing);
+      expect(t.getBottomRight(find.text('存笔记')).dy, lessThanOrEqualTo(523));
     },
     phone: true,
   );
@@ -380,7 +413,11 @@ void main() {
       expect((await app.request(const GetStatus())).pending, 0);
       await app.click(keyOf('voice-send'));
       expect((await app.request(const GetStatus())).pending, 1);
-      expect((await app.request(const ListObjects('message'))).first.text, '可以发给助手了');
+      final spoken = (await app.request(const ListObjects('message'))).first as MessageObject;
+      expect(spoken.text, '可以发给助手了');
+      expect(spoken.conversationId, isNot('prism:main'));
+      expect(app.path, chatPath(spoken.conversationId!));
+      expect((await app.request(GetObject(spoken.conversationId!)))!.status, 'active');
     },
     phone: true,
   );

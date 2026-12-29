@@ -9,6 +9,7 @@ import 'package:prism_client/domain/graph_builder.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/features/graph/canvas.dart';
 import 'package:prism_client/features/graph/inspector.dart';
+import 'package:prism_client/features/graph/overview.dart';
 import 'package:prism_client/features/shared/linked_objects.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
@@ -35,7 +36,9 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
   final _preview = GlobalKey();
   Offset _arrival = Offset.zero;
   Size _size = Size.zero;
-  bool _list = false;
+  bool _list = false, _overviewList = false;
+  String? _selected;
+  Set<GraphLayer> _layers = GraphLayer.all;
   @override
   void dispose() {
     _camera.dispose();
@@ -77,6 +80,25 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
   @override
   Widget build(BuildContext context) {
     final uri = GoRouterState.of(context).uri;
+    if (!uri.queryParameters.containsKey('id')) {
+      void focus(String id) {
+        _selected = id;
+        _list = false;
+        _go(graphPath(id));
+      }
+
+      return GraphExploration(
+        layers: _layers,
+        changeLayers: (layers) => setState(() => _layers = layers),
+        selected: _selected,
+        onSelect: (id) => setState(() => _selected = id),
+        focus: focus,
+        create: () => _new(focus),
+        find: () => _find(focus),
+        list: _overviewList,
+        toggle: () => setState(() => _overviewList = !_overviewList),
+      );
+    }
     final trail = uri.graphTrail;
     final mobile = context.handset;
     final t = context.prism;
@@ -103,7 +125,7 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
             setState(() => _list = false);
             return;
           }
-          navigate(context, ref, '/today');
+          _go('/graph');
         }
 
         void home() {
@@ -200,10 +222,7 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
               _Command('+ 新建问题 / Wiki', active: true, action: () => unawaited(_new(pick))),
           ],
         );
-        final title = Text(
-          '知识图谱',
-          style: mobile ? PrismTypography.heading : PrismTypography.cardTitle,
-        );
+        final title = GraphModes(focused: true, onSwitch: () => _go('/graph'));
         final header = PaneBar(
           window: !split || center == null,
           divider: !mobile,
@@ -297,7 +316,7 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
             final canvasWidth = box.maxWidth - (split ? 303 : 0);
             final short = canvasWidth < 680 || context.scale > 1.12;
             main = WorkspacePane(
-              header: split ? null : header,
+              header: header,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -341,7 +360,6 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
                             ),
                           ),
                         ),
-                        if (split) _Float(child: commands),
                       ],
                     ),
                   ),

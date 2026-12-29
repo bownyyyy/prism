@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
+import 'package:prism_client/design_system/components/prism_markdown.dart';
 import 'package:prism_client/design_system/components/tool_run_summary.dart';
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/shell/ui.dart';
@@ -124,7 +125,11 @@ class _LiveReplyState extends ConsumerState<LiveReply> {
               preview != null &&
               preview.runId == w.runId &&
               preview.conversationId == w.conversationId)
-            Text(preview.text, key: const ValueKey('stream-preview'), style: PrismTypography.chat),
+            PrismMarkdown(
+              text: preview.text,
+              key: const ValueKey('stream-preview'),
+              mode: PrismMarkdownMode.chat,
+            ),
           Wrap(
             spacing: 4,
             children: [

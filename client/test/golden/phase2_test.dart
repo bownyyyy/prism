@@ -7,6 +7,7 @@ import 'package:prism_client/shell/voice_sheet.dart';
 import '../helpers/golden_fonts.dart';
 import '../helpers/phase2_app.dart';
 import '../helpers/phase2_seed.dart';
+import '../helpers/personal_space_seed.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +22,8 @@ void main() {
     bool recall = false,
     bool voice = false,
     bool connected = false,
+    bool personal = false,
+    String? view,
     String accent = 'mono',
     double dpr = 1,
   }) {
@@ -44,6 +47,10 @@ void main() {
                 ? const Size(600, 760)
                 : const Size(1280, 800),
             route: route,
+            populated: !personal,
+            seed: personal
+                ? (path, key, p) => seedPersonalSpace(path, key, p, proposal: true)
+                : null,
             preferences: prefs,
             reduced: !voice,
             online: true,
@@ -51,6 +58,7 @@ void main() {
             ask: route.contains('ask'),
             dpr: dpr,
           );
+          if (view != null) await app.click(find.text(view));
           if (recall) {
             final notes = app.container.read(notesProvider);
             notes.changeMode(true);
@@ -89,6 +97,22 @@ void main() {
     );
   }
 
+  shot('01-journal', '/today', personal: true);
+  shot('01-proposal', '/assistant?tab=chat&chat=chat', personal: true);
+  shot(
+    '01-proposal-mobile',
+    '/assistant?tab=chat&chat=chat',
+    personal: true,
+    phone: true,
+    dark: true,
+  );
+  shot('02-calendar', '/notes', personal: true, view: '日历');
+  shot('02-calendar-mobile', '/notes', personal: true, view: '日历', phone: true);
+  shot('02-timeline', '/notes', personal: true, view: '时间线');
+  shot('08-triage', '/settings?tab=triage', personal: true);
+  shot('01-chat', '/assistant?tab=chat&chat=prism%3Amain');
+  shot('01-chat-mobile', '/assistant?tab=chat&chat=prism%3Amain', phone: true);
+  shot('01-conversations-mobile', '/assistant', phone: true);
   shot('01-today-light', '/today');
   shot('01-today-dark', '/today', dark: true);
   shot('01-rail', '/today', rail: true);

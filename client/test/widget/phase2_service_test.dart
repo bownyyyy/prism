@@ -10,6 +10,7 @@ import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/features/notes/controller.dart';
+import 'package:prism_client/features/assistant/controller.dart';
 import 'package:prism_client/state/capture.dart';
 import 'package:prism_client/state/session.dart';
 
@@ -193,11 +194,13 @@ void main() {
       await exchange('delta');
       await until(() => a.read(liveFeedProvider).values.any((p) => p.text == '临时🌱预览'));
       expect((await left.request(const FindLocal('临时🌱', type: null))), isEmpty);
+      final chat = conversationProvider((id: 'prism:main', offset: 0, anchor: null));
+      final subscription = a.listen(chat, (_, _) {});
       await exchange('finish');
       await until(() => a.read(liveFeedProvider).isEmpty);
-      await until(
-        () => a.read(todayProvider).valueOrNull?.day.messages.lastOrNull?.text == '持久化回答',
-      );
+      await until(() => a.read(chat).valueOrNull?.messages.lastOrNull?.text == '持久化回答');
+      expect(a.read(todayProvider).requireValue.day.messages, isEmpty);
+      subscription.close();
       await sync.foreground(false);
       expect(await sync.revoke(id), isTrue);
       expect((await sync.devices()).singleWhere((d) => d.id == id).revoked, isTrue);

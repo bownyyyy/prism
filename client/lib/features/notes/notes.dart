@@ -8,6 +8,10 @@ import 'package:prism_client/data/db/dao_search.dart';
 import 'package:prism_client/data/network/protocol.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/features/notes/ask.dart';
+import 'package:prism_client/features/notes/calendar_review.dart';
+import 'package:prism_client/features/notes/timeline_review.dart';
+import 'package:prism_client/features/notes/view_switch.dart';
+import 'package:prism_client/features/notes/note_card.dart';
 import 'package:prism_client/features/notes/controller.dart';
 import 'package:prism_client/features/notes/reading.dart';
 import 'package:prism_client/features/shared/media.dart';
@@ -21,6 +25,27 @@ class NotesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final uri = GoRouterState.of(context).uri;
+    final mode = ref.watch(noteViewProvider);
+    if (id == null && mode != NoteViewMode.list) {
+      return WorkspacePane(
+        header: PaneBar(
+          window: true,
+          title: SingleChildScrollView(
+            primary: false,
+            scrollDirection: Axis.horizontal,
+            child: NoteViewSwitch(mode),
+          ),
+          children: [
+            PrismIconButton(
+              icon: PrismIcons.plus,
+              label: '写笔记',
+              onPressed: () => navigate(context, ref, '/notes/write'),
+            ),
+          ],
+        ),
+        child: mode == NoteViewMode.calendar ? const CalendarReview() : const TimelineReview(),
+      );
+    }
     final first = ref.watch(notesProvider.select((s) => s.rows.firstOrNull?.id));
     final selected = id ?? (context.narrow ? null : first);
     final hit = ref.watch(
@@ -145,21 +170,12 @@ class _NoteListState extends ConsumerState<NoteList> {
     final rows = state.rows;
     final t = context.prism;
     final mobile = context.handset;
-    final localized = ['全部', '照片', '摘录', '主题', '仅本机'];
-    final filter = Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 4,
-      children: [
-        for (final f in NoteFilter.values)
-          PrismFilterChip(
-            label: localized[f.index],
-            selected: state.filter == f,
-            onSelected: (_) {
-              _reset();
-              state.changeFilter(f);
-            },
-          ),
-      ],
+    final filter = NoteFilters(
+      filter: state.filter,
+      onChange: (f) {
+        _reset();
+        state.changeFilter(f);
+      },
     );
     final compact = context.scale > 1.3 || mobile && context.screenWidth < 360;
     final write = compact || mobile
@@ -283,6 +299,7 @@ class _NoteListState extends ConsumerState<NoteList> {
         spacing: 8,
         children: [
           title,
+          const NoteViewSwitch(NoteViewMode.list, expand: true),
           EditorTarget(focus: _searchFocus, child: search),
           if (!mobile || !state.semantic)
             SingleChildScrollView(
@@ -466,7 +483,7 @@ class _NoteTile extends ConsumerWidget {
                           color: t.ink3,
                         ),
                       if (entry.local) badge('仅本机'),
-                      if (entry.quote) badge('摘录'),
+                      if (originBadge(entry.origin) case final origin?) badge(origin),
                       if (entry.echo) badge('1 条呼应'),
                     ],
                   ),

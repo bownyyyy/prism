@@ -78,10 +78,14 @@ final class SaveEdits extends DataRequest<List<PrismObject>> {
 }
 
 final class Erase extends DataRequest<void> {
-  const Erase(this.id);
+  const Erase(this.id, {this.expected});
   final String id;
+  final int? expected;
   @override
-  void _run(_Runtime r) => Purge(r.dao).erase(id);
+  void _run(_Runtime r) {
+    if (expected != null && r.dao.visible(id)?.v != expected) throw const StaleRevision();
+    Purge(r.dao).erase(id);
+  }
 }
 
 final class ControlWork extends DataRequest<void> {
@@ -118,7 +122,14 @@ final class ResolveConflict extends DataRequest<PrismObject?> {
 }
 
 final class FindLocal extends DataRequest<List<SearchHit>> {
-  const FindLocal(this.query, {this.type = 'record', this.limit = 32, this.offset = 0});
+  const FindLocal(
+    this.query, {
+    this.type = 'record',
+    this.limit = 32,
+    this.offset = 0,
+    this.excludeArchived = true,
+  });
+  final bool excludeArchived;
   final String query;
   final String? type;
   final int limit, offset;
@@ -126,6 +137,7 @@ final class FindLocal extends DataRequest<List<SearchHit>> {
   List<SearchHit> _run(_Runtime r) => DaoSearch(r.dao.sql).find(
     query,
     type: type,
+    excludeArchived: excludeArchived,
     limit: limit,
     offset: offset,
     visible: (id) => r.dao.visible(id) != null,

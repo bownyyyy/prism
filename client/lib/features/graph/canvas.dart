@@ -6,6 +6,8 @@ import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/features/shared/linked_objects.dart';
 import 'package:prism_client/shell/ui.dart';
 
+part 'overview_canvas.dart';
+
 const relationNames = {
   'answers': '回答',
   'supports': '支持',

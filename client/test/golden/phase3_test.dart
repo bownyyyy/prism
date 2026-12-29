@@ -56,7 +56,7 @@ void main() {
           expect(find.textContaining('暂时无法显示'), findsNothing);
           expect(find.textContaining('操作未完成'), findsNothing);
           if (route.startsWith('/graph')) expect(find.text(questionTitle), findsWidgets);
-          if (route == '/assistant') {
+          if (route == '/assistant?tab=tasks') {
             expect(keyOf(narrow ? 'queue-asking' : 'reply-card'), findsOneWidget);
           }
           if (route.contains('later')) expect(keyOf('reply-field'), findsNothing);
@@ -83,25 +83,27 @@ void main() {
 
   for (final dark in [false, true]) {
     final theme = dark ? 'dark' : 'light';
-    shot('04-graph-$theme', '/graph', dark: dark);
-    shot('04-mobile-$theme', '/graph', dark: dark, mobile: true);
-    shot('05-ask-$theme', '/assistant', dark: dark);
-    shot('05-mobile-$theme', '/assistant', dark: dark, mobile: true);
+    shot('04-overview-$theme', '/graph', dark: dark);
+    shot('04-overview-mobile-$theme', '/graph', dark: dark, mobile: true);
+    shot('04-graph-$theme', '/graph?id=rest', dark: dark);
+    shot('04-mobile-$theme', '/graph?id=rest', dark: dark, mobile: true);
+    shot('05-ask-$theme', '/assistant?tab=tasks', dark: dark);
+    shot('05-mobile-$theme', '/assistant?tab=tasks', dark: dark, mobile: true);
     shot('06-soul-$theme', '/assistant?tab=soul', dark: dark);
     shot('06-perms-$theme', '/assistant?tab=perms', dark: dark);
     shot('06-ledger-$theme', '/assistant?tab=ledger', dark: dark);
   }
-  shot('04-cobalt', '/graph', accent: 'cobalt');
-  shot('04-custom', '/graph', accent: 'custom', dark: true, rail: true);
-  shot('04-list', '/graph', click: 'graph-list-toggle');
-  shot('04-narrow', '/graph', narrow: true);
-  shot('04-mobile-130', '/graph', mobile: true, scale: 1.3);
-  shot('04-150dpi', '/graph', dpr: 1.5);
+  shot('04-cobalt', '/graph?id=rest', accent: 'cobalt');
+  shot('04-custom', '/graph?id=rest', accent: 'custom', dark: true, rail: true);
+  shot('04-list', '/graph?id=rest', click: 'graph-list-toggle');
+  shot('04-narrow', '/graph?id=rest', narrow: true);
+  shot('04-mobile-130', '/graph?id=rest', mobile: true, scale: 1.3);
+  shot('04-150dpi', '/graph?id=rest', dpr: 1.5);
   shot('05-done', '/assistant?work=done');
   shot('05-condition', '/assistant?work=later');
-  shot('05-older', '/assistant', stale: true, click: 'older-drafts');
+  shot('05-older', '/assistant?tab=tasks', stale: true, click: 'older-drafts');
   shot('05-mobile-detail', '/assistant?work=asking', mobile: true);
-  shot('05-narrow', '/assistant', narrow: true);
+  shot('05-narrow', '/assistant?tab=tasks', narrow: true);
   shot('06-soul-cobalt', '/assistant?tab=soul', accent: 'cobalt', rail: true);
   shot('06-perms-custom', '/assistant?tab=perms', accent: 'custom');
   shot('06-undo', '/assistant?tab=ledger', click: 'undo-w:tidy');

@@ -19,6 +19,18 @@ final class Media {
 
 const _media = {'photo', 'photos', 'files'};
 
+enum RecordOrigin {
+  personal('personal'),
+  conversationDistilled('conversation_distilled'),
+  aiSaved('ai_saved'),
+  quote('quote');
+
+  const RecordOrigin(this.wire);
+  final String wire;
+
+  static RecordOrigin? parse(Object? value) => values.where((o) => o.wire == value).firstOrNull;
+}
+
 final class RecordObject extends PrismObject {
   RecordObject(Json j)
     : super.decoded(j, 'record', const {
@@ -31,8 +43,32 @@ final class RecordObject extends PrismObject {
         'zone',
         'quote',
         'source',
+        'origin',
+        'originalAuthor',
+        'sourceConversationId',
+        'archived',
         'refs',
       });
+  // Older imports used a boolean attribution flag. It is not an author name.
+  String? get originalAuthor => switch (data['originalAuthor']) {
+    final String value => value,
+    _ => null,
+  };
+  String? get sourceConversationId => data.string('sourceConversationId');
+  bool get archived => data['archived'] == true;
+
+  RecordOrigin get origin {
+    final explicit = RecordOrigin.parse(data['origin']);
+    if (explicit != null) return explicit;
+    if (const {'assistant', 'bot'}.contains(originalAuthor)) return RecordOrigin.aiSaved;
+    for (final value in [data['quote'], data['source']]) {
+      if (value is String ? value.trim().isNotEmpty : value != null && value != false) {
+        return RecordOrigin.quote;
+      }
+    }
+    return RecordOrigin.personal;
+  }
+
   bool get just => data['just'] == true;
   String? get zone => data.string('zone');
   Object? get occurred => data['occurred'];

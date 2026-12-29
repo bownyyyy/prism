@@ -30,7 +30,9 @@ void main() {
             Rect? orb;
             for (final route in [
               '/graph',
+              '/graph?id=rest',
               '/assistant',
+              '/assistant?tab=tasks',
               '/assistant?work=asking',
               '/assistant?work=later',
               '/assistant?work=done',
@@ -42,7 +44,10 @@ void main() {
               a.go(route);
               await a.settle(loops: 4);
               expect(t.takeException(), isNull, reason: '$route $width × $h');
-              if (route == '/graph') {
+              if (route == '/graph' && scale <= 1.6) {
+                expect(find.byType(GraphOverviewCanvas), findsOneWidget);
+              }
+              if (route == '/graph?id=rest') {
                 if (scale >= 1.3 || width < 350 || !phone && width <= 600) {
                   expect(find.byType(GraphList), findsOneWidget);
                   expect(find.byType(GraphCanvas), findsNothing);

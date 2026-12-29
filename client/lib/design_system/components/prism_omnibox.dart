@@ -7,6 +7,8 @@ import 'package:prism_client/design_system/prism_motion.dart';
 import 'package:prism_client/design_system/prism_tokens.dart';
 import 'package:prism_client/design_system/prism_typography.dart';
 
+enum PrismComposerMode { mixed, note, chat }
+
 typedef PrismSaveNote = void Function(String text, {required bool localOnly});
 
 /// Ownership of the draft stays with the caller. Dictation may change the
@@ -25,6 +27,7 @@ class PrismOmnibox extends StatefulWidget {
     this.onRemoveAttachment,
     this.focusNode,
     this.busy = false,
+    this.mode = PrismComposerMode.mixed,
   });
 
   final TextEditingController controller;
@@ -38,6 +41,7 @@ class PrismOmnibox extends StatefulWidget {
   final String? attachment;
   final VoidCallback? onRemoveAttachment;
   final bool busy;
+  final PrismComposerMode mode;
 
   @override
   State<PrismOmnibox> createState() => _PrismOmniboxState();
@@ -54,11 +58,12 @@ class _PrismOmniboxState extends State<PrismOmnibox> {
   }
 
   void _send() {
+    if (widget.mode == PrismComposerMode.note) return _save();
     if (_ready && !widget.localOnly) widget.onSend(widget.controller.text);
   }
 
   void _save() {
-    if (_ready) {
+    if (_ready && widget.mode != PrismComposerMode.chat) {
       widget.onSave(widget.controller.text, localOnly: widget.localOnly);
     }
   }
@@ -150,7 +155,13 @@ class _PrismOmniboxState extends State<PrismOmnibox> {
                     cursorWidth: 1.5,
                     style: PrismTypography.chat.copyWith(color: t.ink1),
                     decoration: InputDecoration.collapsed(
-                      hintText: widget.localOnly ? '写一条仅存本机的笔记…' : '输入消息发给助手，或直接保存为笔记…',
+                      hintText: widget.localOnly
+                          ? '写一条仅存本机的笔记…'
+                          : switch (widget.mode) {
+                              PrismComposerMode.note => '随手记下这一刻…',
+                              PrismComposerMode.chat => '发消息给 AI 助手…',
+                              PrismComposerMode.mixed => '输入消息发给助手，或直接保存为笔记…',
+                            },
                       hintStyle: PrismTypography.chat.copyWith(color: t.ink3),
                     ),
                   ),
@@ -180,20 +191,25 @@ class _PrismOmniboxState extends State<PrismOmnibox> {
                         label: '添加附件或照片',
                         onPressed: widget.busy ? null : widget.onAttach,
                       ),
-                      PrismFilterChip(
-                        label: '仅本机',
-                        icon: PrismIcons.lock,
-                        selected: widget.localOnly,
-                        onSelected: widget.busy ? null : widget.onLocalOnlyChanged,
-                      ),
+                      if (widget.mode != PrismComposerMode.chat)
+                        PrismFilterChip(
+                          label: '仅本机',
+                          icon: PrismIcons.lock,
+                          selected: widget.localOnly,
+                          onSelected: widget.busy ? null : widget.onLocalOnlyChanged,
+                        ),
                     ],
                   );
                   final save = PrismButton(
                     label: '存笔记',
-                    style: PrismButtonStyle.secondary,
+                    style: widget.mode == PrismComposerMode.note
+                        ? PrismButtonStyle.primary
+                        : PrismButtonStyle.secondary,
                     pill: !narrow,
                     stretch: narrow,
-                    tooltip: '存笔记  Ctrl + Shift + Enter',
+                    tooltip: widget.mode == PrismComposerMode.note
+                        ? '存笔记  Ctrl + Enter'
+                        : '存笔记  Ctrl + Shift + Enter',
                     onPressed: _ready ? _save : null,
                   );
                   final send = PrismButton(
@@ -211,7 +227,11 @@ class _PrismOmniboxState extends State<PrismOmnibox> {
                       children: [
                         tools,
                         const SizedBox(height: 6),
-                        if (box.maxWidth < 168 * scale)
+                        if (widget.mode == PrismComposerMode.note)
+                          save
+                        else if (widget.mode == PrismComposerMode.chat)
+                          send
+                        else if (box.maxWidth < 168 * scale)
                           Column(mainAxisSize: MainAxisSize.min, spacing: 6, children: [save, send])
                         else
                           Row(
@@ -231,7 +251,13 @@ class _PrismOmniboxState extends State<PrismOmnibox> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       tools,
-                      Wrap(spacing: 5, children: [save, send]),
+                      Wrap(
+                        spacing: 5,
+                        children: [
+                          if (widget.mode != PrismComposerMode.chat) save,
+                          if (widget.mode != PrismComposerMode.note) send,
+                        ],
+                      ),
                     ],
                   );
                 },

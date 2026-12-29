@@ -187,24 +187,37 @@ final class LastModel extends DataRequest<Activity?> {
   }
 }
 
-typedef CitedObject = ({String title, String type});
+typedef CitedObject = ({String title, String type, String? conversationId});
+
+CitedObject _citation(PrismObject source) => (
+  title: _title(source),
+  type: source.type,
+  conversationId: source is MessageObject ? source.conversationId : null,
+);
 typedef Governance = ({
   SoulObject? soul,
   PolicyObject? policy,
   List<MemoryObject> memories,
+  int coreCount,
+  int topicCount,
+  int clueCount,
+  int archivedCount,
   List<AutomationObject> automations,
   Map<String, CitedObject> citations,
   bool more,
 });
 
 final class LoadGovernance extends DataRequest<Governance> {
-  const LoadGovernance({this.limit = 24, this.retired = false});
+  const LoadGovernance({this.limit = 24, this.retired = false, this.tier});
+  final MemoryTier? tier;
   final int limit;
   final bool retired;
   @override
   Governance _run(_Runtime r) {
     final dao = r.dao;
     final memories = <MemoryObject>[];
+    final counts = {for (final level in MemoryTier.values) level: 0};
+    var archived = 0;
     final automations = <AutomationObject>[];
     final citations = <String, CitedObject>{};
     final rows = dao.sql.select("""SELECT id FROM objects_head
@@ -212,14 +225,19 @@ final class LoadGovernance extends DataRequest<Governance> {
     for (final row in rows) {
       final item = _project(dao, row['id']! as String);
       if (item is AutomationObject && item.status != 'archived') automations.add(item);
-      if (item is! MemoryObject || memories.length > limit) continue;
+      if (item is! MemoryObject) continue;
       final off = !item.enabled || !const <String?>{null, 'active', 'topic'}.contains(item.status);
-      if (off != retired) continue;
+      if (off) {
+        archived++;
+      } else {
+        counts[item.tier] = counts[item.tier]! + 1;
+      }
+      if (off != retired || tier != null && item.tier != tier || memories.length > limit) continue;
       memories.add(item);
       for (final ref in item.evidence) {
         final source = _project(dao, ref.id);
         if (source != null && ref.matches(source)) {
-          citations[ref.id] = (title: _title(source), type: source.type);
+          citations[ref.id] = _citation(source);
         }
       }
     }
@@ -227,6 +245,10 @@ final class LoadGovernance extends DataRequest<Governance> {
       soul: dao.visible('soul') as SoulObject?,
       policy: dao.visible('policy') as PolicyObject?,
       memories: memories.take(limit).toList(),
+      coreCount: counts[MemoryTier.core]!,
+      topicCount: counts[MemoryTier.topic]!,
+      clueCount: counts[MemoryTier.clue]!,
+      archivedCount: archived,
       automations: automations,
       citations: citations,
       more: memories.length > limit,

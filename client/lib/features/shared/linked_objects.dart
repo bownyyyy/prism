@@ -64,17 +64,18 @@ const paperTypes = {
   'artifact',
   'direction',
   'stage',
-  'message',
   'attachment',
   'entry',
 };
 
-String? linkedPath(String type, String id) => switch (type) {
+String? linkedPath(String type, String id, {String? conversationId}) => switch (type) {
   'action' => Uri(path: '/today', queryParameters: {'item': id}).toString(),
   'collection' => collectionPath(id),
   'topic' => topicPath(id),
   'view' => '/views/${Uri.encodeComponent(id)}',
   'plugin' || 'tool' || 'skill' || 'schema' => extensionPath(id),
+  'conversation' => chatPath(id),
+  'message' when validId(conversationId) => chatPath(conversationId!, message: id),
   'work' => taskPath(id),
   'policy' => '/assistant?tab=perms',
   'soul' || 'automation' => '/assistant?tab=soul',
@@ -83,17 +84,28 @@ String? linkedPath(String type, String id) => switch (type) {
 };
 
 String? itemPath(PrismObject o) {
+  if (o.type == 'artifact' && o.data['kind'] == 'note_proposal') {
+    return o.status != 'dismissed' && validId(o.data['conversationId'])
+        ? chatPath(o.data['conversationId']! as String)
+        : null;
+  }
   if (o.type == 'view' && validId(o.data['collectionId'])) {
     return collectionPath(o.data['collectionId']! as String, view: o.id);
   }
   if (o.type == 'artifact' && o.data['kind'] == 'view') {
     return validId(o.data['viewId']) ? linkedPath('view', o.data['viewId']! as String) : null;
   }
-  return linkedPath(o.type, o.id);
+  return linkedPath(
+    o.type,
+    o.id,
+    conversationId: o.type == 'message' ? o.data.string('conversationId') : null,
+  );
 }
 
 VoidCallback? citationAction(BuildContext context, String id, CitedObject? source) {
-  final path = source == null ? null : linkedPath(source.type, id);
+  final path = source == null
+      ? null
+      : linkedPath(source.type, id, conversationId: source.conversationId);
   return path == null ? null : () => context.go(path);
 }
 

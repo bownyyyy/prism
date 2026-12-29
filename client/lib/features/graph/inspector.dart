@@ -21,6 +21,7 @@ class NodeInspector extends ConsumerWidget {
     this.preview = false,
     this.listing = false,
     this.onOpen,
+    this.onFocus,
   });
   final Neighborhood graph;
   final ValueChanged<PrismObject> onPick;
@@ -31,13 +32,14 @@ class NodeInspector extends ConsumerWidget {
   /// A scoped inspector delegates opening to its parent. It cannot mutate
   /// global relationships or choose nodes outside that scope.
   final VoidCallback? onOpen;
+  final VoidCallback? onFocus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.prism;
     final center = graph.center!;
     final date = wall(center.created);
-    final path = linkedPath(center.type, center.id);
+    final path = itemPath(center);
     final title = objectTitle(center);
     final actions = [
       if (path != null || onOpen != null)
@@ -50,14 +52,15 @@ class NodeInspector extends ConsumerWidget {
       if (onOpen == null)
         PrismButton(
           key: const ValueKey('graph-add'),
-          label: preview ? '加关联' : '手动添加联系',
+          label: preview && onFocus == null ? '加关联' : '手动添加联系',
           leading: PrismIcons.plus,
           style: PrismButtonStyle.secondary,
           onPressed: () => unawaited(sheetDialog<void>(context, _LinkEditor(center))),
         ),
     ];
     final footer = LayoutBuilder(
-      builder: (context, box) => context.scale >= 1.3 || box.maxWidth < 222
+      builder: (context, box) =>
+          context.scale >= 1.3 || box.maxWidth < (onFocus == null ? 222 : 262)
           ? Wrap(spacing: 8, runSpacing: 6, children: actions)
           : Row(
               spacing: 8,
@@ -101,6 +104,17 @@ class NodeInspector extends ConsumerWidget {
           ],
         ),
         Text(title, style: preview ? PrismTypography.cardTitle : PrismTypography.heading),
+        if (onFocus != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: PrismButton(
+              key: const ValueKey('graph-focus'),
+              label: '聚焦邻域',
+              leading: PrismIcons.graph,
+              style: PrismButtonStyle.secondary,
+              onPressed: onFocus,
+            ),
+          ),
         if ((!preview || listing) && center.text.isNotEmpty && title != center.text.trim())
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
@@ -129,7 +143,7 @@ class NodeInspector extends ConsumerWidget {
     final rows = graph.groups.values.expand((v) => v).take(10).toList();
     return WorkspacePane(
       header: PaneBar(
-        window: onOpen == null,
+        window: onOpen == null && onFocus == null,
         title: label('节点详情', color: t.ink2, medium: true),
       ),
       child: Padding(

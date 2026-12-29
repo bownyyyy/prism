@@ -4,15 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_client/features/notes/controller.dart';
-import 'package:prism_client/features/today/assistant.dart';
-import 'package:prism_client/features/today/work_controls.dart';
+import 'package:prism_client/data/worker/data_worker.dart';
+import 'package:prism_client/domain/models/assistant.dart';
+import 'package:prism_client/features/assistant/chat.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/capture.dart';
 import 'package:prism_client/state/session.dart';
 
-/// A contextual projection of prism:main. No duplicate conversations or
-/// detached AI thread is created when the reading pane is closed.
+final _contextProvider = FutureProvider.autoDispose
+    .family<ConversationObject, ({String id, String title})>(
+      (ref, k) =>
+          ref.watch(libraryProvider).request(EnsureContextConversation(k.id, title: k.title)),
+    );
+
 class AskPane extends ConsumerWidget {
   const AskPane({super.key, required this.id, this.topic = false});
   final String id;
@@ -20,19 +25,17 @@ class AskPane extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.prism;
-    final height = MediaQuery.sizeOf(context).height;
-    final available = (height - MediaQuery.viewInsetsOf(context).bottom).clamp(0.0, height);
     final note = ref.watch(objectProvider(id)).valueOrNull;
     final allowed = ref.watch(noteAccessProvider(id)).valueOrNull == true;
-    final data = ref.watch(todayProvider).valueOrNull;
-    final messages = data?.day.messages ?? const [];
-    final linked = {
-      for (final m in messages)
-        if (m.evidence.any((r) => r.id == id && r.matches(note))) m.id,
-    };
-    final turns = messages
-        .where((m) => linked.contains(m.id) || linked.contains(m.replyTo))
-        .toList();
+    final name = note == null
+        ? ''
+        : note.title.trim().isNotEmpty
+        ? note.title
+        : note.text.trim().split('\n').first;
+    final title = '${topic ? '主题' : '笔记'}问答 · ${String.fromCharCodes(name.runes.take(32))}';
+    final provider = _contextProvider((id: id, title: title));
+    final result = note != null && allowed ? ref.watch(provider) : null;
+    final chat = result?.valueOrNull;
     return WorkspacePane(
       key: const ValueKey('ask-pane'),
       header: PaneBar(
@@ -45,6 +48,12 @@ class AskPane extends ConsumerWidget {
           ],
         ),
         children: [
+          if (chat != null)
+            PrismIconButton(
+              icon: PrismIcons.expand,
+              label: '打开完整对话',
+              onPressed: () => context.go(chatPath(chat.id)),
+            ),
           PrismIconButton(
             icon: PrismIcons.close,
             label: '收起问答',
@@ -54,82 +63,56 @@ class AskPane extends ConsumerWidget {
       ),
       child: !allowed || note == null
           ? NoticeView('暂时无法引用', detail: topic ? '请检查主题和原件的读取权限。' : '请检查这篇笔记的读取权限。')
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: ListView(
-                      keyboardDismissBehavior: context.handset
-                          ? ScrollViewKeyboardDismissBehavior.onDrag
-                          : null,
-                      shrinkWrap: true,
-                      reverse: true,
-                      padding: const EdgeInsets.all(14),
-                      children: [
-                        if (data != null)
-                          for (final w in data.day.work)
-                            if (w.status == 'running' && linked.contains(w.messageId)) LiveReply(w),
-                        for (final m in turns.reversed)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: MessageTurn(m, compact: true),
-                          ),
-                        if (turns.isEmpty)
-                          Container(
-                            padding: const EdgeInsets.all(11),
-                            decoration: context.surface(fill: t.subtle),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 6,
-                              children: [
-                                label(
-                                  '将引用当前${topic ? '主题' : '笔记'} · v${note.v}',
-                                  color: t.ink3,
-                                  size: PrismSize.caption,
-                                ),
-                                Text(
-                                  note.title.isEmpty ? note.text : note.title,
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: PrismTypography.serif(
-                                    PrismSize.body.sp,
-                                    weight: FontWeight.w500,
-                                    height: 1.55,
-                                  ),
-                                ),
-                                label(
-                                  '问题和回答也会出现在主对话中。',
-                                  size: PrismSize.caption,
-                                  lines: null,
-                                  color: t.ink2,
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
+          : result?.hasError == true
+          ? NoticeView(
+              '暂时无法打开问答',
+              action: PrismButton(label: '重试', onPressed: () => ref.invalidate(provider)),
+            )
+          : chat == null
+          ? const SizedBox.shrink()
+          : ConversationPane(
+              key: ValueKey(chat.id),
+              id: chat.id,
+              contextSummary: Container(
+                padding: const EdgeInsets.all(11),
+                decoration: context.surface(fill: t.subtle),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    label(
+                      '将引用当前${topic ? '主题' : '笔记'} · v${note.v}',
+                      color: t.ink3,
+                      size: PrismSize.caption,
                     ),
-                  ),
+                    Text(
+                      note.title.isEmpty ? note.text : note.title,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: PrismTypography.serif(
+                        PrismSize.body.sp,
+                        weight: FontWeight.w500,
+                        height: 1.55,
+                      ),
+                    ),
+                    label('此处问答保存在独立对话中。', size: PrismSize.caption, lines: null, color: t.ink2),
+                  ],
                 ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: context.handset && context.ime ? available * .42 : height * .32,
-                  ),
-                  child: SingleChildScrollView(
-                    primary: false,
-                    child: _AskBox(key: ValueKey('$id:${note.v}'), id: id, version: note.v),
-                  ),
-                ),
-              ],
+              ),
+              contextComposer: _AskBox(
+                key: ValueKey((chat.id, id, note.v)),
+                id: id,
+                version: note.v,
+                conversationId: chat.id,
+              ),
             ),
     );
   }
 }
 
 class _AskBox extends ConsumerStatefulWidget {
-  const _AskBox({super.key, required this.id, required this.version});
-  final String id;
+  const _AskBox({super.key, required this.id, required this.version, required this.conversationId});
+  final String id, conversationId;
   final int version;
   @override
   ConsumerState<_AskBox> createState() => _AskBoxState();
@@ -157,7 +140,9 @@ class _AskBoxState extends ConsumerState<_AskBox> {
     }
     final result = await attempt(
       context,
-      () => ref.read(captureProvider(keyName)).submit(send: true, source: note.ref),
+      () => ref
+          .read(captureProvider(keyName))
+          .submit(send: true, source: note.ref, conversationId: widget.conversationId),
     );
     if (mounted && result != null) _text.clear();
   }

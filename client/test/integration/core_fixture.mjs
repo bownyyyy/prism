@@ -10,6 +10,8 @@ for (const key of Object.keys(process.env)) {
 }
 
 const {start} = await import('../../../server/core/service.mjs')
+const {invoke,policy} = await import('../../../server/core/gateway.mjs')
+const {uuid} = await import('../../../server/app/domain.js')
 const {quantize} = await import('../../../server/core/local-embedding.mjs')
 const {seedMarkers} = await import('../../../server/tests/purge-data.mjs')
 const answer = value => process.stdout.write(JSON.stringify(value) + '\n')
@@ -94,6 +96,16 @@ try {
       case 'drop': dropNext=true;answer({ok:true});break
       case 'seed': await service.db.tx(t=>seedMarkers(t,1028)); answer({ok:true}); break
       case 'settle': answer(await service.db.semantic.settle(5000)); break
+      case 'proposals':
+        answer(await service.db.tx(t=>{
+          const message=t.list('message').find(m=>m.data.text==='月台交换')
+          const run={kind:'chat',id:uuid(),messageId:message.id,workId:uuid(),
+            conversationId:message.data.conversationId,policy:policy(t)}
+          const propose=text=>invoke(t,{run,operationId:uuid(),name:'apply_change',
+            args:{type:'artifact',data:{kind:'note_proposal',text,origin:'conversation_distilled'}}}).id
+          return {adopt:propose('我在月台换了车。'),local:propose('日记草案'),dismiss:propose('备选')}
+        }))
+        break
       case 'events': await until(()=>eventOpen); answer({ok:true}); break
       case 'delta':
         await service.runtime.tick()

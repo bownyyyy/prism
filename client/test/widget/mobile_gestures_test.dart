@@ -241,7 +241,7 @@ void main() {
   phase3Test(
     'the graph owns a horizontal canvas drag',
     (app, t) async {
-      final viewer = keyOf('graph-viewer');
+      final viewer = keyOf('overview-viewer');
       final transform = t.widget<InteractiveViewer>(viewer).transformationController!;
       final before = transform.value.getTranslation().x;
       await t.dragFrom(t.getCenter(viewer) - const Offset(115, 45), const Offset(169, 0));
@@ -338,7 +338,7 @@ void main() {
       app,
       t,
     ) async {
-      await app.start(size: _phone, reduced: reduced);
+      await app.start(size: _phone, reduced: reduced, route: '/assistant');
       await app.click(find.byTooltip('历史会话'));
       final haptics = _haptics(t);
       final drawer = keyOf('history-surface');
@@ -364,7 +364,7 @@ void main() {
     app,
     t,
   ) async {
-    await app.start(size: _phone, reduced: false);
+    await app.start(size: _phone, reduced: false, route: '/assistant');
     await app.click(keyOf('voice-orb'));
     final haptics = _haptics(t);
     await t.fling(keyOf('voice-handle'), const Offset(0, 64), 1100);
@@ -376,7 +376,7 @@ void main() {
     await app.settle();
     expect(find.byType(HistoryDrawer), findsNothing);
     expect(haptics, [_impact, _impact]);
-    expect(app.path, '/today');
+    expect(app.path, '/assistant');
   });
 
   for (final paired in [false, true]) {
@@ -553,7 +553,7 @@ void main() {
     expect(find.byType(VoiceSheet), findsOneWidget);
     expect(app.host.voice.cancelled, isFalse);
     await app.click(find.byTooltip('收起听写'));
-    await app.click(keyOf('mobile-/today'));
+    await app.click(keyOf('mobile-/assistant'));
     await app.click(find.byTooltip('历史会话'));
     haptics.clear();
     await cancel(const Offset(76, 320), const Offset(170, 0));

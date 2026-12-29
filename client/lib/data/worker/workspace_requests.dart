@@ -7,23 +7,13 @@ final class GetConversationPage extends DataRequest<List<MessageObject>> {
   final int offset, limit;
 
   @override
-  List<MessageObject> _run(_Runtime r) {
-    final rows = r.dao.sql.select(
-      r'''SELECT id FROM objects_head WHERE type='message' AND deleted=0
-       AND json_extract(data_json,'$.conversationId')=?
-       ORDER BY created DESC, rowid DESC LIMIT ? OFFSET ?''',
-      [id, limit, offset],
-    );
-    return [
-      for (final row in rows.reversed)
-        if (r.dao.visible(row['id']! as String) case final MessageObject m) m,
-    ];
-  }
+  List<MessageObject> _run(_Runtime r) => r.dao.conversationPage(id, limit: limit, offset: offset);
 }
 
 typedef PlanPreview = ({ArtifactObject artifact, bool adopted});
 typedef DayDetails = ({
   Hydration day,
+  List<NoteRow> todayNotes,
   DirectionObject? direction,
   List<ReminderObject> reminders,
   List<PlanPreview> plans,
@@ -32,13 +22,15 @@ typedef DayDetails = ({
 });
 
 final class LoadDay extends DataRequest<DayDetails> {
-  const LoadDay(this.now);
+  const LoadDay(this.now, {this.includeChat = true});
   final DateTime now;
+  // Legacy consumers may still request the main-thread projection.
+  final bool includeChat;
 
   @override
   DayDetails _run(_Runtime r) {
     final dao = r.dao;
-    final day = dao.hydrate(now, r.zone);
+    final day = dao.hydrate(now, r.zone, includeChat: includeChat);
     final ledger = dao.meta<Json>(_alarmLedger) ?? const {};
     final reminders = dao.sql.select(
       r'''SELECT id FROM objects_head WHERE type='reminder' AND deleted=0
@@ -51,15 +43,18 @@ final class LoadDay extends DataRequest<DayDetails> {
         jsonEncode([for (final a in day.actions) a.id]),
       ],
     );
-    final plans = dao.sql.select(
-      r'''SELECT id FROM objects_head WHERE type='artifact' AND deleted=0
+    final plans = !includeChat
+        ? null
+        : dao.sql.select(
+            r'''SELECT id FROM objects_head WHERE type='artifact' AND deleted=0
           AND json_extract(data_json,'$.kind')='plan'
           AND json_extract(data_json,'$.conversationId')=?
           ORDER BY updated DESC LIMIT 30''',
-      [PrismConstants.mainConversationId],
-    );
+            [PrismConstants.mainConversationId],
+          );
     return (
       day: day,
+      todayNotes: _dayNotes(r, PrismClock(zoneId: r.zone).localize(now)),
       pendingWork: {
         for (final w in day.work)
           if (dao.pendingFor(w.id)) w.id,
@@ -71,16 +66,32 @@ final class LoadDay extends DataRequest<DayDetails> {
             if (_onDevice(m, ledger) case final ReminderObject onDevice) onDevice,
       ],
       plans: [
-        for (final row in plans)
-          if (_project(dao, row['id']! as String) case final ArtifactObject a)
-            (artifact: a, adopted: dao.meta<int>('adopted/${a.id}') == a.v),
+        if (plans != null)
+          for (final row in plans)
+            if (_project(dao, row['id']! as String) case final ArtifactObject a)
+              (artifact: a, adopted: dao.meta<int>('adopted/${a.id}') == a.v),
       ],
-      activity: dao.activities(),
+      activity: includeChat ? dao.activities() : const [],
     );
   }
 }
 
-enum NoteFilter { all, photo, quote, topic, local }
+/// The existing five-chip view indexes [values] with its localized labels.
+/// New pickers use [allValues], which also includes the two origin filters.
+final class NoteFilter {
+  const NoteFilter._(this.index, this.name);
+  final int index;
+  final String name;
+  static const all = NoteFilter._(0, 'all');
+  static const photo = NoteFilter._(1, 'photo');
+  static const quote = NoteFilter._(2, 'quote');
+  static const topic = NoteFilter._(3, 'topic');
+  static const local = NoteFilter._(4, 'local');
+  static const personal = NoteFilter._(5, 'personal');
+  static const distilled = NoteFilter._(6, 'distilled');
+  static const values = [all, photo, quote, topic, local];
+  static const allValues = [all, personal, distilled, photo, quote, topic, local];
+}
 
 typedef NoteRow = ({
   String id,
@@ -88,6 +99,10 @@ typedef NoteRow = ({
   String title,
   String date,
   bool local,
+  RecordOrigin origin,
+  String? sourceConversationId,
+  String? occurred,
+  bool archived,
   bool quote,
   bool photo,
   bool cached,
@@ -105,14 +120,19 @@ bool _photo(PrismObject o) =>
     o.data.containsKey('photo') ||
     (o.deferred?.images ?? 0) > 0 ||
     o.data.list<Object?>('photos').isNotEmpty;
-bool _quoted(PrismObject o) =>
-    !const <Object?>{null, false, ''}.contains(o.data['quote']) ||
-    !const <Object?>{null, false, ''}.contains(o.data['source']);
+String? _occurred(RecordObject note) => switch (note.occurred) {
+  final String value => value,
+  final Json range => range.string('start'),
+  _ => null,
+};
 
 bool _matches(ObjectDao dao, RecordObject o, NoteFilter filter) => switch (filter) {
   NoteFilter.all => true,
   NoteFilter.photo => _photo(o),
-  NoteFilter.quote => _quoted(o),
+  NoteFilter.quote => o.origin == RecordOrigin.quote,
+  NoteFilter.personal => o.origin == RecordOrigin.personal,
+  NoteFilter.distilled =>
+    o.origin == RecordOrigin.conversationDistilled || o.origin == RecordOrigin.aiSaved,
   NoteFilter.local => o.local,
   NoteFilter.topic =>
     o.data['topicId'] != null ||
@@ -123,6 +143,7 @@ bool _matches(ObjectDao dao, RecordObject o, NoteFilter filter) => switch (filte
               [o.id],
             )
             .isNotEmpty,
+  _ => throw ArgumentError('Unknown filter'),
 };
 
 String _title(PrismObject o) {
@@ -171,6 +192,112 @@ final class GetNoteEcho extends DataRequest<NoteEcho?> {
   NoteEcho? _run(_Runtime r) => r.dao.privacyPending ? null : _echo(r.dao, id);
 }
 
+NoteRow _noteRow(
+  ObjectDao dao,
+  RecordObject note, {
+  String dimension = NoteDimension.expressed,
+  Passage? passage,
+  bool title = false,
+  MatchKind? match,
+  bool echo = true,
+}) {
+  final sample = passage?.snippet(title ? note.title : note.text);
+  final occurred = _occurred(note);
+  return (
+    id: note.id,
+    v: note.v,
+    title: _title(note),
+    date: switch (dimension) {
+      NoteDimension.created => note.created,
+      NoteDimension.occurred => occurred ?? note.expressed ?? note.created,
+      _ => note.expressed ?? note.created,
+    },
+    origin: note.origin,
+    archived: note.archived,
+    sourceConversationId: note.sourceConversationId,
+    occurred: occurred,
+    local: note.local,
+    quote: note.origin == RecordOrigin.quote,
+    photo: _photo(note),
+    cached: note.deferred == null || dao.db.media.hasDownload(note.id, note.v),
+    echo: echo && !note.archived && !dao.privacyPending && _echo(dao, note.id) != null,
+    passage: passage,
+    inTitle: title,
+    snippet:
+        sample?.text ??
+        (!echo && note.title.trim().isNotEmpty
+            ? String.fromCharCodes(note.text.trim().runes.take(120))
+            : ''),
+    snippetAt: sample?.start ?? 0,
+    match: match,
+  );
+}
+
+String _dayKey(DateTime d) =>
+    DateTime.utc(d.year, d.month, d.day).toIso8601String().substring(0, 10);
+DateTime _nextDay(DateTime d) => DateTime.utc(d.year, d.month, d.day + 1);
+
+List<NoteRow> _dayNotes(_Runtime r, DateTime date, {String dimension = NoteDimension.expressed}) =>
+    [
+      for (final item in r.dao.datedObjects(
+        'record',
+        date,
+        _nextDay(date),
+        zone: r.zone,
+        dimension: dimension,
+      ))
+        if (r.dao.visible(item.id) case final RecordObject o)
+          _noteRow(r.dao, o, dimension: dimension, echo: false),
+    ];
+
+typedef NoteCalendarMonth = ({Map<String, int> noteCounts, Map<String, int> actionCounts});
+
+final class GetNoteCalendarMonth extends DataRequest<NoteCalendarMonth> {
+  const GetNoteCalendarMonth(this.year, this.month, {this.dimension = NoteDimension.expressed});
+  final int year, month;
+  final String dimension;
+
+  @override
+  NoteCalendarMonth _run(_Runtime r) {
+    if (month < 1 || month > 12 || year < 1 || year > 9999) throw ArgumentError('Invalid month');
+    final start = DateTime.utc(year, month), end = DateTime.utc(year, month + 1);
+    Map<String, int> counts(String type) {
+      final days = {for (var d = start; d.isBefore(end); d = _nextDay(d)) _dayKey(d): 0};
+      for (final item in r.dao.datedObjects(type, start, end, zone: r.zone, dimension: dimension)) {
+        days[item.date] = days[item.date]! + 1;
+      }
+      return days;
+    }
+
+    return (noteCounts: counts('record'), actionCounts: counts('action'));
+  }
+}
+
+typedef DayReview = ({List<NoteRow> notes, List<ActionObject> actions, int conversationCount});
+
+final class GetDayReview extends DataRequest<DayReview> {
+  const GetDayReview(this.date, {this.dimension = NoteDimension.expressed});
+  final DateTime date;
+  final String dimension;
+
+  @override
+  DayReview _run(_Runtime r) {
+    final next = _nextDay(date);
+    final chats = <String>{
+      for (final item in r.dao.datedObjects('message', date, next, zone: r.zone))
+        ?item.conversationId,
+    };
+    return (
+      notes: _dayNotes(r, date, dimension: dimension),
+      actions: [
+        for (final item in r.dao.datedObjects('action', date, next, zone: r.zone).reversed)
+          if (r.dao.visible(item.id) case final ActionObject a) a,
+      ],
+      conversationCount: chats.where((id) => r.dao.visible(id) is ConversationObject).length,
+    );
+  }
+}
+
 /// Local FTS queries and already-authorized anchors share the same list
 /// projection. This request deliberately has no transport access.
 final class GetNotePage extends DataRequest<NotePage> {
@@ -180,37 +307,44 @@ final class GetNotePage extends DataRequest<NotePage> {
     this.offset = 0,
     this.limit = 40,
     this.anchors,
+    this.excludeArchived = true,
+    this.date,
+    this.dimension = NoteDimension.expressed,
   });
-  final String query;
+  final String query, dimension;
+  final String? date;
   final NoteFilter filter;
   final int offset, limit;
+  final bool excludeArchived;
   final List<RecallAnchor>? anchors;
 
   @override
   NotePage _run(_Runtime r) {
     if (offset < 0 || limit < 1 || limit > 200) throw ArgumentError('Invalid page');
     final dao = r.dao;
+    final stamp = NoteDimension.column(dimension);
     final rows = <NoteRow>[];
     int? count;
-    void add(RecordObject note, {Passage? passage, bool title = false, MatchKind? match}) {
-      final sample = passage?.snippet(title ? note.title : note.text);
-      rows.add((
-        id: note.id,
-        v: note.v,
-        title: _title(note),
-        date: note.expressed ?? note.created,
-        local: note.local,
-        quote: _quoted(note),
-        photo: _photo(note),
-        cached: note.deferred == null || dao.db.media.hasDownload(note.id, note.v),
-        echo: !dao.privacyPending && _echo(dao, note.id) != null,
-        passage: passage,
-        inTitle: title,
-        snippet: sample?.text ?? '',
-        snippetAt: sample?.start ?? 0,
-        match: match,
-      ));
+    Set<String>? day;
+    if (date != null) {
+      final parsed = DateTime.tryParse('${date}T00:00:00Z');
+      if (parsed == null || _dayKey(parsed) != date) throw ArgumentError('Invalid date');
+      day = {
+        for (final item in dao.datedObjects(
+          'record',
+          parsed,
+          _nextDay(parsed),
+          dimension: dimension,
+          zone: r.zone,
+          excludeArchived: excludeArchived,
+        ))
+          item.id,
+      };
     }
+    bool include(RecordObject note) =>
+        (!excludeArchived || !note.archived) &&
+        (day == null || day.contains(note.id)) &&
+        _matches(dao, note, filter);
 
     final hits = anchors;
     if (hits != null) {
@@ -221,47 +355,72 @@ final class GetNotePage extends DataRequest<NotePage> {
             note.v != hit.v ||
             dao.dirty(note.id) ||
             !dao.policy.allows(note, tool: 'search_memory') ||
-            !_matches(dao, note, filter)) {
+            !include(note)) {
           continue;
         }
         hit.passage?.units(note.text);
-        add(note, passage: hit.passage, match: hit.match);
+        rows.add(_noteRow(dao, note, dimension: dimension, passage: hit.passage, match: hit.match));
       }
       count = rows.length;
+      rows.removeRange(0, offset.clamp(0, rows.length));
     } else if (query.trim().isNotEmpty) {
       final found = DaoSearch(dao.sql).find(
         query,
         limit: limit + 1,
         offset: offset,
+        excludeArchived: excludeArchived,
         visible: (id) {
           final entry = dao.visible(id);
-          return entry is RecordObject && _matches(dao, entry, filter);
+          return entry is RecordObject && include(entry);
         },
       );
       for (final hit in found) {
         final o = dao.visible(hit.id);
-        if (o is RecordObject) add(o, passage: hit.passage, title: hit.field == 'title');
+        if (o is RecordObject) {
+          rows.add(
+            _noteRow(
+              dao,
+              o,
+              dimension: dimension,
+              passage: hit.passage,
+              title: hit.field == 'title',
+            ),
+          );
+        }
       }
     } else {
+      final origin = r"""coalesce(json_extract(h.data_json,'$.origin'),CASE
+        WHEN json_extract(h.data_json,'$.originalAuthor') IN ('assistant','bot') THEN 'ai_saved'
+        WHEN trim(json_extract(h.data_json,'$.quote')) NOT IN ('','0')
+          OR trim(json_extract(h.data_json,'$.source')) NOT IN ('','0') THEN 'quote'
+        ELSE 'personal' END)""";
       final where = switch (filter) {
         NoteFilter.all => '1',
         NoteFilter.local => 'h.local=1',
+        NoteFilter.personal => "$origin='personal'",
+        NoteFilter.distilled => "$origin IN ('conversation_distilled','ai_saved')",
+        NoteFilter.quote => "$origin='quote'",
         NoteFilter.photo =>
           r"""(json_type(h.data_json,'$.photo') IS NOT NULL OR json_array_length(h.data_json,'$.photos')>0 OR json_extract(h.deferred_json,'$.images')>0)""",
-        NoteFilter.quote =>
-          r"""(json_extract(h.data_json,'$.quote') NOT IN ('',0) OR json_extract(h.data_json,'$.source') NOT IN ('',0))""",
         NoteFilter.topic =>
           r"""(json_extract(h.data_json,'$.topicId') IS NOT NULL OR EXISTS(SELECT 1 FROM object_sources x JOIN objects_head t ON x.owner=t.id WHERE x.source=h.id AND x.revision=0 AND t.type='topic' AND t.deleted=0))""",
+        _ => throw ArgumentError('Unknown filter'),
       };
-      final from = "FROM objects_head h WHERE h.type='record' AND h.deleted=0 AND $where";
-      count = dao.sql.select('SELECT count(*) n $from').single['n']! as int;
+      final active = excludeArchived
+          ? r"AND coalesce(json_extract(h.data_json,'$.archived'),0)=0"
+          : '';
+      final dated = day == null ? '' : 'AND h.id IN (SELECT value FROM json_each(?))';
+      final args = <Object?>[if (day != null) jsonEncode(day.toList())];
+      final from =
+          "FROM objects_head h WHERE h.type='record' AND h.deleted=0 $active $dated AND $where";
+      count = dao.sql.select('SELECT count(*) n $from', args).single['n']! as int;
       final page = dao.sql.select(
-        "SELECT h.id $from ORDER BY coalesce(json_extract(h.data_json,'\$.expressed'),h.created) DESC,h.rowid DESC LIMIT ? OFFSET ?",
-        [limit + 1, offset],
+        'SELECT h.id $from ORDER BY $stamp DESC,h.rowid DESC LIMIT ? OFFSET ?',
+        [...args, limit + 1, offset],
       );
       for (final row in page) {
         final o = dao.visible(row['id']! as String);
-        if (o is RecordObject) add(o);
+        if (o is RecordObject) rows.add(_noteRow(dao, o, dimension: dimension));
       }
     }
     return (

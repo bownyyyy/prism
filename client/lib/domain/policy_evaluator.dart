@@ -39,6 +39,8 @@ final class PolicyEvaluator {
     final settings = policy;
     if (o.deleted ||
         o.local ||
+        o is ArtifactObject && o.isNoteProposal && o.proposalStatus == 'dismissed' ||
+        o.type == 'record' && o.data['archived'] == true ||
         internal.contains(o.type) ||
         o.type == 'policy' ||
         background && settings?.background == false) {
@@ -97,12 +99,14 @@ final class PolicyEvaluator {
         return false;
       }
       if (!seen.add(o.id)) return true;
-      return dependencies(o, includeMembers: o.type != 'collection').every((r) {
+      return dependencies(o, includeMembers: o.type != 'collection', includeOrigin: false).every((
+        r,
+      ) {
         final source = lookup(r.id);
-        // The main conversation can be materialized after a work row on an
-        // offline client. It is a routing key, never a substitute for evidence.
-        if (o is WorkObject &&
-            r.id == o.conversationId &&
+        // Routing keys can arrive after a work row or proposal on a
+        // heads-only client. An explicit evidence ref still has to match.
+        if ((o is WorkObject && r.id == o.conversationId ||
+                o is ArtifactObject && o.isNoteProposal && r.id == o.workId) &&
             r.v == null &&
             source == null &&
             !o.evidence.any((e) => e.id == r.id)) {
@@ -122,10 +126,17 @@ final class PolicyEvaluator {
   }
 
   /// Historical schemas define which entry fields carry object ids.
-  Iterable<SourceRef> dependencies(PrismObject o, {bool includeMembers = true}) sync* {
+  Iterable<SourceRef> dependencies(
+    PrismObject o, {
+    bool includeMembers = true,
+    bool includeOrigin = true,
+  }) sync* {
     // A curated topic has independent members just like a collection.
     // The dynamic projection checks each one before counting or displaying.
-    yield* o.references(includeMembers: includeMembers && !(fieldProjection && o.type == 'topic'));
+    yield* o.references(
+      includeMembers: includeMembers && !(fieldProjection && o.type == 'topic'),
+      includeOrigin: includeOrigin,
+    );
     if (o is EntryObject) {
       final id = o.schemaId, v = o.schemaVersion;
       if (id == null || v == null) throw const FormatException('Missing schema');
@@ -164,7 +175,11 @@ final class PolicyEvaluator {
       if (o.type == 'memory' && !const <String?>{null, 'active', 'topic'}.contains(o.status)) {
         return false;
       }
-      for (final r in dependencies(o, includeMembers: o.type != 'collection')) {
+      for (final r in dependencies(
+        o,
+        includeMembers: o.type != 'collection',
+        includeOrigin: false,
+      )) {
         final source = lookup(r.id);
         if (!r.matches(source) || !walk(source)) return false;
       }

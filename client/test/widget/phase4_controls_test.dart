@@ -22,7 +22,7 @@ void main() {
           ('coffee', route4('coffee')),
           ('collection-card', collectionPath('films', view: 'film-table')),
         ]) {
-          a.go('/today');
+          a.go(chatPath('prism:main'));
           await a.waitFor(keyOf('citation-$id'));
           await a.click(keyOf('citation-$id'));
           await a.settle(loops: 6);
@@ -38,7 +38,7 @@ void main() {
       },
       mobile: phone,
       links: true,
-      route: '/today',
+      route: chatPath('prism:main'),
     );
 
     phase4Test('navigation | all tabs remain reachable and selected view is visible', (a, t) async {
