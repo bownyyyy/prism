@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_client/core/clock.dart';
+import 'package:prism_client/features/today/schedule.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/features/notes/controller.dart';
 import 'package:prism_client/features/notes/note_card.dart';
@@ -34,7 +34,7 @@ class CalendarReview extends ConsumerWidget {
             child: ListView(
               primary: false,
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               children: [grid, const SizedBox(height: 22), detail],
             ),
           );
@@ -207,50 +207,32 @@ class _Day extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.prism;
-    final clock = ref.read(clockProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Text('${longDate(date)} · 当日回顾', style: PrismTypography.section),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           spacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            label('个人笔记 · ${review.notes.length}', strong: true),
+            Text(
+              '${date.month} 月 ${date.day} 日 · 周${weekday(date)}',
+              style: PrismTypography.section,
+            ),
             PrismButton(
               leading: PrismIcons.plus,
-              label: '补记这一天',
+              label: '写笔记',
               style: PrismButtonStyle.secondary,
               onPressed: () => navigate(context, ref, '/notes/write?date=${isoDate(date)}'),
             ),
           ],
         ),
-        if (review.notes.isEmpty) label('这一天还没有笔记。', color: t.ink3),
+        if (review.notes.isEmpty && review.actions.isEmpty) label('暂无记录', color: t.ink3),
         for (final note in review.notes) NoteCard(note, key: ValueKey('day-note-${note.id}')),
-        const SizedBox(height: 4),
-        label('当日日程 · ${review.actions.length}', strong: true),
-        if (review.actions.isEmpty) label('这一天没有安排。', color: t.ink3),
+        if (review.actions.isNotEmpty) label('日程', strong: true),
         for (final action in review.actions)
-          Row(
-            spacing: 8,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if ((action.start ?? action.deadline) case final at?)
-                label(PrismClock.hhmm(clock.localize(at)), color: t.ink3),
-              Expanded(child: label(action.title, lines: null)),
-              label(
-                action.done
-                    ? '已完成'
-                    : action.skipped
-                    ? '已跳过'
-                    : '未完成',
-                color: action.done ? t.sigOk : t.ink3,
-                size: PrismSize.caption,
-              ),
-            ],
-          ),
+          ScheduleCard(key: ValueKey('day-schedule-${action.id}'), item: action),
         if (review.conversationCount > 0)
           Align(
             alignment: Alignment.centerRight,

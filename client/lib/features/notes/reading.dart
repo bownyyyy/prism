@@ -12,6 +12,9 @@ import 'package:prism_client/design_system/components/prism_markdown.dart';
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/features/notes/markdown_preview.dart';
 import 'package:prism_client/features/notes/note_card.dart';
+import 'package:prism_client/features/notes/note_actions.dart';
+import 'package:prism_client/features/notes/writing.dart';
+import 'package:prism_client/features/shared/actions.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/features/notes/controller.dart';
@@ -21,6 +24,12 @@ import 'package:prism_client/features/shared/media.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
+
+// Early imports also used boolean attribution markers.
+String? _attribution(RecordObject note, String key) => switch (note.data[key]) {
+  final String value => value,
+  _ => null,
+};
 
 class ReadingPaper extends ConsumerStatefulWidget {
   const ReadingPaper({super.key, required this.id, required this.hit, required this.third});
@@ -43,7 +52,7 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
   }
 
   Future<void> _history(RecordObject note) async {
-    await sheetDialog<void>(context, _History(note), width: 630);
+    await showPrismModalSheet<void>(context, _History(note), desktopWidth: 630);
     if (mounted && GoRouterState.of(context).uri.queryParameters.containsKey('history')) {
       context.go(notePath(note.id));
     }
@@ -69,7 +78,7 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
     }
     if (note is! RecordObject) {
       return WorkspacePane(
-        header: PaneBar(leading: back, window: !widget.third, title: label('笔记库')),
+        header: PrismPageHeader(compact: true, leading: back, window: narrow, title: '笔记'),
         child: current.isLoading
             ? const SizedBox.shrink()
             : NoticeView(
@@ -99,48 +108,42 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
     void edit() => context.go('${notePath(note.id)}?edit=1');
     final small = context.scale > 1.25 || narrow;
     final actions = [
-      if (allowed)
-        if (small)
-          HoverTile(
-            hint: '问助手',
-            touch: true,
-            onTap: ask,
-            fill: t.accentSoft,
-            padding: const EdgeInsets.all(7),
-            child: const PrismLogo(width: 14),
-          )
-        else
-          HoverTile(
-            key: const ValueKey('ask-note'),
-            onTap: ask,
-            fill: t.accentSoft,
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            child: label(uri.asking ? '收起问答' : '+ 问助手', medium: true, color: t.accentInk),
-          ),
+      if (allowed) AskButton(key: const ValueKey('ask-note'), onPressed: ask),
       if (small)
         PrismIconButton(icon: PrismIcons.edit, label: '编辑', onPressed: edit)
       else
         PrismButton(label: '编辑', style: PrismButtonStyle.secondary, onPressed: edit),
-      PrismIconButton(icon: PrismIcons.history, label: '修订历史', onPressed: () => _history(note)),
+      PrismIconButton(
+        key: const ValueKey('reading-actions'),
+        icon: PrismIcons.more,
+        label: '更多',
+        onPressed: () => showNoteActions(
+          context,
+          ref,
+          id: note.id,
+          version: note.v,
+          pinned: note.pinned,
+          widget: note.widget,
+          local: note.local,
+          archived: note.archived,
+          reading: note,
+          history: () => _history(note),
+        ),
+      ),
     ];
     return WorkspacePane(
-      header: PaneBar(
+      header: PrismPageHeader(
+        compact: true,
         leading: back,
-        window: !widget.third,
-        title: label(
-          editing
-              ? '编辑笔记'
-              : note.local
-              ? '仅本机'
-              : note.just
-              ? '仅记录不分析'
-              : date == null
-              ? '笔记'
-              : '${shortDate(date)}  ·  笔记',
-          color: t.ink3,
-          lines: null,
-        ),
-        children: editing ? const [] : actions,
+        window: narrow,
+        title: editing
+            ? '编辑笔记'
+            : note.local
+            ? '仅本机'
+            : note.just
+            ? '仅记录不分析'
+            : '笔记',
+        actions: editing ? const [] : actions,
       ),
       child: EditorTarget(
         focus: _bodyFocus,
@@ -152,7 +155,7 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
               ? ScrollViewKeyboardDismissBehavior.onDrag
               : null,
           controller: _scroll,
-          padding: EdgeInsets.symmetric(horizontal: narrow ? 19 : 32, vertical: 24),
+          padding: EdgeInsets.symmetric(horizontal: narrow ? 16 : 32, vertical: 24),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: PrismTypography.readingWidth),
@@ -204,7 +207,7 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
                           const SizedBox(height: 18),
                         ],
                         if (note.data['quote'] case final String quote when quote.isNotEmpty) ...[
-                          QuoteBlock(text: quote, source: note.data['source'] as String?),
+                          QuoteBlock(text: quote, source: _attribution(note, 'source')),
                           const SizedBox(height: 14),
                         ],
                         PrismMarkdown(
@@ -387,23 +390,129 @@ class _EditState extends ConsumerState<_Edit> {
   late final _title = TextEditingController(text: _original.title);
   late final _text = PrismMarkdownEditingController(text: _original.text);
   bool _preview = false;
-  late bool _just = _original.just;
-  bool _saving = false;
+  late bool _just = _original.just, _desktop = _original.widget;
+  late final _source = TextEditingController(text: _attribution(_original, 'source'));
+  late final _quote = TextEditingController(text: _attribution(_original, 'quote'));
+  late DateTime _expressed =
+      wall(_original.expressed ?? _original.created) ?? ref.read(clockProvider).now;
+  late DateTime? _occurred = wall(switch (_original.occurred) {
+    final Json range => range.string('start'),
+    final String s => s,
+    _ => null,
+  });
+  final _removed = <int>{};
+  bool _saving = false, _changedDate = false, _changedEvent = false;
   String? _error;
+
   @override
   void dispose() {
-    _title.dispose();
-    _text.dispose();
+    for (final controller in [_title, _text, _source, _quote]) {
+      controller.dispose();
+    }
     super.dispose();
+  }
+
+  Future<void> _pick(bool event) async {
+    final initial = event ? _occurred ?? _expressed : _expressed;
+    final date = await showPrismModalSheet<DateTime>(
+      context,
+      RecordDateInput(initial, title: event ? '发生时间' : '记录时间'),
+    );
+    if (!mounted || date == null) return;
+    setState(() {
+      if (event) {
+        _occurred = date;
+        _changedEvent = true;
+      } else {
+        _expressed = date;
+        _changedDate = true;
+      }
+    });
+  }
+
+  Object? _event() {
+    if (!_changedEvent || _occurred == null) return null;
+    final next = _occurred!.toUtc();
+    final range = _original.occurred;
+    if (range is! Json) return next.toIso8601String();
+    final start = wall(range.string('start')), end = wall(range.string('end'));
+    return {
+      ...range,
+      'start': next.toIso8601String(),
+      if (start != null && end != null) 'end': next.add(end.difference(start)).toIso8601String(),
+    };
+  }
+
+  Future<void> _save() async {
+    if (_saving ||
+        [
+          _text,
+          _title,
+          _source,
+          _quote,
+        ].any((c) => c.value.isComposingRangeValid && !c.value.composing.isCollapsed)) {
+      return;
+    }
+    setState(() => _saving = true);
+    final library = ref.read(libraryProvider);
+    final indices = _removed.toList()..sort((a, b) => b.compareTo(a));
+    final attributed = _quote.text.trim().isNotEmpty || _source.text.trim().isNotEmpty;
+    final origin = switch (_original.origin) {
+      RecordOrigin.personal when attributed => RecordOrigin.quote,
+      RecordOrigin.quote
+          when !attributed &&
+              (_attribution(_original, 'source') != null ||
+                  _attribution(_original, 'quote') != null) =>
+        RecordOrigin.personal,
+      _ => null,
+    };
+    try {
+      var current = await library.request(
+        UpdateRecordMeta(
+          _original.id,
+          _original.v,
+          title: _title.text == _original.title ? null : _title.text,
+          text: _text.text,
+          just: _just,
+          widget: _desktop == _original.widget ? null : _desktop,
+          expressed: _changedDate ? _expressed.toUtc().toIso8601String() : null,
+          occurred: _event(),
+          clearOccurred: _changedEvent && _occurred == null,
+          quote: _quote.text == (_attribution(_original, 'quote') ?? '') ? null : _quote.text,
+          source: _source.text == (_attribution(_original, 'source') ?? '') ? null : _source.text,
+          origin: origin,
+          removeAttachment: indices.firstOrNull,
+        ),
+      );
+      // Removing in reverse display order keeps every earlier index stable.
+      for (final index in indices.skip(1)) {
+        current = await library.request(
+          UpdateRecordMeta(current.id, current.v, removeAttachment: index),
+        );
+      }
+      if (mounted) context.go(notePath(_original.id));
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = failureText(e);
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = context.prism;
     final stale = widget.note.v != _original.v;
+    final images =
+        _original.deferred?.images ??
+        ((_original.data.containsKey('photo') ? 1 : 0) + _original.media.photos.length);
+    final files = _original.deferred?.files ?? _original.media.files.length;
+    String stamp(DateTime value) => '${shortDate(value)}  ${PrismClock.hhmm(value)}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
+      spacing: 14,
       children: [
         Align(
           alignment: Alignment.centerLeft,
@@ -413,24 +522,28 @@ class _EditState extends ConsumerState<_Edit> {
           ),
         ),
         if (_preview)
-          MarkdownPreview(title: _title.text, body: _text.text)
+          MarkdownPreview(
+            title: _title.text,
+            body: _text.text,
+            beforeBody: _quote.text.isEmpty
+                ? null
+                : QuoteBlock(text: _quote.text, source: _source.text),
+          )
         else ...[
-          if (_original.deferred == null)
-            TextField(
-              controller: _title,
-              style: PrismTypography.title,
-              textInputAction: TextInputAction.next,
-              onSubmitted: (_) => focusEditor(widget.bodyFocus),
-              decoration: const InputDecoration.collapsed(hintText: '标题').copyWith(
-                contentPadding: context.handset ? const EdgeInsets.symmetric(vertical: 8) : null,
-              ),
-            )
-          else
-            label('只修改正文和分析选项，保留原附件。', color: t.ink2, lines: null),
+          TextField(
+            key: const ValueKey('edit-title'),
+            controller: _title,
+            readOnly: _saving,
+            style: PrismTypography.title,
+            textInputAction: TextInputAction.next,
+            onSubmitted: (_) => focusEditor(widget.bodyFocus),
+            decoration: const InputDecoration.collapsed(hintText: '标题'),
+          ),
           TextField(
             key: const ValueKey('edit-body'),
             focusNode: widget.bodyFocus,
             controller: _text,
+            readOnly: _saving,
             style: PrismTypography.reading,
             minLines: 5,
             maxLines: null,
@@ -438,9 +551,59 @@ class _EditState extends ConsumerState<_Edit> {
             autofocus: true,
             decoration: const InputDecoration.collapsed(hintText: '正文'),
           ),
+          Field(controller: _quote, hint: '摘录', active: !_saving, lines: 4),
+          Field(controller: _source, hint: '出处或页码', active: !_saving),
+          Wrap(
+            spacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              PrismButton(
+                label: '记录时间  ${stamp(_expressed)}',
+                style: PrismButtonStyle.ghost,
+                leading: PrismIcons.calendar,
+                onPressed: () => _pick(false),
+              ),
+              PrismButton(
+                label: _occurred == null ? '发生时间' : '发生时间  ${stamp(_occurred!)}',
+                style: PrismButtonStyle.ghost,
+                leading: PrismIcons.calendar,
+                onPressed: () => _pick(true),
+              ),
+              if (_occurred != null)
+                PrismIconButton(
+                  icon: PrismIcons.close,
+                  label: '清除发生时间',
+                  onPressed: () => setState(() {
+                    _changedEvent = true;
+                    _occurred = null;
+                  }),
+                ),
+            ],
+          ),
+          if (images + files > 0)
+            Wrap(
+              spacing: 6,
+              children: [
+                for (var index = 0; index < images + files; index++)
+                  PrismButton(
+                    label: index < images
+                        ? '照片 ${index + 1}'
+                        : _original.media.files.elementAtOrNull(index - images)?.string('name') ??
+                              '附件 ${index - images + 1}',
+                    style: PrismButtonStyle.secondary,
+                    trailing: _removed.contains(index) ? PrismIcons.undo : PrismIcons.close,
+                    tooltip: _removed.contains(index) ? '撤销移除' : '移除附件',
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() {
+                            if (!_removed.remove(index)) _removed.add(index);
+                          }),
+                  ),
+              ],
+            ),
         ],
-        if (_error != null || stale)
-          label(stale ? '笔记已有新版本，请复制手改内容后重新打开。' : _error!, color: t.ink2, lines: null),
+        if (_error != null || stale && !_saving)
+          label(_error ?? '笔记已更新，请重新打开', color: t.sigErr, lines: null),
         Wrap(
           spacing: 8,
           runSpacing: 6,
@@ -451,38 +614,18 @@ class _EditState extends ConsumerState<_Edit> {
               selected: _just,
               onSelected: (v) => setState(() => _just = v),
             ),
+            if (!_original.local)
+              PrismFilterChip(
+                label: '桌面显示',
+                selected: _desktop,
+                onSelected: (v) => setState(() => _desktop = v),
+              ),
             PrismButton(
               label: '取消',
               style: PrismButtonStyle.ghost,
-              onPressed: () => context.go(notePath(_original.id)),
+              onPressed: _saving ? null : () => context.go(notePath(_original.id)),
             ),
-            PrismButton(
-              label: '保存修改',
-              onPressed: _saving || stale
-                  ? null
-                  : () async {
-                      if ([
-                        _text.value,
-                        _title.value,
-                      ].any((v) => v.isComposingRangeValid && !v.composing.isCollapsed)) {
-                        return;
-                      }
-                      setState(() => _saving = true);
-                      try {
-                        await ref
-                            .read(notesProvider)
-                            .edit(_original, _text.text, _title.text, _just);
-                        if (context.mounted) context.go(notePath(_original.id));
-                      } catch (e) {
-                        if (mounted) {
-                          setState(() {
-                            _saving = false;
-                            _error = failureText(e);
-                          });
-                        }
-                      }
-                    },
-            ),
+            PrismButton(label: '保存修改', onPressed: _saving || stale ? null : _save),
           ],
         ),
       ],
@@ -539,8 +682,10 @@ class _HistoryState extends ConsumerState<_History> {
             ),
           ],
         ),
-        if (_rows.isEmpty && !_busy) label('本机仅保留当前版本。', color: t.ink2),
-        for (final o in _rows.isEmpty ? [widget.note] : _rows)
+        for (final o in [
+          widget.note,
+          ..._rows.where((row) => row.v < widget.note.v && !row.deleted),
+        ])
           Container(
             decoration: context.surface(fill: t.subtle),
             padding: const EdgeInsets.all(14),
@@ -549,13 +694,40 @@ class _HistoryState extends ConsumerState<_History> {
               spacing: 8,
               children: [
                 label(
-                  'v${o.v} · ${o.updated}',
+                  o.v == widget.note.v
+                      ? '当前版本'
+                      : switch (wall(o.updated)) {
+                          final day? => '${shortDate(day)}  ${PrismClock.hhmm(day)}',
+                          _ => '历史版本',
+                        },
                   size: PrismSize.caption,
                   color: t.ink2,
                   lines: null,
                 ),
                 if (o.title.isNotEmpty) Text(o.title, style: PrismTypography.cardTitle),
                 SelectableText(o.text, style: PrismTypography.reading),
+                if (o.v < widget.note.v)
+                  PrismButton(
+                    label: '恢复此版本',
+                    style: PrismButtonStyle.secondary,
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            setState(() => _busy = true);
+                            final updated = await attempt(
+                              context,
+                              () => ref
+                                  .read(libraryProvider)
+                                  .request(RestoreNoteRevision(o.id, o.v, widget.note.v)),
+                            );
+                            if (!context.mounted) return;
+                            if (updated != null) {
+                              Navigator.pop(context);
+                            } else {
+                              setState(() => _busy = false);
+                            }
+                          },
+                  ),
               ],
             ),
           ),

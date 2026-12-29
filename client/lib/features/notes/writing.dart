@@ -9,7 +9,9 @@ import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/design_system/components/prism_markdown.dart';
 import 'package:prism_client/features/notes/markdown_preview.dart';
 import 'package:prism_client/features/shared/media.dart';
-import 'package:prism_client/features/today/schedule_editor.dart';
+import 'package:prism_client/features/shared/date_tile.dart';
+import 'package:prism_client/data/worker/data_worker.dart';
+import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/shell/voice_sheet.dart';
@@ -60,9 +62,18 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
     final origin = (quote ?? '').trim().isNotEmpty || (source ?? '').trim().isNotEmpty
         ? RecordOrigin.quote
         : RecordOrigin.personal;
+    final desktop = !_draft.local && _draft.fields['widget'] == true;
+    final library = ref.read(libraryProvider);
     final saved = await attempt(context, () => _draft.submit(send: false, origin: origin));
     if (!mounted || saved == null) return;
-    context.go(notePath(saved.id));
+    // SubmitCapture consumes the draft but does not forward the widget flag.
+    if (desktop) {
+      await attempt(
+        context,
+        () => library.request(UpdateRecordMeta(saved.id, saved.v, widget: true)),
+      );
+    }
+    if (mounted) context.go(notePath(saved.id));
   }
 
   Future<void> _back() async {
@@ -75,7 +86,7 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
   }
 
   Future<void> _chooseTime() async {
-    final date = await sheetDialog<DateTime>(context, RecordDateInput(_date));
+    final date = await showPrismModalSheet<DateTime>(context, RecordDateInput(_date));
     if (mounted && date != null) {
       final instant = ref
           .read(clockProvider)
@@ -87,7 +98,7 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
   }
 
   Future<void> _quote() async {
-    final result = await sheetDialog<(String, String)>(
+    final result = await showPrismModalSheet<(String, String)>(
       context,
       _QuoteInput(
         quote: _draft.fields['quote'] as String? ?? '',
@@ -149,7 +160,16 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
     }
     final mobile = context.handset;
     final compact = context.narrow || context.scale >= 1.6;
-    final attachment = draft.attachment;
+    final names = draft.fields.list<String>('mediaNames');
+    final photos =
+        draft.fields.list<Object?>('photos').length + (draft.fields.containsKey('photo') ? 1 : 0);
+    final files = draft.fields.list<Json>('files');
+    final attachments = names.length == photos + files.length
+        ? names
+        : [
+            for (var i = 0; i < photos; i++) '照片 ${i + 1}',
+            for (final file in files) file.string('name') ?? '附件',
+          ];
     final quote = draft.fields['quote'] as String?;
     final source = draft.fields['source'] as String?;
     final ready = draft.ready && !draft.busy;
@@ -165,16 +185,18 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
           onSelected: ready ? (_) => _quote() : null,
         ),
         PrismButton(
-          label: attachment ?? '添加照片 / 附件',
+          label: '添加照片 / 附件',
           style: PrismButtonStyle.secondary,
-          leading: attachment == null ? PrismIcons.plus : PrismIcons.attachment,
-          trailing: attachment == null ? null : PrismIcons.close,
-          onPressed: !ready
-              ? null
-              : attachment != null
-              ? () => draft.update({}, clearMedia: true)
-              : () => unawaited(attempt(context, () => draft.attach())),
+          leading: PrismIcons.attachment,
+          onPressed: ready ? () => attempt(context, () => draft.attach()) : null,
         ),
+        for (final (index, name) in attachments.indexed)
+          PrismButton(
+            label: name,
+            trailing: PrismIcons.close,
+            style: PrismButtonStyle.ghost,
+            onPressed: ready ? () => attempt(context, () => draft.removeAttachment(index)) : null,
+          ),
         PrismButton(
           label: '${shortDate(date)}  ${PrismClock.hhmm(date)}',
           style: PrismButtonStyle.ghost,
@@ -189,16 +211,22 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         PrismFilterChip(
-          label: '仅存本机',
+          label: '仅本机',
           selected: draft.local,
           icon: PrismIcons.lock,
-          onSelected: ready ? (v) => draft.update({'local': v}) : null,
+          onSelected: ready ? (v) => draft.update({'local': v, if (v) 'widget': false}) : null,
         ),
         PrismFilterChip(
           label: '仅记录不分析',
           selected: draft.just,
           onSelected: ready ? (v) => draft.update({'just': v}) : null,
         ),
+        if (!draft.local)
+          PrismFilterChip(
+            label: '桌面显示',
+            selected: draft.fields['widget'] == true,
+            onSelected: ready ? (v) => draft.update({'widget': v}) : null,
+          ),
       ],
     );
     final save = PrismButton(
@@ -228,9 +256,9 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
             constraints: const BoxConstraints(maxWidth: PrismTypography.readingWidth + 56),
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                mobile ? 19 : 28,
+                mobile ? 16 : 28,
                 mobile ? 12 : 36,
-                mobile ? 19 : 28,
+                mobile ? 16 : 28,
                 32,
               ),
               child: Column(
@@ -310,7 +338,7 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
     );
     final preview = SingleChildScrollView(
       primary: false,
-      padding: EdgeInsets.symmetric(horizontal: mobile ? 19 : 28, vertical: mobile ? 12 : 36),
+      padding: EdgeInsets.symmetric(horizontal: mobile ? 16 : 28, vertical: mobile ? 12 : 36),
       child: MarkdownPreview(
         title: _title.text,
         body: _body.text,
@@ -335,7 +363,8 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
       onSelect: (i) => setState(() => _mode = i),
     );
     return WorkspacePane(
-      header: PaneBar(
+      header: PrismPageHeader(
+        compact: true,
         leading: compact
             ? PrismIconButton(icon: PrismIcons.arrowLeft, label: '返回列表', onPressed: _back)
             : PrismButton(
@@ -355,7 +384,7 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
                 ),
               ),
         window: true,
-        children: [
+        actions: [
           if (!compact) modes,
           if (compact)
             PrismIconButton(
@@ -402,7 +431,7 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
                 child: SingleChildScrollView(
                   primary: false,
                   padding: EdgeInsets.symmetric(
-                    horizontal: compact ? 12 : 24,
+                    horizontal: compact ? 16 : 24,
                     vertical: mobile ? 4 : 10,
                   ),
                   child: Wrap(
@@ -440,36 +469,18 @@ class RecordDateInput extends StatefulWidget {
 }
 
 class RecordDateInputState extends State<RecordDateInput> {
-  late final _day = TextEditingController(text: isoDate(widget.date));
-  late final _time = TextEditingController(text: PrismClock.hhmm(widget.date));
-  bool _error = false;
-  @override
-  void dispose() {
-    _day.dispose();
-    _time.dispose();
-    super.dispose();
-  }
-
+  late DateTime _value = widget.date;
+  void _change(DateTime value) => setState(() => _value = value);
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 12,
     children: [
       Text(widget.title, style: PrismTypography.section),
-      Field(controller: _day, hint: '年-月-日'),
-      Field(controller: _time, hint: '时:分'),
-      if (_error) const Text('请检查日期和时间。'),
-      PrismButton(
-        label: '确定',
-        onPressed: () {
-          final d = checkedDate(_day.text, _time.text);
-          if (d == null) {
-            setState(() => _error = true);
-          } else {
-            Navigator.pop(context, d);
-          }
-        },
-      ),
+      DateTile('日期', _value, onChanged: _change),
+      DateTile('时间', _value, time: true, onChanged: _change),
+      PrismButton(label: '确定', onPressed: () => Navigator.pop(context, _value)),
     ],
   );
 }

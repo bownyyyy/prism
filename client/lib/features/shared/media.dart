@@ -204,9 +204,10 @@ class _AttachmentsState extends ConsumerState<Attachments> {
         child: SafeArea(
           child: Column(
             children: [
-              PaneBar(
-                title: label('照片 ${index + 1} / ${media.images.length}', medium: true),
-                children: [
+              PrismPageHeader(
+                compact: true,
+                title: '照片 ${index + 1} / ${media.images.length}',
+                actions: [
                   PrismButton(
                     label: '另存照片',
                     style: PrismButtonStyle.secondary,

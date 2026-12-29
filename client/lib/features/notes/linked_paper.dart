@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_client/data/db/local_store.dart';
+import 'package:prism_client/data/worker/data_worker.dart';
+import 'package:prism_client/features/notes/controller.dart';
+import 'package:prism_client/features/shared/actions.dart';
+import 'package:prism_client/features/shared/media.dart';
 import 'package:prism_client/design_system/components/prism_markdown.dart';
 import 'package:prism_client/features/notes/markdown_preview.dart';
 import 'package:prism_client/domain/models/assistant.dart';
@@ -65,6 +69,48 @@ class _LinkedPaperState extends ConsumerState<LinkedPaper> {
     if (value != null) context.go(notePath(value.id));
   }
 
+  Future<void> _delete(PrismObject item) async {
+    final library = ref.read(libraryProvider);
+    final host = Navigator.of(context).context;
+    if (item.type == 'topic') {
+      final deleted = await deleteObjects(context, library, [
+        (id: item.id, type: item.type, expected: item.v),
+      ], '已删除主题');
+      if (mounted && deleted) context.go('/notes');
+      return;
+    }
+    // The trash API only accepts records, actions, collections and topics.
+    // For other papers, keep the original data and references for a
+    // version-checked compensating edit. Never restore media placeholders.
+    await attempt(context, () async {
+      final fields = {...item.data};
+      if (hasAttachments(item)) {
+        final media = await library.request(GetMedia(item.id, item.v));
+        for (final key in ['photo', 'photos', 'files']) {
+          if (media.json[key] != null) fields[key] = media.json[key];
+        }
+      }
+      final deleted = await library.save(
+        Edit(item.type, const {}, id: item.id, expected: item.v, deleted: true),
+      );
+      if (host.mounted) {
+        undoNotice(host, '已删除${objectLabel(item.type)}', () async {
+          await library.save(
+            Edit(
+              item.type,
+              fields,
+              id: item.id,
+              expected: deleted.v,
+              refs: item.refs,
+              replaceMedia: true,
+            ),
+          );
+        });
+      }
+      if (mounted) context.go('/notes');
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final o = widget.item, t = context.prism;
@@ -72,13 +118,15 @@ class _LinkedPaperState extends ConsumerState<LinkedPaper> {
         !const {'message', 'entry', 'attachment'}.contains(o.type) &&
         !(o is ArtifactObject && o.isNoteProposal);
     final editing = widget.editing && canEdit;
+    final allowed = !o.local && ref.watch(noteAccessProvider(o.id)).valueOrNull == true;
     final stale = _base.v != o.v;
     return WorkspacePane(
-      header: PaneBar(
-        window: true,
+      header: PrismPageHeader(
+        compact: true,
+        window: context.narrow,
         leading: widget.back,
-        title: label('${objectLabel(o.type)} · v${o.v}', color: t.ink2),
-        children: [
+        title: objectLabel(o.type),
+        actions: [
           if (editing) ...[
             MarkdownModeSwitch(
               index: _preview ? 1 : 0,
@@ -86,27 +134,54 @@ class _LinkedPaperState extends ConsumerState<LinkedPaper> {
             ),
             PrismButton(label: '保存修改', onPressed: _busy || stale ? null : _save),
           ] else ...[
-            if (canEdit)
+            if (allowed) AskButton(onPressed: () => context.go('${notePath(o.id)}?ask=1')),
+            if (canEdit && context.narrow)
+              PrismIconButton(
+                icon: PrismIcons.edit,
+                label: '编辑',
+                onPressed: () => context.go('${notePath(o.id)}?edit=1'),
+              )
+            else if (canEdit)
               PrismButton(
                 label: '编辑',
                 style: PrismButtonStyle.secondary,
                 onPressed: () => context.go('${notePath(o.id)}?edit=1'),
               ),
-            if (const {
-              'wiki',
-              'question',
-              'answer',
-              'topic',
-              'experience',
-              'method',
-              'claim',
-              'understanding',
-            }.contains(o.type))
-              PrismIconButton(
-                icon: PrismIcons.graph,
-                label: '查看关联',
-                onPressed: () => context.go(graphPath(o.id)),
+            PrismIconButton(
+              icon: PrismIcons.more,
+              label: '更多',
+              onPressed: () => showPrismActionSheet(
+                context,
+                actions: [
+                  PrismActionItem(
+                    label: '复制',
+                    icon: PrismIcons.copy,
+                    onTap: () => copyText(context, o.text.isEmpty ? o.title : o.text),
+                  ),
+                  if (const {
+                    'wiki',
+                    'question',
+                    'answer',
+                    'topic',
+                    'experience',
+                    'method',
+                    'claim',
+                    'understanding',
+                  }.contains(o.type))
+                    PrismActionItem(
+                      label: '查看关联',
+                      icon: PrismIcons.graph,
+                      onTap: () => context.go(graphPath(o.id)),
+                    ),
+                  PrismActionItem(
+                    label: '删除',
+                    destructive: true,
+                    icon: PrismIcons.trash,
+                    onTap: () => _delete(o),
+                  ),
+                ],
               ),
+            ),
           ],
         ],
       ),
@@ -120,7 +195,7 @@ class _LinkedPaperState extends ConsumerState<LinkedPaper> {
               ? ScrollViewKeyboardDismissBehavior.onDrag
               : null,
           primary: false,
-          padding: EdgeInsets.symmetric(horizontal: context.narrow ? 19 : 32, vertical: 24),
+          padding: EdgeInsets.symmetric(horizontal: context.narrow ? 16 : 32, vertical: 24),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: PrismTypography.readingWidth),
@@ -198,11 +273,7 @@ class _Source extends ConsumerWidget {
       onTap: path == null ? null : () => context.go(path),
       padding: const EdgeInsets.all(12),
       fill: context.prism.subtle,
-      child: label(
-        '来源 · ${objectTitle(item)} · v${item.v}',
-        lines: null,
-        color: context.prism.ink2,
-      ),
+      child: label('来源 · ${objectTitle(item)}', lines: null, color: context.prism.ink2),
     );
   }
 }

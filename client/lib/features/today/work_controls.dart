@@ -26,6 +26,7 @@ class NeedBanner extends ConsumerWidget {
     );
     return HoverTile(
       key: const ValueKey('waiting-question'),
+      touch: true,
       onTap: () => navigate(context, ref, taskPath(w.id, reply: true, today: true)),
       fill: t.sigNeedBg,
       stroke: t.sigNeedBd,
@@ -45,7 +46,7 @@ class NeedBanner extends ConsumerWidget {
                     spacing: 2,
                     children: [
                       label(
-                        '等我回答 · ${w.goal ?? '助手提问'}  (v${w.v})',
+                        '等我回答 · ${w.goal ?? '助手提问'}',
                         size: PrismSize.badge,
                         strong: true,
                         color: t.sigNeed,
@@ -65,8 +66,7 @@ class NeedBanner extends ConsumerWidget {
                   decoration: context.surface(radius: 7, fill: t.pane, stroke: t.sigNeedBd),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   child: label(
-                    // Preserve one full-width space at every system font scale.
-                    pending ? '待同步' : '去回答 \u3000',
+                    pending ? '待同步' : '去回答',
                     size: PrismSize.caption,
                     color: t.sigNeed,
                     strong: true,
@@ -91,7 +91,7 @@ class _LiveReplyState extends ConsumerState<LiveReply> {
     if (_busy) return;
     final w = widget.work;
     if (action == WorkAction.amend) {
-      await sheetDialog<void>(context, _WorkInput(w, action));
+      await showPrismModalSheet<void>(context, _WorkInput(w, action));
       return;
     }
     setState(() => _busy = true);

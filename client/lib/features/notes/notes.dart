@@ -4,8 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:prism_client/data/db/dao_search.dart';
-import 'package:prism_client/data/network/protocol.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/features/notes/ask.dart';
 import 'package:prism_client/features/notes/calendar_review.dart';
@@ -14,7 +12,9 @@ import 'package:prism_client/features/notes/view_switch.dart';
 import 'package:prism_client/features/notes/note_card.dart';
 import 'package:prism_client/features/notes/controller.dart';
 import 'package:prism_client/features/notes/reading.dart';
-import 'package:prism_client/features/shared/media.dart';
+import 'package:prism_client/features/notes/note_actions.dart';
+import 'package:prism_client/features/notes/trash_sheet.dart';
+import 'package:prism_client/features/shared/actions.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
@@ -26,24 +26,20 @@ class NotesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final uri = GoRouterState.of(context).uri;
     final mode = ref.watch(noteViewProvider);
+    final mobile = context.narrow;
+    final header = _NotesHeader(id == null ? mode : NoteViewMode.list);
+    Widget page(Widget child) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        Expanded(child: child),
+      ],
+    );
     if (id == null && mode != NoteViewMode.list) {
-      return WorkspacePane(
-        header: PaneBar(
-          window: true,
-          title: SingleChildScrollView(
-            primary: false,
-            scrollDirection: Axis.horizontal,
-            child: NoteViewSwitch(mode),
-          ),
-          children: [
-            PrismIconButton(
-              icon: PrismIcons.plus,
-              label: '写笔记',
-              onPressed: () => navigate(context, ref, '/notes/write'),
-            ),
-          ],
+      return page(
+        WorkspacePane(
+          child: mode == NoteViewMode.calendar ? const CalendarReview() : const TimelineReview(),
         ),
-        child: mode == NoteViewMode.calendar ? const CalendarReview() : const TimelineReview(),
       );
     }
     final first = ref.watch(notesProvider.select((s) => s.rows.firstOrNull?.id));
@@ -55,7 +51,6 @@ class NotesScreen extends ConsumerWidget {
     final ask = uri.asking && selected != null;
     final reading = selected == null
         ? const WorkspacePane(
-            header: PaneBar(window: true, title: SizedBox.shrink()),
             child: NoticeView('选择一篇笔记', icon: PrismIcon(PrismIcons.notes, size: 24)),
           )
         : ReadingPaper(
@@ -64,7 +59,7 @@ class NotesScreen extends ConsumerWidget {
             hit: hit,
             third: ask && context.wide,
           );
-    if (context.narrow && selected == null) return list;
+    if (mobile && selected == null) return page(list);
     final main = Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -94,8 +89,8 @@ class NotesScreen extends ConsumerWidget {
           ),
       ],
     );
-    if (context.wide || selected == null) return main;
-    return Stack(
+    if (context.wide || selected == null) return page(main);
+    final overlay = Stack(
       children: [
         main,
         Positioned.fill(
@@ -109,6 +104,128 @@ class NotesScreen extends ConsumerWidget {
             ),
           ),
         ),
+      ],
+    );
+    return mobile ? overlay : page(overlay);
+  }
+}
+
+class _NotesHeader extends ConsumerWidget {
+  const _NotesHeader(this.mode);
+  final NoteViewMode mode;
+
+  Future<void> _more(BuildContext context, WidgetRef ref) async {
+    final state = ref.read(notesProvider);
+    void list() {
+      ref.read(noteViewProvider.notifier).state = NoteViewMode.list;
+      if (GoRouterState.of(context).uri.path != '/notes') context.go('/notes');
+    }
+
+    const sorts = {NoteSort.newest: '按记录时间', NoteSort.updated: '按最近更新', NoteSort.oldest: '从早到晚'};
+    await showPrismActionSheet(
+      context,
+      actions: [
+        PrismActionItem(
+          label: state.selecting ? '完成' : '多选管理',
+          icon: PrismIcons.selectAll,
+          onTap: () {
+            list();
+            if (state.selecting) {
+              state.finishSelection();
+            } else {
+              state.select();
+            }
+          },
+        ),
+        PrismActionItem(
+          label: '排序方式',
+          icon: PrismIcons.sort,
+          trailing: sorts[state.sort],
+          onTap: () => showPrismActionSheet(
+            context,
+            actions: [
+              for (final sort in sorts.entries)
+                PrismActionItem(
+                  label: sort.value,
+                  selected: state.sort == sort.key,
+                  onTap: () {
+                    state.changeSort(sort.key);
+                    list();
+                  },
+                ),
+            ],
+          ),
+        ),
+        PrismActionItem(
+          label: '已归档笔记',
+          icon: PrismIcons.archive,
+          onTap: () => showPrismModalSheet<void>(context, const TrashSheet(archived: true)),
+        ),
+        PrismActionItem(
+          label: '最近删除（回收站）',
+          icon: PrismIcons.trash,
+          onTap: () => showPrismModalSheet<void>(context, const TrashSheet()),
+        ),
+        PrismActionItem(
+          label: '批量整理旧笔记',
+          icon: PrismIcons.list,
+          onTap: () => navigate(context, ref, '/settings?tab=triage'),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mobile = context.narrow;
+    final total = ref.watch(notesProvider.select((s) => s.total));
+    final switcher = NoteViewSwitch(mode, expand: mobile);
+    void write() => navigate(context, ref, '/notes/write');
+    return PrismPageHeader(
+      key: const ValueKey('notes-header'),
+      window: true,
+      title: mobile
+          ? '笔记'
+          : Row(
+              spacing: 8,
+              children: [
+                const Text('笔记'),
+                if (total != null)
+                  Flexible(
+                    child: label('$total 篇', size: PrismSize.caption, color: context.prism.ink3),
+                  ),
+              ],
+            ),
+      subBar: mobile ? switcher : null,
+      actions: [
+        if (mobile)
+          PrismIconButton(
+            icon: PrismIcons.folder,
+            label: '集合与主题',
+            onPressed: () => navigate(context, ref, '/collections'),
+          )
+        else
+          switcher,
+        PrismIconButton(
+          key: const ValueKey('notes-actions'),
+          icon: PrismIcons.more,
+          label: '更多',
+          onPressed: () => _more(context, ref),
+        ),
+        if (mobile) ...[
+          PrismIconButton(icon: PrismIcons.plus, label: '写笔记', onPressed: write),
+          PrismIconButton(
+            icon: PrismIcons.settings,
+            label: '设置',
+            onPressed: () => navigate(context, ref, '/settings'),
+          ),
+        ] else
+          PrismButton(
+            key: const ValueKey('write-note'),
+            label: '写笔记',
+            leading: PrismIcons.plus,
+            onPressed: write,
+          ),
       ],
     );
   }
@@ -168,8 +285,15 @@ class _NoteListState extends ConsumerState<NoteList> {
   Widget build(BuildContext context) {
     final state = ref.watch(notesProvider);
     final rows = state.rows;
+    ref.listen(
+      notesProvider.select((s) => s.rows.firstOrNull?.pinned == true ? s.rows.first.id : null),
+      (before, after) {
+        if (after != null && before != after) _reset();
+      },
+    );
+    ref.listen(notesProvider.select((s) => s.sort), (_, _) => _reset());
     final t = context.prism;
-    final mobile = context.handset;
+    final mobile = context.narrow;
     final filter = NoteFilters(
       filter: state.filter,
       onChange: (f) {
@@ -177,143 +301,66 @@ class _NoteListState extends ConsumerState<NoteList> {
         state.changeFilter(f);
       },
     );
-    final compact = context.scale > 1.3 || mobile && context.screenWidth < 360;
-    final write = compact || mobile
-        ? PrismIconButton(
-            icon: PrismIcons.plus,
-            label: '写笔记',
-            onPressed: () => navigate(context, ref, '/notes/write'),
-          )
-        : PrismButton(
-            key: const ValueKey('write-note'),
-            label: '写笔记',
-            leading: PrismIcons.plus,
-            onPressed: () => navigate(context, ref, '/notes/write'),
-          );
-    final title = Row(
-      spacing: 7,
-      children: [
-        Expanded(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: mobile ? '笔记库' : '全部笔记',
-                  style: mobile ? PrismTypography.heading : PrismTypography.cardTitle,
-                ),
-                if (!mobile && state.total != null && !compact)
-                  TextSpan(
-                    text: '  ${state.total}',
-                    style: PrismTypography.ui(PrismSize.label.sp, color: t.ink3),
-                  ),
-              ],
-            ),
-            maxLines: 2,
-          ),
-        ),
-        if (mobile && compact)
-          PrismIconButton(
-            icon: PrismIcons.file,
-            label: '集合 · 主题 ›',
-            onPressed: () => navigate(context, ref, '/collections'),
-          )
-        else if (mobile)
-          PrismButton(
-            label: '集合 · 主题 ›',
-            style: PrismButtonStyle.ghost,
-            onPressed: () => navigate(context, ref, '/collections'),
-          ),
-        write,
-        if (mobile)
-          PrismIconButton(
-            icon: PrismIcons.settings,
-            label: '设置',
-            onPressed: () => navigate(context, ref, '/settings'),
-          ),
-        if (context.windows && context.narrow) const WindowControls(),
-      ],
-    );
-    final search = Container(
-      padding: mobile ? const EdgeInsets.symmetric(horizontal: 9, vertical: 7) : EdgeInsets.zero,
-      decoration: mobile ? context.surface(fill: t.subtle, radius: 12) : null,
+    final header = Padding(
+      padding: EdgeInsets.fromLTRB(mobile ? 16 : 10, 10, mobile ? 16 : 10, 4),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: mobile ? 5 : 8,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
         children: [
-          Field(
-            key: const ValueKey('notes-query'),
-            focus: _searchFocus,
-            embedded: mobile,
+          PrismSearchBar(
             controller: _input,
-            hint: state.semantic ? '输入后按回车，向个人服务器查找' : '搜索笔记内容…',
-            leading: mobile ? null : PrismIcon(PrismIcons.search, size: 13.5, color: t.ink3),
-            end: Row(
+            focusNode: _searchFocus,
+            hint: state.semantic ? '按意思查找…' : '搜索笔记…',
+            onChanged: (value) {
+              _reset();
+              state.changeQuery(value);
+            },
+            onSubmitted: (_) => _submit(),
+            trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (state.query.isNotEmpty)
-                  PrismIconButton(
-                    label: '清空搜索',
-                    icon: PrismIcons.close,
-                    size: 13.5,
-                    onPressed: () {
-                      _input.clear();
-                      _reset();
-                      state.changeQuery('');
-                    },
+                HoverTile(
+                  touch: true,
+                  radius: 999,
+                  fill: state.semantic ? t.accentSoft : null,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  onTap: () {
+                    _reset();
+                    state.changeMode(!state.semantic);
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 3,
+                    children: [
+                      PrismIcon(
+                        PrismIcons.sparkles,
+                        color: state.semantic ? t.accentInk : t.ink3,
+                        size: 13.5,
+                      ),
+                      label(
+                        '语义',
+                        color: state.semantic ? t.accentInk : t.ink2,
+                        size: PrismSize.caption,
+                      ),
+                    ],
                   ),
-                if (state.semantic)
+                ),
+                if (state.semantic && state.query.trim().isNotEmpty)
                   PrismIconButton(
                     icon: PrismIcons.arrowRight,
-                    label: '提交按意思查找',
-                    onPressed: state.query.trim().isEmpty || state.searching ? null : _submit,
+                    label: '提交搜索',
+                    onPressed: state.searching ? null : _submit,
                   ),
               ],
             ),
-            onChanged: (s) {
-              _reset();
-              state.changeQuery(s);
-            },
-            onSubmitted: (_) => unawaited(_submit()),
-            action: TextInputAction.search,
           ),
-          Segments(
-            items: const ['本机文字', '按意思查找'],
-            index: state.semantic ? 1 : 0,
-            inverse: mobile,
-            fontSize: PrismSize.caption,
-            expand: true,
-            onSelect: (i) {
-              _reset();
-              state.changeMode(i == 1);
-            },
+          SingleChildScrollView(
+            controller: _filters,
+            scrollDirection: Axis.horizontal,
+            child: filter,
           ),
-        ],
-      ),
-    );
-    final header = Container(
-      decoration: BoxDecoration(border: Border(bottom: context.edge)),
-      padding: EdgeInsets.fromLTRB(mobile ? 13 : 11, mobile ? 4 : 11, mobile ? 13 : 11, 9),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
-        children: [
-          title,
-          const NoteViewSwitch(NoteViewMode.list, expand: true),
-          EditorTarget(focus: _searchFocus, child: search),
-          if (!mobile || !state.semantic)
-            SingleChildScrollView(
-              controller: _filters,
-              scrollDirection: Axis.horizontal,
-              child: filter,
-            ),
-          if (state.lexical || state.stale)
-            label(
-              state.stale ? '部分结果版本已更新，请重新查找。' : '服务器返回了原词匹配。',
-              size: PrismSize.caption,
-              color: t.ink2,
-              lines: null,
-            ),
+          if (state.stale)
+            label('部分笔记已更新，请重新查找', size: PrismSize.caption, color: t.ink2, lines: null),
         ],
       ),
     );
@@ -322,7 +369,7 @@ class _NoteListState extends ConsumerState<NoteList> {
         : state.busy || state.searching
         ? '正在查找…'
         : state.semantic && !state.submitted
-        ? '提交后才会向个人服务器查找'
+        ? ''
         : state.query.trim().isNotEmpty || state.filter != NoteFilter.all
         ? '没有匹配的笔记'
         : '还没有笔记';
@@ -342,7 +389,7 @@ class _NoteListState extends ConsumerState<NoteList> {
             controller: _scroll,
             physics: mobile ? const AlwaysScrollableScrollPhysics() : null,
             keyboardDismissBehavior: mobile ? ScrollViewKeyboardDismissBehavior.onDrag : null,
-            padding: EdgeInsets.fromLTRB(mobile ? 13 : 8, 6, mobile ? 13 : 8, 16),
+            padding: EdgeInsets.fromLTRB(mobile ? 16 : 10, 6, mobile ? 16 : 10, 16),
             itemCount: rows.length + (state.more ? 1 : 0),
             itemBuilder: (context, index) {
               if (index == rows.length) {
@@ -374,12 +421,15 @@ class _NoteListState extends ConsumerState<NoteList> {
                         ),
                       ),
                     ),
-                  _NoteTile(
+                  NoteCard(
+                    entry,
                     key: ValueKey('note-${entry.id}'),
-                    entry: entry,
+                    showDate: true,
+                    checked: state.selecting ? state.selected(entry.id) : null,
+                    onSelect: state.selecting ? () => state.select(entry) : null,
                     active: entry.id == widget.selected,
                   ),
-                  SizedBox(height: mobile ? 8 : 3),
+                  const SizedBox(height: 8),
                 ],
               );
             },
@@ -394,6 +444,7 @@ class _NoteListState extends ConsumerState<NoteList> {
               child: SingleChildScrollView(primary: false, child: header),
             ),
             Expanded(child: SyncList(child: content)),
+            if (state.selecting) _BatchBar(state),
           ],
         ),
       ),
@@ -401,135 +452,90 @@ class _NoteListState extends ConsumerState<NoteList> {
   }
 }
 
-class _NoteTile extends ConsumerWidget {
-  const _NoteTile({super.key, required this.entry, required this.active});
-  final NoteRow entry;
-  final bool active;
+class _BatchBar extends ConsumerStatefulWidget {
+  const _BatchBar(this.notes);
+  final NotesController notes;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.prism;
-    final mobile = context.handset;
-    final date = wall(entry.date);
-    final match = switch (entry.match) {
-      MatchKind.semantic => '意思相近',
-      MatchKind.hybrid => '原词与意思',
-      MatchKind.hint => '线索匹配',
-      MatchKind.lexical => '原词匹配',
-      null => null,
-    };
-    void open() => navigate(context, ref, notePath(entry.id));
-    final title = Text(
-      entry.title,
-      maxLines: context.scale >= 1.3 ? null : 2,
-      overflow: context.scale >= 1.3 ? null : TextOverflow.ellipsis,
-      style: entry.quote
-          ? PrismTypography.serif(PrismSize.cardTitle.sp, weight: FontWeight.w500, height: 1.38)
-          : PrismTypography.ui(PrismSize.body.sp, weight: FontWeight.w500, height: 1.38),
-    );
-    Widget badge(String text) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(color: t.hover, borderRadius: BorderRadius.circular(4)),
-      child: label(text, color: t.ink2, size: PrismSize.badge, medium: true),
-    );
-    return GestureDetector(
-      onSecondaryTapDown: (event) => unawaited(
-        contextMenu(context, event.globalPosition, {
-          '打开笔记': open,
-          '编辑': () => navigate(context, ref, '${notePath(entry.id)}?edit=1'),
-          '查看修订历史': () => navigate(context, ref, '${notePath(entry.id)}?history=1'),
-        }),
-      ),
-      child: HoverTile(
-        active: active,
-        onTap: open,
-        radius: mobile ? 12 : 9,
-        stroke: mobile ? t.line2 : null,
-        fill: mobile ? t.elevated : null,
-        padding: mobile
-            ? const EdgeInsets.all(11)
-            : const EdgeInsets.symmetric(horizontal: 9, vertical: 8.5),
-        child: Row(
-          spacing: 9,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
-                children: [
-                  if (!entry.quote)
-                    title
-                  else
-                    Container(
-                      decoration: BoxDecoration(
-                        border: Border(left: BorderSide(color: t.sigQuote, width: 2)),
-                      ),
-                      padding: const EdgeInsets.only(left: 7),
-                      child: title,
-                    ),
-                  if (entry.passage != null) _Snippet(entry),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (match != null)
-                        label(match, color: t.ink2, strong: true, size: PrismSize.badge),
-                      if (date != null)
-                        label(
-                          match != null
-                              ? '${date.month} 月 ${date.day} 日'
-                              : '${two(date.day)} 日  ${two(date.hour)}:${two(date.minute)}',
-                          size: PrismSize.caption,
-                          color: t.ink3,
-                        ),
-                      if (entry.local) badge('仅本机'),
-                      if (originBadge(entry.origin) case final origin?) badge(origin),
-                      if (entry.echo) badge('1 条呼应'),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            if (entry.photo)
-              PhotoThumb(
-                entry.id,
-                entry.v,
-                cached: entry.cached,
-                width: mobile ? 46 : 40,
-                height: mobile ? 46 : 40,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+  ConsumerState<_BatchBar> createState() => _BatchBarState();
 }
 
-class _Snippet extends StatelessWidget {
-  const _Snippet(this.entry);
-  final NoteRow entry;
+class _BatchBarState extends ConsumerState<_BatchBar> {
+  bool _busy = false;
+
+  Future<void> _apply(PrismIcons action) async {
+    final notes = widget.notes;
+    final rows = notes.selection;
+    if (_busy || rows.isEmpty) return;
+    setState(() => _busy = true);
+    final library = ref.read(libraryProvider);
+    final host = Navigator.of(context).context;
+    try {
+      switch (action) {
+        case PrismIcons.trash:
+          if (!await deleteObjects(
+            context,
+            library,
+            rows.map(noteTarget).toList(),
+            '已删除 ${rows.length} 篇笔记',
+          )) {
+            return;
+          }
+        case PrismIcons.archive:
+          await library.request(
+            ApplyNoteTriage([for (final row in rows) NoteTriageAction.softArchive(row.id, row.v)]),
+          );
+          if (host.mounted) {
+            undoNotice(host, '已归档 ${rows.length} 篇笔记', () async {
+              await library.request(
+                ApplyNoteTriage([
+                  for (final row in rows) NoteTriageAction.restoreArchived(row.id, row.v + 1),
+                ]),
+              );
+            });
+          }
+        case PrismIcons.pin:
+          for (final row in rows.where((row) => !row.pinned)) {
+            await library.request(UpdateRecordMeta(row.id, row.v, pinned: true));
+          }
+        default:
+          return;
+      }
+      notes.finishSelection();
+    } catch (e) {
+      if (host.mounted) notice(host, failureText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = context.prism;
-    final range = entry.passage!;
-    final s = entry.snippet;
-    final units = Passage(range.start - entry.snippetAt, range.end - entry.snippetAt).units(s);
-    final before = s.substring(0, units.start).replaceAll(RegExp(r'\s+'), ' ');
-    final after = s.substring(units.end).replaceAll(RegExp(r'\s+'), ' ');
-    return Text.rich(
-      TextSpan(
-        style: PrismTypography.ui(PrismSize.secondary.sp, color: t.ink2, height: 1.55),
+    final notes = widget.notes;
+    final count = notes.selection.length;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          TextSpan(text: '${entry.snippetAt > 0 ? '…' : ''}$before'),
-          TextSpan(
-            text: s.substring(units.start, units.end),
-            style: TextStyle(backgroundColor: t.warm, color: t.ink1, fontWeight: FontWeight.w600),
+          label('已选 $count 篇', size: PrismSize.caption),
+          for (final item in const [
+            (PrismIcons.pin, '置顶'),
+            (PrismIcons.archive, '归档'),
+            (PrismIcons.trash, '删除'),
+          ])
+            PrismButton(
+              label: item.$2,
+              style: PrismButtonStyle.ghost,
+              onPressed: _busy || count == 0 ? null : () => _apply(item.$1),
+            ),
+          PrismButton(
+            label: '完成',
+            style: PrismButtonStyle.secondary,
+            onPressed: _busy ? null : notes.finishSelection,
           ),
-          TextSpan(text: after),
         ],
       ),
-      maxLines: 3,
-      overflow: TextOverflow.ellipsis,
     );
   }
 }

@@ -80,15 +80,14 @@ class _ExtensionsScreenState extends ConsumerState<ExtensionsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
               child: Row(
                 spacing: 6,
                 children: [
                   Expanded(
-                    child: Field(
+                    child: PrismSearchBar(
                       hint: '查找扩展…',
                       onChanged: (q) => setState(() => query = q),
-                      leading: const PrismIcon(PrismIcons.search, size: 14),
                     ),
                   ),
                   PrismButton(
@@ -155,7 +154,6 @@ class _ExtensionsScreenState extends ConsumerState<ExtensionsScreen> {
                                       size: PrismSize.badge,
                                       color: t.ink2,
                                     ),
-                                  label('v${item.version}', size: PrismSize.caption, color: t.ink2),
                                 ],
                               ),
                             ),
@@ -170,16 +168,15 @@ class _ExtensionsScreenState extends ConsumerState<ExtensionsScreen> {
             ? const NoticeView('选择一项扩展查看详情')
             : _ExtensionInspector(selected, key: ValueKey((selected.id, selected.version)));
         return WorkspacePane(
-          header: PaneBar(
+          header: PrismPageHeader(
             window: true,
-            height: 60,
             leading: PrismIconButton(
               icon: PrismIcons.arrowLeft,
               label: detail ? '返回扩展列表' : '返回集合',
               onPressed: () => navigate(context, ref, detail ? extensionPath() : '/collections'),
             ),
-            title: Text('扩展管理', style: PrismTypography.heading, overflow: TextOverflow.ellipsis),
-            children: [
+            title: '扩展管理',
+            actions: [
               if (!detail) label('${ordered.length} 项', size: PrismSize.label, color: t.ink2),
               if (!detail) const SizedBox(width: 10),
             ],
@@ -235,12 +232,7 @@ class _ExtensionInspectorState extends ConsumerState<_ExtensionInspector> {
     final base = current;
     final name = widget.item.title;
     if (version != null &&
-        !await confirmChoice(
-          context,
-          '回到 v$version？',
-          '「$name」将按旧版设置保存为新的修订。已经写下的记录保持原样。',
-          '确认回退',
-        )) {
+        !await confirmChoice(context, '回到此版本？', '「$name」将按旧版设置保存为新的修订。已经写下的记录保持原样。', '确认回退')) {
       return;
     }
     if (!mounted) return;
@@ -307,7 +299,7 @@ class _ExtensionInspectorState extends ConsumerState<_ExtensionInspector> {
         ),
         const SizedBox(height: 7),
         label(
-          '${extensionTypes[item.type]} · v${item.version} · ${item.author == 'bot' ? 'AI 助手' : '本人'}',
+          '${extensionTypes[item.type]} · ${item.author == 'bot' ? 'AI 助手' : '本人'}',
           color: t.ink2,
           lines: null,
         ),
@@ -378,7 +370,7 @@ class _ExtensionInspectorState extends ConsumerState<_ExtensionInspector> {
                 children: [
                   label(
                     [
-                      'v${version.v}',
+                      '第 ${version.v} 版',
                       _status(version.status),
                       if (wall(version.updated) != null) shortDate(wall(version.updated)!),
                     ].join(' · '),

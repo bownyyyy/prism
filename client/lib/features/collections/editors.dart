@@ -13,19 +13,19 @@ import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
 
 Future<void> newCollection(BuildContext context, WidgetRef ref, {bool topic = false}) async {
-  final id = await sheetDialog<String>(context, _CreateBook(topic));
+  final id = await showPrismModalSheet<String>(context, _CreateBook(topic));
   if (context.mounted && id != null) {
     navigate(context, ref, topic ? topicPath(id) : collectionPath(id));
   }
 }
 
 Future<void> newView(BuildContext context, WidgetRef ref, CollectionData data) async {
-  final id = await sheetDialog<String>(context, _NewView(data));
+  final id = await showPrismModalSheet<String>(context, _NewView(data));
   if (context.mounted && id != null) navigate(context, ref, collectionPath(data.item.id, view: id));
 }
 
 Future<void> manageFields(BuildContext context, CollectionData data) =>
-    sheetDialog<void>(context, _SchemaEditor(data), width: 570);
+    showPrismModalSheet<void>(context, _SchemaEditor(data), desktopWidth: 570);
 
 Future<void> includeNote(BuildContext context, WidgetRef ref, CollectionData data) async {
   final member = await pickReference(context, type: 'record');
@@ -400,7 +400,7 @@ class _SchemaEditorState extends ConsumerState<_SchemaEditor> {
   bool busy = false, dirty = false;
   String? error;
   Future<void> _edit([int? index]) async {
-    final result = await sheetDialog<FieldSpec>(
+    final result = await showPrismModalSheet<FieldSpec>(
       context,
       _EditField(index == null ? null : fields[index], canRequire: widget.data.rows.isEmpty),
     );
@@ -450,7 +450,7 @@ class _SchemaEditorState extends ConsumerState<_SchemaEditor> {
       children: [
         const DialogHeading('管理字段'),
         label(
-          '${before.schema?.title ?? before.item.title}${before.schema == null ? '' : ' · v${before.schema!.version}'}',
+          before.schema?.title ?? before.item.title,
           medium: true,
           size: PrismSize.secondary,
           color: t.ink2,
@@ -491,7 +491,6 @@ class _SchemaEditorState extends ConsumerState<_SchemaEditor> {
               onPressed: _edit,
             ),
           ),
-        label('修改名称会保留旧值，已有记录的字段类型保持不变。', color: t.ink2, lines: null),
         if (error != null) label(error!, color: t.sigNeed, lines: null),
         if (now.editable)
           Align(
