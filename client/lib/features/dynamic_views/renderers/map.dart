@@ -80,7 +80,7 @@ class _PlaceViewState extends ConsumerState<PlaceView> {
     final split = !context.narrow && context.scale < 1.3 && point != null;
     final content = <Widget>[
       ViewTools(title: '${places.length} 个地点', [
-        label('离线坐标 · ${points.length} 个点位', size: 11, color: t.ink2),
+        label('离线坐标 · ${points.length} 个点位', size: PrismSize.caption, color: t.ink2),
       ]),
       if (point != null && current != null) ...[
         Container(
@@ -115,12 +115,16 @@ class _PlaceViewState extends ConsumerState<PlaceView> {
                   Positioned(
                     top: 10,
                     left: 12,
-                    child: IgnorePointer(child: label('北', color: t.ink2, size: 10)),
+                    child: IgnorePointer(
+                      child: label('北', color: t.ink2, size: PrismSize.badge),
+                    ),
                   ),
                   Positioned(
                     bottom: 10,
                     right: 12,
-                    child: IgnorePointer(child: label('东', color: t.ink2, size: 10)),
+                    child: IgnorePointer(
+                      child: label('东', color: t.ink2, size: PrismSize.badge),
+                    ),
                   ),
                 ],
               );
@@ -138,8 +142,8 @@ class _PlaceViewState extends ConsumerState<PlaceView> {
               mainAxisSize: MainAxisSize.min,
               spacing: 2,
               children: [
-                label(current.title, strong: true, size: 13, lines: 2),
-                label(_format(point), color: t.ink2, size: 12, lines: null),
+                label(current.title, strong: true, size: PrismSize.secondary, lines: 2),
+                label(_format(point), color: t.ink2, size: PrismSize.label, lines: null),
               ],
             ),
             Wrap(
@@ -180,7 +184,7 @@ class _PlaceViewState extends ConsumerState<PlaceView> {
                   '${group.key} · ${group.value.length}',
                   color: t.ink2,
                   strong: true,
-                  size: 11.5,
+                  size: PrismSize.caption,
                   lines: null,
                 ),
               ),

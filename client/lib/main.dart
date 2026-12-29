@@ -44,7 +44,7 @@ Future<void> launchClient(List<String> args, {List<ProviderObserver>? observers}
       child: ColoredBox(
         color: t.pane,
         child: Center(
-          child: Text('暂时无法显示，请重新打开', style: PrismTypography.ui(13, color: t.ink2)),
+          child: Text('暂时无法显示，请重新打开', style: PrismTypography.body.copyWith(color: t.ink2)),
         ),
       ),
     );

@@ -46,7 +46,7 @@ class _PrismGalleryState extends State<PrismGallery> {
   @override
   Widget build(BuildContext context) {
     final t = context.prism;
-    final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+    final scale = MediaQuery.textScalerOf(context).scale(PrismSize.label.sp) / PrismSize.label.sp;
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -71,13 +71,17 @@ class _PrismGalleryState extends State<PrismGallery> {
                             const SizedBox(width: 12),
                             Text(
                               '组件预览',
-                              style: PrismTypography.ui(12, weight: FontWeight.w500, color: t.ink2),
+                              style: PrismTypography.ui(
+                                PrismSize.label.sp,
+                                weight: FontWeight.w500,
+                                color: t.ink2,
+                              ),
                             ),
                             if (size.maxWidth > 960 * scale) ...[
                               const SizedBox(width: 12),
                               Text(
                                 '仅使用示例，内容不会保存或发送',
-                                style: PrismTypography.ui(11.5, color: t.ink3),
+                                style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink3),
                               ),
                             ],
                           ],
@@ -245,7 +249,7 @@ class _HexFieldState extends State<_HexField> {
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: SizedBox(
-        width: MediaQuery.textScalerOf(context).scale(11) * 7.4,
+        width: MediaQuery.textScalerOf(context).scale(PrismSize.caption.sp) * 7.4,
         child: Semantics(
           label: '自定义颜色',
           child: TextField(
@@ -255,7 +259,10 @@ class _HexFieldState extends State<_HexField> {
             onChanged: (value) {
               if (value.replaceFirst('#', '').length == 6) _apply(value);
             },
-            style: PrismTypography.metric(11, color: _invalid ? t.sigErr : t.ink2),
+            style: PrismTypography.metric(
+              PrismSize.caption.sp,
+              color: _invalid ? t.sigErr : t.ink2,
+            ),
             decoration: InputDecoration(
               contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               filled: true,
@@ -391,7 +398,7 @@ class _SpecimensState extends State<_Specimens> {
       title: '日程安排',
       trailing: Text(
         '剩余 ${_appointments.length - _completed.length} 项',
-        style: PrismTypography.metric(11.5, color: t.ink3, weight: FontWeight.w400),
+        style: PrismTypography.metric(PrismSize.caption.sp, color: t.ink3, weight: FontWeight.w400),
       ),
       padding: const EdgeInsets.fromLTRB(17, 15, 17, 14),
       child: Column(
@@ -406,7 +413,7 @@ class _SpecimensState extends State<_Specimens> {
             runSpacing: 6,
             children: [
               Text('12 月 28 日', style: PrismTypography.date),
-              Text('星期一 · 晴', style: PrismTypography.ui(11.5, color: t.ink3)),
+              Text('星期一 · 晴', style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink3)),
             ],
           ),
           Container(
@@ -417,10 +424,17 @@ class _SpecimensState extends State<_Specimens> {
               spacing: 6,
               runSpacing: 3,
               children: [
-                Text('早些时候 · 10:30 编辑分享提纲', style: PrismTypography.ui(12, color: t.ink2)),
+                Text(
+                  '早些时候 · 10:30 编辑分享提纲',
+                  style: PrismTypography.ui(PrismSize.label.sp, color: t.ink2),
+                ),
                 Text(
                   '已完成',
-                  style: PrismTypography.ui(12, weight: FontWeight.w500, color: t.sigOk),
+                  style: PrismTypography.ui(
+                    PrismSize.label.sp,
+                    weight: FontWeight.w500,
+                    color: t.sigOk,
+                  ),
                 ),
               ],
             ),
@@ -486,7 +500,10 @@ class _SpecimensState extends State<_Specimens> {
           Row(
             children: [
               Expanded(
-                child: Text('预览工具执行中', style: PrismTypography.ui(12.5, weight: FontWeight.w500)),
+                child: Text(
+                  '预览工具执行中',
+                  style: PrismTypography.ui(PrismSize.secondary.sp, weight: FontWeight.w500),
+                ),
               ),
               PrismSwitch(
                 label: '预览工具执行中',
@@ -528,7 +545,7 @@ class _SpecimensState extends State<_Specimens> {
       leading: const PrismLogo(width: 13),
       trailing: Text(
         _result ?? '示例对话',
-        style: PrismTypography.ui(11.5, color: t.ink3),
+        style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink3),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
@@ -625,7 +642,7 @@ class _SpecimensState extends State<_Specimens> {
     return PrismPane(
       title: '笔记库',
       leading: const PrismIcon(PrismIcons.notes),
-      trailing: Text('阅读示例', style: PrismTypography.ui(11.5, color: t.ink3)),
+      trailing: Text('阅读示例', style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink3)),
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       maxContentWidth: PrismTypography.readingWidth,
       child: Column(
@@ -638,7 +655,11 @@ class _SpecimensState extends State<_Specimens> {
             children: [
               Text(
                 _original ? '2026 年 9 月 14 日' : '2026 年 12 月 14 日 · 傍晚 · 河岸',
-                style: PrismTypography.metric(12, color: t.ink3, weight: FontWeight.w400),
+                style: PrismTypography.metric(
+                  PrismSize.label.sp,
+                  color: t.ink3,
+                  weight: FontWeight.w400,
+                ),
               ),
               const SizedBox(height: 6),
               Text(_original ? '怎样才算好好休息？' : '和阿禾沿着河走了两站路', style: PrismTypography.title),
@@ -687,7 +708,7 @@ class _SpecimensState extends State<_Specimens> {
       title: '同步冲突',
       trailing: Text(
         '读书会的讨论顺序 · v2',
-        style: PrismTypography.metric(11.5, color: t.ink3, weight: FontWeight.w400),
+        style: PrismTypography.metric(PrismSize.caption.sp, color: t.ink3, weight: FontWeight.w400),
       ),
       padding: const EdgeInsets.fromLTRB(16, 13, 16, 10),
       child: _resolution != null
@@ -696,7 +717,7 @@ class _SpecimensState extends State<_Specimens> {
                 spacing: 10,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(_resolution!, style: PrismTypography.ui(13)),
+                  Text(_resolution!, style: PrismTypography.ui(PrismSize.secondary.sp)),
                   PrismButton(
                     label: '重新比对',
                     style: PrismButtonStyle.secondary,

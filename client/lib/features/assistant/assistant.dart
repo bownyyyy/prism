@@ -33,7 +33,10 @@ class AssistantScreen extends ConsumerWidget {
             children: [
               PaneBar(
                 divider: false,
-                title: Text('AI 助手', style: PrismTypography.serif(20, height: 1.2)),
+                title: Text(
+                  'AI 助手',
+                  style: PrismTypography.serif(PrismSize.heading.sp, height: 1.2),
+                ),
                 children: [
                   if (tab == 'tasks' && query['work'] == null)
                     PrismIconButton(
@@ -58,6 +61,7 @@ class AssistantScreen extends ConsumerWidget {
                     for (final (i, k) in keys.indexed)
                       HoverTile(
                         key: ValueKey('tab-$k'),
+                        touch: true,
                         onTap: () => select(i),
                         active: k == tab,
                         fill: k == tab ? t.primary : t.subtle,
@@ -66,7 +70,7 @@ class AssistantScreen extends ConsumerWidget {
                         child: label(
                           i == 0 && count > 0 ? '任务 $count' : tabs[i],
                           medium: true,
-                          size: 11.5,
+                          size: PrismSize.caption,
                           color: k == tab ? t.onPrimary : t.ink2,
                           lines: null,
                         ),
@@ -121,7 +125,7 @@ class _RuntimeStatus extends ConsumerWidget {
                 ? 'Codex 未连接'
                 : '本机保存 · 未配对',
             color: t.ink2,
-            size: 11.5,
+            size: PrismSize.caption,
           ),
         ),
       ],

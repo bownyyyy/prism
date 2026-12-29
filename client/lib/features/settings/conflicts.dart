@@ -103,7 +103,7 @@ class _ConflictItemState extends ConsumerState<_ConflictItem> {
           decoration: context.surface(fill: t.sigNeedBg, stroke: t.sigNeedBd, radius: 11),
           child: label(
             '离线修改冲突　$name本机与服务器上的内容不同。两个版本均已保留，请选择要保存的内容。',
-            size: 12.5,
+            size: PrismSize.secondary,
             color: t.ink1,
             lines: null,
           ),
@@ -149,7 +149,7 @@ class _MergeState extends State<_Merge> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Text('合并编辑', style: PrismTypography.serif(17)),
+        Text('合并编辑', style: PrismTypography.section),
         if (remote != null)
           Container(
             padding: const EdgeInsets.all(12),
@@ -158,9 +158,9 @@ class _MergeState extends State<_Merge> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 7,
               children: [
-                label('服务器版本 · 可复制所需段落', size: 11.5, color: t.ink2),
+                label('服务器版本 · 可复制所需段落', size: PrismSize.caption, color: t.ink2),
                 if (remote.title.isNotEmpty)
-                  SelectableText(remote.title, style: PrismTypography.serif(15)),
+                  SelectableText(remote.title, style: PrismTypography.cardTitle),
                 SelectableText(remote.text, style: PrismTypography.chat),
               ],
             ),
@@ -174,7 +174,12 @@ class _MergeState extends State<_Merge> {
           minLines: 4,
           style: PrismTypography.chat,
         ),
-        label(thin ? '保留服务器附件，只更新正文。' : '其他字段和附件沿用本机版本。', lines: null, size: 11.5, color: t.ink2),
+        label(
+          thin ? '保留服务器附件，只更新正文。' : '其他字段和附件沿用本机版本。',
+          lines: null,
+          size: PrismSize.caption,
+          color: t.ink2,
+        ),
         Wrap(
           alignment: WrapAlignment.end,
           spacing: 8,

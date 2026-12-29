@@ -128,7 +128,7 @@ class _MonthNavigation extends StatelessWidget {
       Flexible(
         child: Text(
           '${day.year} 年 ${day.month} 月',
-          style: PrismTypography.serif(17),
+          style: PrismTypography.section,
           textAlign: TextAlign.center,
         ),
       ),
@@ -178,7 +178,9 @@ class _Grid extends StatelessWidget {
               children: [
                 for (final ch in '一二三四五六日'.split(''))
                   Expanded(
-                    child: Center(child: label(ch, medium: true, color: t.ink2, size: 11)),
+                    child: Center(
+                      child: label(ch, medium: true, color: t.ink2, size: PrismSize.caption),
+                    ),
                   ),
               ],
             ),
@@ -203,7 +205,7 @@ class _Grid extends StatelessWidget {
     final rows = events[isoDate(date)] ?? const <ViewRow>[];
     final mark = label(
       '${date.day}',
-      size: context.scale >= 1.6 ? 10 : 12,
+      size: PrismSize.caption,
       strong: selected,
       color: selected
           ? t.accentInk
@@ -258,12 +260,16 @@ class _Grid extends StatelessWidget {
                         stroke: t.line,
                         padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 5),
                         radius: 6,
-                        child: label(o.title, size: 11, medium: true),
+                        child: label(o.title, size: PrismSize.caption, medium: true),
                       ),
                     ),
                   if (rows.length > capacity)
                     Flexible(
-                      child: label('还有 ${rows.length - capacity} 条', size: 10.5, color: t.ink2),
+                      child: label(
+                        '还有 ${rows.length - capacity} 条',
+                        size: PrismSize.badge,
+                        color: t.ink2,
+                      ),
                     ),
                 ],
               ),

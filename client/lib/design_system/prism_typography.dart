@@ -1,4 +1,33 @@
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/painting.dart';
+
+/// Unscaled logical pixels. Use the same role for layout measurements and
+/// painting. Keep platform density separate from the user's TextScaler.
+enum PrismSize {
+  badge(12.5, 11.5),
+  caption(13, 12),
+  navigation(13, 14),
+  label(14, 13),
+  button(14.5, 13),
+  secondary(15, 13.5),
+  input(16, 14),
+  body(16, 14.5),
+  reading(17, 16),
+  cardTitle(17, 16),
+  section(18, 17),
+  heading(22, 20),
+  date(24, 23),
+  title(26, 24),
+  writingTitle(26, 28);
+
+  const PrismSize(this.mobile, this.desktop);
+  final double mobile, desktop;
+
+  double get sp => switch (defaultTargetPlatform) {
+    TargetPlatform.android || TargetPlatform.iOS => mobile,
+    _ => desktop,
+  };
+}
 
 abstract final class PrismTypography {
   static const String sansFamily = 'Noto Sans SC';
@@ -72,15 +101,19 @@ abstract final class PrismTypography {
     );
   }
 
-  static final TextStyle date = serif(23, height: 1.2, letterSpacing: -.345);
-  static final TextStyle title = serif(24, letterSpacing: -.36);
-  static final TextStyle writingTitle = serif(28, height: 1.3);
-  static final TextStyle cardTitle = serif(15.5, height: 1.2);
-  static final TextStyle quote = serif(16, weight: FontWeight.w500, height: 1.75);
-  static final TextStyle body = ui(15, height: 1.88);
-  static final TextStyle reading = ui(16, height: 1.9);
-  static final TextStyle writing = ui(16.5, height: 1.9);
-  static final TextStyle chat = ui(14, height: 1.72);
-  static final TextStyle navigation = ui(13.5);
-  static final TextStyle caption = ui(11.5);
+  static TextStyle get date => serif(PrismSize.date.sp, height: 1.25, letterSpacing: -.3);
+  static TextStyle get title => serif(PrismSize.title.sp, letterSpacing: -.3);
+  static TextStyle get writingTitle => serif(PrismSize.writingTitle.sp, height: 1.3);
+  static TextStyle get heading => serif(PrismSize.heading.sp, height: 1.3);
+  static TextStyle get section => serif(PrismSize.section.sp);
+  static TextStyle get cardTitle => serif(PrismSize.cardTitle.sp);
+  static TextStyle get quote => serif(PrismSize.reading.sp, weight: FontWeight.w500, height: 1.75);
+  static TextStyle get body => ui(PrismSize.body.sp, height: 1.65);
+  static TextStyle get reading => ui(PrismSize.reading.sp, height: 1.85);
+  static TextStyle get writing => ui(PrismSize.reading.sp, height: 1.85);
+  static TextStyle get chat => ui(PrismSize.body.sp, height: 1.65);
+  static TextStyle get input => ui(PrismSize.input.sp, height: 1.5);
+  static TextStyle get button => ui(PrismSize.button.sp, weight: FontWeight.w500, height: 1.35);
+  static TextStyle get navigation => ui(PrismSize.navigation.sp, height: 1.25);
+  static TextStyle get caption => ui(PrismSize.caption.sp);
 }

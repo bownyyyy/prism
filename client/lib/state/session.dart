@@ -136,7 +136,27 @@ class Library {
   Future<void> close() => _worker.close();
 }
 
+/// Saved by stable name, independent of ordering in the selector.
+enum FontPreset {
+  small('较小', 90),
+  standard('标准', 100),
+  large('较大', 115),
+  extraLarge('超大', 130),
+  largest('特大', 150);
+
+  const FontPreset(this.label, this.percent);
+  final String label;
+  final int percent;
+
+  TextScaler resolve({required bool followSystem, required TextScaler system}) => followSystem
+      // Preserve Android's non-linear scaling across the entire type ramp.
+      ? system.clamp(minScaleFactor: .85, maxScaleFactor: 2)
+      : TextScaler.linear(percent / 100);
+}
+
 typedef Appearance = ({
+  bool followSystemFontSize,
+  FontPreset fontPreset,
   ThemeMode mode,
   PrismAccents accent,
   String customHex,
@@ -153,10 +173,10 @@ final preferencesProvider = StateNotifierProvider<Preferences, Appearance>(
 );
 
 class Preferences extends StateNotifier<Appearance> {
-  Preferences(this.library, this.host) : super(_read(library.boot.prefs));
+  Preferences(this.library, this.host) : super(fromJson(library.boot.prefs));
   final Library library;
   final PlatformBridge host;
-  static Appearance _read(Json prefs) {
+  static Appearance fromJson(Json prefs) {
     final preset = prefs['accent'];
     final hex = prefs['customHex'];
     PrismAccents? custom;
@@ -172,6 +192,10 @@ class Preferences extends StateNotifier<Appearance> {
         : PrismAccents.presets.where((c) => c.id == preset).firstOrNull;
     final width = prefs['dayWidth'];
     return (
+      followSystemFontSize: prefs['followSystemFontSize'] != false,
+      fontPreset:
+          FontPreset.values.where((v) => v.name == prefs['fontPreset']).firstOrNull ??
+          FontPreset.standard,
       mode:
           ThemeMode.values
               .where((m) => m.name == (prefs['mode'] ?? prefs['themeMode']))
@@ -189,6 +213,8 @@ class Preferences extends StateNotifier<Appearance> {
   }
 
   Future<void> change({
+    bool? followSystemFontSize,
+    FontPreset? fontPreset,
     ThemeMode? mode,
     PrismAccents? accent,
     bool? collapsed,
@@ -200,6 +226,8 @@ class Preferences extends StateNotifier<Appearance> {
   }) async {
     final old = state;
     final next = (
+      followSystemFontSize: followSystemFontSize ?? old.followSystemFontSize,
+      fontPreset: fontPreset ?? old.fontPreset,
       mode: mode ?? old.mode,
       accent: accent ?? old.accent,
       customHex: accent?.id == 'custom' ? accent!.label : old.customHex,
@@ -232,6 +260,8 @@ class Preferences extends StateNotifier<Appearance> {
 
   Future<void> _save(Appearance next) => library.request(
     SetPreferences({
+      'followSystemFontSize': next.followSystemFontSize,
+      'fontPreset': next.fontPreset.name,
       'mode': next.mode.name,
       'accent': next.accent.id,
       'customHex': next.customHex,

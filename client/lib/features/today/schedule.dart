@@ -52,11 +52,11 @@ class DayPill extends ConsumerWidget {
         children: [
           TextSpan(
             text: '${now.month} 月 ${now.day} 日  ',
-            style: PrismTypography.serif(15, height: 1.2),
+            style: PrismTypography.serif(PrismSize.cardTitle.sp, height: 1.2),
           ),
           TextSpan(
             text: '周${weekday(now)}',
-            style: PrismTypography.ui(11, color: t.ink3),
+            style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink3),
           ),
         ],
       ),
@@ -64,7 +64,7 @@ class DayPill extends ConsumerWidget {
     final info = label(
       next == null ? '查看日程 ›' : '${PrismClock.hhmm(when(next))}  ${next.title} ›',
       color: t.ink2,
-      size: 11.5,
+      size: PrismSize.caption,
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(13, 0, 13, 8),
@@ -154,6 +154,7 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
               : null,
           title: label(
             small ? '日程安排' : '日程安排   ·   剩余 ${upcoming.length} 项',
+            lines: null,
             medium: true,
             color: t.ink2,
           ),
@@ -167,7 +168,13 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
                 fill: t.accentSoft,
                 onTap: _trial,
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                child: label('从现在重排', size: 11.5, height: 1.2, color: t.accentInk, medium: true),
+                child: label(
+                  '从现在重排',
+                  size: PrismSize.caption,
+                  height: 1.2,
+                  color: t.accentInk,
+                  medium: true,
+                ),
               ),
             if (small)
               PrismIconButton(icon: PrismIcons.plus, label: '添加日程', onPressed: add)
@@ -195,7 +202,7 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
                 '${now.month} 月 ${now.day} 日',
                 style: PrismTypography.date.copyWith(color: t.ink1),
               ),
-              label('星期${weekday(now)}', color: t.ink3, size: 11.5),
+              label('星期${weekday(now)}', color: t.ink3, size: PrismSize.caption),
             ],
           );
           final earlier = previous.isEmpty
@@ -214,14 +221,14 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
                             children: [
                               TextSpan(
                                 text: '早些时候  ·  ',
-                                style: PrismTypography.ui(12, color: t.ink2),
+                                style: PrismTypography.ui(PrismSize.label.sp, color: t.ink2),
                               ),
                               TextSpan(
                                 text: previous.length == 1
                                     ? '${PrismClock.hhmm(when(previous.first))} ${previous.first.title}'
                                     : '${previous.length} 项',
                                 style: PrismTypography.ui(
-                                  12,
+                                  PrismSize.label.sp,
                                   weight: FontWeight.w500,
                                   color: t.ink1,
                                 ),
@@ -233,7 +240,7 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
                         ),
                       ),
                       if (previous.every((a) => a.done))
-                        label('已完成', size: 11.5, medium: true, color: t.sigOk),
+                        label('已完成', size: PrismSize.caption, medium: true, color: t.sigOk),
                       PrismIcon(
                         _expanded ? PrismIcons.chevronDown : PrismIcons.chevronRight,
                         size: 13.5,
@@ -405,7 +412,7 @@ class _Direction extends ConsumerWidget {
             spacing: 12,
             children: [
               label('长期方向', color: t.ink3),
-              Text(item.title, style: PrismTypography.serif(19)),
+              Text(item.title, style: PrismTypography.heading),
               if (hasAttachments(item)) Attachments(item),
               if (item.text.isNotEmpty) SelectableText(item.text, style: PrismTypography.body),
               if (!item.local && item.author == 'user')
@@ -439,10 +446,10 @@ class _Direction extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 1,
               children: [
-                label('长期方向', size: 10.5, color: t.ink3),
+                label('长期方向', size: PrismSize.badge, color: t.ink3),
                 Text(
                   item.title,
-                  style: PrismTypography.serif(13, height: 1.3),
+                  style: PrismTypography.serif(PrismSize.secondary.sp, height: 1.3),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -486,9 +493,7 @@ class _CalendarState extends ConsumerState<_Calendar> {
       children: [
         Row(
           children: [
-            Expanded(
-              child: Text('${_day.year} 年 ${_day.month} 月', style: PrismTypography.serif(16)),
-            ),
+            Expanded(child: Text('${_day.year} 年 ${_day.month} 月', style: PrismTypography.section)),
             PrismIconButton(
               icon: PrismIcons.arrowLeft,
               label: '上个月',
@@ -509,7 +514,9 @@ class _CalendarState extends ConsumerState<_Calendar> {
                   width: box.maxWidth / 7,
                   height: math.max(34, context.scale * 23),
                   child: i < 7
-                      ? Center(child: label('一二三四五六日'[i], color: t.ink3, size: 11))
+                      ? Center(
+                          child: label('一二三四五六日'[i], color: t.ink3, size: PrismSize.caption),
+                        )
                       : i < first.weekday + 6
                       ? null
                       : HoverTile(

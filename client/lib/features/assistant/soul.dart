@@ -179,10 +179,10 @@ class _Telemetry extends ConsumerWidget {
                 if (name.isEmpty || name == 'Prism')
                   Text('Prism', style: PrismTypography.mobileBrand)
                 else
-                  Text(name, style: PrismTypography.serif(18)),
+                  Text(name, style: PrismTypography.section),
                 label(
                   state?.paired == true ? '个人 AI 助手 · 运行于自管服务器' : '个人 AI 助手 · 尚未配对服务器',
-                  size: 11.5,
+                  size: PrismSize.caption,
                   color: t.ink2,
                   lines: null,
                 ),
@@ -195,7 +195,7 @@ class _Telemetry extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 3,
         children: [
-          label('运行状态与最近模型', size: 10.5, color: t.ink2, lines: null),
+          label('运行状态与最近模型', size: PrismSize.badge, color: t.ink2, lines: null),
           Row(
             spacing: 6,
             children: [
@@ -207,7 +207,7 @@ class _Telemetry extends ConsumerWidget {
                       : state?.online == true
                       ? 'Codex 未连接'
                       : 'Codex 离线',
-                  size: 13,
+                  size: PrismSize.secondary,
                   medium: true,
                   lines: null,
                 ),
@@ -217,7 +217,7 @@ class _Telemetry extends ConsumerWidget {
           label(
             last == null ? '暂无运行记录' : '${last.usage!.model} · ${dateTimeText(last.at)}',
             color: t.ink2,
-            size: 11,
+            size: PrismSize.caption,
             lines: null,
           ),
         ],
@@ -226,12 +226,12 @@ class _Telemetry extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 5,
         children: [
-          label('E1 语义索引 · $status', color: t.ink2, size: 10.5, lines: null),
+          label('E1 语义索引 · $status', color: t.ink2, size: PrismSize.badge, lines: null),
           label(
             indexed == null || total == null
                 ? '暂无进度'
                 : '已索引 ${groupDigits(indexed)} / ${groupDigits(total)} 篇',
-            size: 13,
+            size: PrismSize.secondary,
             medium: true,
             lines: null,
           ),
@@ -250,7 +250,12 @@ class _Telemetry extends ConsumerWidget {
             ),
           ),
           if ((semantic?.number('partial') ?? 0) > 0)
-            label('其中 ${semantic!['partial']} 篇仅覆盖部分正文', size: 11, color: t.ink2, lines: null),
+            label(
+              '其中 ${semantic!['partial']} 篇仅覆盖部分正文',
+              size: PrismSize.caption,
+              color: t.ink2,
+              lines: null,
+            ),
         ],
       ),
     ];
@@ -388,14 +393,14 @@ class _SoulEditorState extends ConsumerState<_SoulEditor> {
             runSpacing: 4,
             children: [
               Text('相处方式', style: PrismTypography.cardTitle),
-              if (_version > 0) label('版本 v$_version', size: 11.5, color: t.ink2),
+              if (_version > 0) label('版本 v$_version', size: PrismSize.caption, color: t.ink2),
             ],
           ),
-          label('设定称呼、语气与回复习惯，不影响访问权限', size: 11, color: t.ink2, lines: null),
+          label('设定称呼、语气与回复习惯，不影响访问权限', size: PrismSize.caption, color: t.ink2, lines: null),
           Row(
             spacing: 10,
             children: [
-              label('助手称呼', size: 12, medium: true),
+              label('助手称呼', size: PrismSize.label, medium: true),
               Expanded(
                 child: Field(
                   key: const ValueKey('soul-name'),
@@ -415,7 +420,7 @@ class _SoulEditorState extends ConsumerState<_SoulEditor> {
             active: !_saving,
             minLines: lines,
             lines: lines + 6,
-            style: PrismTypography.ui(13.5, height: 1.78, color: t.ink1),
+            style: PrismTypography.ui(PrismSize.body.sp, height: 1.78, color: t.ink1),
             hint: '希望助手怎样和你相处？',
             onChanged: _change,
           ),
@@ -438,7 +443,7 @@ class _SoulEditorState extends ConsumerState<_SoulEditor> {
                           focusEditor(_focus);
                           _change('');
                         },
-                  child: label('+ $phrase', color: t.ink2, size: 11),
+                  child: label('+ $phrase', color: t.ink2, size: PrismSize.caption),
                 ),
             ],
           ),
@@ -538,7 +543,12 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
               onChanged: (_) => setState(() {}),
             )
           else
-            label(m.text.isNotEmpty ? m.text : m.title, size: 12.5, height: 1.55, lines: null),
+            label(
+              m.text.isNotEmpty ? m.text : m.title,
+              size: PrismSize.secondary,
+              height: 1.55,
+              lines: null,
+            ),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             spacing: 4,
@@ -549,7 +559,7 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
                 padding: const EdgeInsets.symmetric(vertical: 5),
                 child: label(
                   '${sources.length} 处来源 · 依据 ${_details ? '收起' : '›'}',
-                  size: 11,
+                  size: PrismSize.caption,
                   color: t.ink2,
                   lines: null,
                 ),
@@ -610,7 +620,7 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
                 child: label(
                   '${basis.contains(r.id) ? '依据' : '来源'} · ${widget.citations[r.id]?.title ?? '不可用'}${r.v == null ? '' : ' · v${r.v}'}',
                   color: t.ink2,
-                  size: 11.5,
+                  size: PrismSize.caption,
                   lines: null,
                 ),
               ),

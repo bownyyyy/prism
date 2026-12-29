@@ -76,7 +76,6 @@ class _Sidebar extends ConsumerWidget {
     );
     final need = ref.watch(needCountProvider);
     final bridge = ref.read(platformProvider).window;
-    final large = context.scale > 1.45;
     Widget item(Destination d) => _NavTile(
       key: ValueKey('nav-${d.path}'),
       destination: d,
@@ -94,20 +93,26 @@ class _Sidebar extends ConsumerWidget {
       fill: t.pane,
       stroke: t.line,
       padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 9),
-      child: SizedBox(
-        height: large && !compact ? 40 : 30,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 30),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             PrismIcon(PrismIcons.search, size: 13.5, color: t.ink3),
             if (!compact) ...[
               const SizedBox(width: 7),
-              Expanded(child: label('搜索或跳转…', color: t.ink3)),
-              if (context.scale <= 1.22)
+              Expanded(child: label('搜索或跳转…', color: t.ink3, lines: null)),
+              if (context.scale <= 1.15)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                   decoration: context.surface(fill: t.subtle, radius: 5),
-                  child: label('Ctrl K', size: 10, medium: true, color: t.ink3, height: 1),
+                  child: label(
+                    'Ctrl K',
+                    size: PrismSize.badge,
+                    medium: true,
+                    color: t.ink3,
+                    height: 1,
+                  ),
                 ),
             ],
           ],
@@ -125,7 +130,7 @@ class _Sidebar extends ConsumerWidget {
             onPanStart: bridge == null ? null : (_) => unawaited(bridge.startDrag()),
             onDoubleTap: bridge == null ? null : () => unawaited(bridge.toggleMaximize()),
             child: Container(
-              height: large && !compact ? 48 : 34,
+              constraints: const BoxConstraints(minHeight: 34),
               padding: compact ? EdgeInsets.zero : const EdgeInsets.only(left: 6, right: 4),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -178,7 +183,7 @@ class _Sidebar extends ConsumerWidget {
                               builder: (context, state) => label(
                                 '常用集合',
                                 strong: true,
-                                size: 10.5,
+                                size: PrismSize.badge,
                                 color: state == PrismInteraction.hovered ? t.ink1 : t.ink3,
                               ),
                             ),
@@ -250,7 +255,6 @@ class _NavTile extends StatelessWidget {
     final t = context.prism;
     final active = current.selected(destination.path);
     final duration = PrismMotion.duration(context, PrismMotion.selection);
-    final height = !compact && context.scale > 1.35 ? 46.0 : 36.0;
     final path = destination.path;
     return PrismPressable(
       touchTarget: false,
@@ -266,7 +270,7 @@ class _NavTile extends StatelessWidget {
         return AnimatedContainer(
           duration: duration,
           curve: PrismMotion.ease,
-          height: height,
+          constraints: const BoxConstraints(minHeight: 36),
           decoration: context.surface(
             radius: 9,
             fill: active ? t.pane : idle,
@@ -298,7 +302,7 @@ class _NavTile extends StatelessWidget {
                     key: ValueKey('content-$path'),
                     padding: compact
                         ? EdgeInsets.only(left: (marker == null ? 11 : 15.5) - context.hairline)
-                        : const EdgeInsets.symmetric(horizontal: 10),
+                        : const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     child: Row(
                       spacing: compact ? 0 : 10,
                       children: [
@@ -314,14 +318,11 @@ class _NavTile extends StatelessWidget {
                             child: Text(
                               destination.label,
                               key: ValueKey('label-$path'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: PrismTypography.ui(13.5, color: ink, height: 1.15).copyWith(
-                                fontWeight: FontWeight.lerp(
-                                  FontWeight.w400,
-                                  FontWeight.w600,
-                                  progress,
-                                ),
+                              maxLines: marker == null ? null : 2,
+                              overflow: marker == null ? null : TextOverflow.ellipsis,
+                              style: PrismTypography.navigation.copyWith(
+                                color: ink,
+                                fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                               ),
                             ),
                           ),
@@ -336,7 +337,7 @@ class _NavTile extends StatelessWidget {
                             ),
                             child: label(
                               need > 99 ? '99+' : '$need',
-                              size: 10.5,
+                              size: PrismSize.badge,
                               strong: true,
                               color: t.sigNeed,
                               height: 1.1,
@@ -388,7 +389,10 @@ class _SyncRow extends ConsumerWidget {
         spacing: 8,
         children: [
           dot(online ? t.sigOk : t.ink3, halo: online ? t.sigOkBg : t.line),
-          if (!compact) Expanded(child: label(text, size: 11.5, color: t.ink3, lines: 2)),
+          if (!compact)
+            Expanded(
+              child: label(text, size: PrismSize.caption, color: t.ink3, lines: 2),
+            ),
         ],
       ),
     );

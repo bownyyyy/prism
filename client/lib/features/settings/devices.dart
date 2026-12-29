@@ -170,7 +170,7 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
                 label(
                   '${status?.serverUrl} · 待同步 ${status?.pending ?? 0} 项',
                   lines: null,
-                  size: 12.5,
+                  size: PrismSize.secondary,
                   color: t.ink2,
                 ),
               if (!paired || _editing) ...[
@@ -194,7 +194,12 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
                   hint: '设备名称',
                   active: !_busy,
                 ),
-                label('配对会同步普通笔记和已发送的消息。草稿与仅本机内容留在这台设备。', size: 11.5, lines: null, color: t.ink2),
+                label(
+                  '配对会同步普通笔记和已发送的消息。草稿与仅本机内容留在这台设备。',
+                  size: PrismSize.caption,
+                  lines: null,
+                  color: t.ink2,
+                ),
                 Wrap(
                   spacing: 8,
                   children: [
@@ -281,17 +286,22 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           spacing: 3,
                           children: [
-                            label('一次性配对码 · 10 分钟有效', size: 10.5, color: t.ink2, lines: null),
+                            label(
+                              '一次性配对码 · 10 分钟有效',
+                              size: PrismSize.badge,
+                              color: t.ink2,
+                              lines: null,
+                            ),
                             SelectableText(
                               invite.code,
                               style: PrismTypography.metric(
-                                15,
+                                PrismSize.cardTitle.sp,
                                 weight: FontWeight.w600,
                               ).copyWith(letterSpacing: 2.1),
                             ),
                             label(
                               '${PrismClock.hhmm(invite.expires.toLocal())} 到期',
-                              size: 11,
+                              size: PrismSize.caption,
                               color: t.ink3,
                             ),
                           ],
@@ -333,7 +343,7 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
               _ImportedAlarmRow(appointment),
           SettingsRow(
             '字体缩放',
-            subtitle: '使用系统字号与减弱动态效果设置',
+            subtitle: '可在外观中调整字体大小',
             action: label('${(context.scale * 100).round()}%', color: t.ink2),
           ),
         ],

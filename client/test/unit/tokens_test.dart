@@ -134,10 +134,10 @@ void main() {
       expect(style.fontFamily, 'Noto Serif SC');
       expect(style.fontWeight, isIn([FontWeight.w500, FontWeight.w600]));
     }
-    expect(PrismTypography.quote.fontSize, 16);
+    expect(PrismTypography.quote.fontSize, PrismSize.reading.sp);
     expect(PrismTypography.quote.height, 1.75);
-    expect(PrismTypography.chat.height, 1.72);
-    expect(PrismTypography.body.height, inInclusiveRange(1.85, 1.90));
+    expect(PrismTypography.chat.height, 1.65);
+    expect(PrismTypography.reading.height, inInclusiveRange(1.85, 1.90));
     for (final style in [
       PrismTypography.metric(11),
       PrismTypography.body,

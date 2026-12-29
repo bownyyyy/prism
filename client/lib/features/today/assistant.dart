@@ -48,16 +48,15 @@ class AssistantPane extends ConsumerWidget {
                 const Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: PrismWordmark(compact: true),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: PrismWordmark(compact: true)),
                   ),
                 ),
                 if (pending > 0) const NeedBanner(pill: true),
-                if (context.scale < 1.45)
-                  PrismIconButton(
-                    icon: PrismIcons.history,
-                    label: '历史会话',
-                    onPressed: () => openHistory(context),
-                  ),
+                PrismIconButton(
+                  icon: PrismIcons.history,
+                  label: '历史会话',
+                  onPressed: () => openHistory(context),
+                ),
                 PrismIconButton(
                   icon: PrismIcons.settings,
                   label: '设置',
@@ -86,7 +85,7 @@ class AssistantPane extends ConsumerWidget {
                               ? '在线'
                               : '助手未连接',
                           color: t.ink3,
-                          size: 11.5,
+                          size: PrismSize.caption,
                         ),
                       ),
                     ],
@@ -336,7 +335,8 @@ class MessageTurn extends ConsumerWidget {
             spacing: 8,
             children: [
               label('Prism', strong: true),
-              if (time != null) label(PrismClock.hhmm(time), color: t.ink3, size: 11.5),
+              if (time != null)
+                label(PrismClock.hhmm(time), color: t.ink3, size: PrismSize.caption),
             ],
           ),
         if (!me && events.isNotEmpty)
@@ -356,20 +356,7 @@ class MessageTurn extends ConsumerWidget {
             ],
           ),
         if (message.text.isNotEmpty)
-          Text(
-            message.text,
-            style: PrismTypography.ui(
-              compact
-                  ? 12.5
-                  : mobile
-                  ? 13
-                  : me
-                  ? 13.5
-                  : 14,
-              color: t.ink1,
-              height: me ? 1.68 : 1.76,
-            ),
-          ),
+          Text(message.text, style: PrismTypography.chat.copyWith(color: t.ink1)),
         if (hasAttachments(message)) Attachments(message, compact: true),
         if (refs.isNotEmpty)
           Wrap(
@@ -492,7 +479,9 @@ class _Citation extends ConsumerWidget {
         spacing: 5,
         children: [
           Container(width: 2, height: 13, color: t.sigQuote),
-          Flexible(child: label(text, size: 11.5, color: t.ink2)),
+          Flexible(
+            child: label(text, size: PrismSize.caption, color: t.ink2),
+          ),
         ],
       ),
     );

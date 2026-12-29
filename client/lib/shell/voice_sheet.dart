@@ -256,7 +256,7 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                     VoicePhase.draining => '正在收尾…',
                     VoicePhase.idle => '听写内容',
                   },
-                  size: 12,
+                  size: PrismSize.label,
                   medium: true,
                   color: t.ink2,
                   lines: 2,
@@ -266,19 +266,15 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                 valueListenable: _elapsed,
                 builder: (context, n, _) => label(
                   '${two(n ~/ 60)}:${two(n % 60)}',
-                  size: 11.5,
+                  size: PrismSize.caption,
                   strong: true,
                   color: t.accentInk,
                 ),
               ),
-              SizedBox(
-                width: 28,
-                height: 28,
-                child: PrismIconButton(
-                  icon: PrismIcons.close,
-                  label: '收起听写',
-                  onPressed: () => Navigator.pop(context),
-                ),
+              PrismIconButton(
+                icon: PrismIcons.close,
+                label: '收起听写',
+                onPressed: () => Navigator.pop(context),
               ),
             ],
           ),
@@ -355,14 +351,18 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                 canRequestFocus: draft.ready && !draft.busy,
                 keyboardType: TextInputType.multiline,
                 style: PrismTypography.serif(
-                  16,
+                  PrismSize.reading.sp,
                   weight: FontWeight.w500,
                   height: 1.7,
                   color: t.ink1,
                 ),
                 decoration: InputDecoration.collapsed(
                   hintText: _active ? '听写后可以在这里修改…' : '直接输入，或点击波形听写…',
-                  hintStyle: PrismTypography.serif(16, weight: FontWeight.w500, color: t.ink3),
+                  hintStyle: PrismTypography.serif(
+                    PrismSize.reading.sp,
+                    weight: FontWeight.w500,
+                    color: t.ink3,
+                  ),
                 ),
                 onChanged: (s) {
                   _stop();

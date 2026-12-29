@@ -190,11 +190,16 @@ class UsageLine extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (usage?.model case final String model)
-          label('模型 · $model', size: 11.5, color: t.ink2, lines: null),
+          label('模型 · $model', size: PrismSize.caption, color: t.ink2, lines: null),
         if (elapsed is num)
-          label('耗时 · ${(elapsed / 1000).toStringAsFixed(1)} 秒', color: t.ink2, size: 11.5),
-        if (data?['toolCalls'] case final int n) label('工具调用 · $n 次', color: t.ink2, size: 11.5),
-        label('用量 · ${tokenText(usage)}', color: t.ink2, size: 11.5, lines: null),
+          label(
+            '耗时 · ${(elapsed / 1000).toStringAsFixed(1)} 秒',
+            color: t.ink2,
+            size: PrismSize.caption,
+          ),
+        if (data?['toolCalls'] case final int n)
+          label('工具调用 · $n 次', color: t.ink2, size: PrismSize.caption),
+        label('用量 · ${tokenText(usage)}', color: t.ink2, size: PrismSize.caption, lines: null),
       ],
     );
   }

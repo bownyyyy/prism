@@ -111,7 +111,7 @@ class _ChartViewState extends State<ChartView> {
                                 : '${points[focus].name}  ·  ${number(points[focus].value)}',
                             key: const ValueKey('chart-value'),
                             medium: true,
-                            size: 12.5,
+                            size: PrismSize.secondary,
                             color: focus == null ? t.ink2 : t.ink1,
                             lines: 2,
                           ),
@@ -145,9 +145,21 @@ class _ChartViewState extends State<ChartView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Flexible(child: label(points.first.name, color: t.ink2, size: 11)),
+                            Flexible(
+                              child: label(
+                                points.first.name,
+                                color: t.ink2,
+                                size: PrismSize.caption,
+                              ),
+                            ),
                             if (points.length > 1)
-                              Flexible(child: label(points.last.name, color: t.ink2, size: 11)),
+                              Flexible(
+                                child: label(
+                                  points.last.name,
+                                  color: t.ink2,
+                                  size: PrismSize.caption,
+                                ),
+                              ),
                           ],
                         ),
                       ],
@@ -156,8 +168,8 @@ class _ChartViewState extends State<ChartView> {
                 Row(
                   spacing: 12,
                   children: [
-                    Expanded(child: label('数值明细', strong: true, size: 13)),
-                    label('${points.length} 项', color: t.ink2, size: 11.5),
+                    Expanded(child: label('数值明细', strong: true, size: PrismSize.secondary)),
+                    label('${points.length} 项', color: t.ink2, size: PrismSize.caption),
                   ],
                 ),
               ],
@@ -188,14 +200,14 @@ class _ChartViewState extends State<ChartView> {
                   child: Row(
                     spacing: 14,
                     children: [
-                      label(two(i + 1), size: 11, color: t.ink3),
-                      Expanded(flex: 3, child: label(p.name, lines: 2, size: 13)),
+                      label(two(i + 1), size: PrismSize.caption, color: t.ink3),
+                      Expanded(flex: 3, child: label(p.name, lines: 2, size: PrismSize.secondary)),
                       Expanded(
                         flex: 2,
                         child: label(
                           number(p.value),
                           strong: true,
-                          size: 13,
+                          size: PrismSize.secondary,
                           lines: 2,
                           align: TextAlign.right,
                         ),

@@ -36,7 +36,7 @@ class UpdateSection extends ConsumerWidget {
             children: [
               Text(
                 'v${BuildVersion.version} · Build ${BuildVersion.build}',
-                style: PrismTypography.metric(17, color: t.ink1),
+                style: PrismTypography.metric(PrismSize.section.sp, color: t.ink1),
               ),
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
@@ -67,7 +67,12 @@ class UpdateSection extends ConsumerWidget {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    label('发现新版本 v${release.version}', strong: true, size: 14, lines: null),
+                    label(
+                      '发现新版本 v${release.version}',
+                      strong: true,
+                      size: PrismSize.body,
+                      lines: null,
+                    ),
                     PrismStatusPill(
                       status: PrismStatus.neutral,
                       label: '${asset is WindowsDeltaAsset ? '增量包' : '完整包'} ${_mb(asset.size)}',

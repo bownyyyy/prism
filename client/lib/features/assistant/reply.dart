@@ -151,10 +151,9 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
       }
     }
     final enabled = _ready && !_sending && !stale && !current.pending;
-    final mobile = context.handset;
     final title = Text(
       '「${w.question?.trim() ?? ''}」',
-      style: PrismTypography.serif(mobile ? 14.5 : 16.5, weight: FontWeight.w500, height: 1.55),
+      style: PrismTypography.serif(PrismSize.cardTitle.sp, weight: FontWeight.w500, height: 1.55),
     );
     final actions = Wrap(
       alignment: WrapAlignment.end,
@@ -186,14 +185,14 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
         if (reply) ...[
           label(
             compact ? '等我回答 · 版本 v${w.v}' : '助手提问',
-            size: 11,
+            size: PrismSize.caption,
             strong: true,
             color: t.sigNeed,
             lines: null,
           ),
           if (widget.onOpen != null) HoverTile(onTap: widget.onOpen, child: title) else title,
         ] else
-          Text('改口', style: PrismTypography.serif(16)),
+          Text('改口', style: PrismTypography.section),
         Field(
           key: ValueKey(reply ? 'reply-field' : 'amend-field'),
           controller: _text,
@@ -204,7 +203,7 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
           minLines: compact ? 1 : 2,
           lines: 6,
           hint: reply ? '写下你的回答…' : '接下来按什么要求做？',
-          style: PrismTypography.ui(compact ? 12 : 13.5, height: 1.65, color: t.ink1),
+          style: PrismTypography.input.copyWith(color: t.ink1),
           onChanged: (s) => draft.update({'text': s}),
         ),
         if (stale || _error != null || draft.error != null)
@@ -222,7 +221,7 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
                     : draft.writing
                     ? '正在保存…'
                     : '草稿仅保存在本机 · v${w.v}',
-                size: 11.5,
+                size: PrismSize.caption,
                 color: t.ink2,
                 lines: null,
               ),
@@ -296,10 +295,13 @@ class _OlderRepliesState extends ConsumerState<OlderReplies> {
               label(
                 'v${d.version} · ${d.action == 'amend' ? '改口' : '回答'}',
                 color: t.ink2,
-                size: 11,
+                size: PrismSize.caption,
                 lines: null,
               ),
-              SelectableText(d.text, style: PrismTypography.ui(13, height: 1.65)),
+              SelectableText(
+                d.text,
+                style: PrismTypography.ui(PrismSize.secondary.sp, height: 1.65),
+              ),
               Wrap(
                 alignment: WrapAlignment.end,
                 spacing: 6,

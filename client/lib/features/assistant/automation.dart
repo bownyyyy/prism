@@ -111,7 +111,9 @@ class _AutomationTileState extends ConsumerState<_AutomationTile> {
           Row(
             spacing: 8,
             children: [
-              Expanded(child: label(objectTitle(a), medium: true, size: 12.5, lines: null)),
+              Expanded(
+                child: label(objectTitle(a), medium: true, size: PrismSize.secondary, lines: null),
+              ),
               PrismSwitch(
                 key: ValueKey('automation-toggle-${a.id}'),
                 value: enabled,
@@ -125,7 +127,7 @@ class _AutomationTileState extends ConsumerState<_AutomationTile> {
             spacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              label(stamp, color: t.ink2, size: 11, lines: null),
+              label(stamp, color: t.ink2, size: PrismSize.caption, lines: null),
               Wrap(
                 children: [
                   PrismButton(
@@ -240,7 +242,7 @@ class _AutomationEditState extends ConsumerState<_AutomationEdit> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 10,
     children: [
-      Text(widget.item == null ? '添加定时任务' : '修改周期', style: PrismTypography.serif(17)),
+      Text(widget.item == null ? '添加定时任务' : '修改周期', style: PrismTypography.section),
       Field(key: const ValueKey('automation-title'), controller: _title, hint: '名称'),
       Field(
         key: const ValueKey('automation-body'),

@@ -132,12 +132,22 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     }
   }
 
+  // Keyboard scrolling, selection paint and the list must use the same
+  // extent. Show metadata below the title when the row becomes narrow.
+  bool get _stacked => context.screenWidth < 470 * context.scale || context.scale > 1.35;
+  double get _extent {
+    final scaler = MediaQuery.textScalerOf(context);
+    final title = scaler.scale(PrismSize.secondary.sp) * 1.4;
+    final meta = _stacked ? scaler.scale(PrismSize.caption.sp) * 1.4 + 2 : 0;
+    return (title + meta + 16).ceilToDouble().clamp(context.handset ? 48 : 40, double.infinity);
+  }
+
   void _move(int step) {
     final count = _choices.length;
     if (count == 0) return;
     setState(() => _selected = (_selected + step) % count);
     if (!_scroll.hasClients) return;
-    final itemHeight = 40.0 * context.scale.clamp(1, 1.7);
+    final itemHeight = _extent;
     final y = itemHeight * _selected;
     final view = _scroll.position;
     if (y < view.pixels) _scroll.jumpTo(y);
@@ -151,7 +161,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     final t = context.prism;
     final choices = _choices;
     final size = MediaQuery.sizeOf(context);
-    final extent = 40.0 * context.scale.clamp(1, 1.7);
+    final extent = _extent;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true, includeRepeats: false): () =>
@@ -165,7 +175,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             16,
-            size.height * _topFraction,
+            context.ime ? 12 : size.height * _topFraction,
             16,
             16 + MediaQuery.viewInsetsOf(context).bottom,
           ),
@@ -182,9 +192,8 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                 children: [
                   Field(
                     controller: _input,
-                    hint: '搜索本机笔记、日程、集合或跳转…',
+                    hint: _stacked ? '搜索或跳转…' : '搜索本机笔记、日程、集合或跳转…',
                     autofocus: true,
-                    size: 14,
                     leading: const PrismIcon(PrismIcons.search),
                     onChanged: (q) => unawaited(_search(q)),
                     onSubmitted: (_) {
@@ -247,8 +256,20 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                                 spacing: 10,
                                 children: [
                                   item.icon == null ? const PrismLogo() : PrismIcon(item.icon!),
-                                  Expanded(child: label(item.title, size: 13, medium: true)),
-                                  label(item.meta, size: 11, color: t.ink3),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      spacing: 2,
+                                      children: [
+                                        label(item.title, size: PrismSize.secondary, medium: true),
+                                        if (_stacked)
+                                          label(item.meta, size: PrismSize.caption, color: t.ink3),
+                                      ],
+                                    ),
+                                  ),
+                                  if (!_stacked)
+                                    label(item.meta, size: PrismSize.caption, color: t.ink3),
                                 ],
                               ),
                             );

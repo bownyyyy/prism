@@ -87,7 +87,11 @@ class PrismScheduleCard extends StatelessWidget {
                       Flexible(
                         child: Text(
                           entry.time,
-                          style: PrismTypography.metric(11, weight: FontWeight.w400, color: t.ink2),
+                          style: PrismTypography.metric(
+                            PrismSize.caption.sp,
+                            weight: FontWeight.w400,
+                            color: t.ink2,
+                          ),
                         ),
                       ),
                     ],
@@ -95,11 +99,18 @@ class PrismScheduleCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     entry.title,
-                    style: PrismTypography.ui(13.5, weight: FontWeight.w500, color: t.ink1),
+                    style: PrismTypography.ui(
+                      PrismSize.body.sp,
+                      weight: FontWeight.w500,
+                      color: t.ink1,
+                    ),
                   ),
                   if (entry.detail != null) ...[
                     const SizedBox(height: 2),
-                    Text(entry.detail!, style: PrismTypography.ui(11, color: t.ink3)),
+                    Text(
+                      entry.detail!,
+                      style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink3),
+                    ),
                   ],
                 ],
               ),
@@ -237,14 +248,18 @@ class ScheduleProposalCard extends StatelessWidget {
               ),
               Text(
                 rangeLabel,
-                style: PrismTypography.metric(11, weight: FontWeight.w400, color: t.ink3),
+                style: PrismTypography.metric(
+                  PrismSize.caption.sp,
+                  weight: FontWeight.w400,
+                  color: t.ink3,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 9),
           LayoutBuilder(
             builder: (context, box) {
-              final fontSize = MediaQuery.textScalerOf(context).scale(10.5);
+              final fontSize = MediaQuery.textScalerOf(context).scale(PrismSize.badge.sp);
               final cell = (box.maxWidth - (days.length - 1) * 5) / days.length;
               // Reserve five full-width characters. Reduce only horizontal
               // padding on tight desktops, then use the phone layout.
@@ -295,7 +310,7 @@ class ScheduleProposalCard extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (guidance != null && !adopted)
-                    Text(guidance!, style: PrismTypography.ui(11.5, color: t.ink2)),
+                    Text(guidance!, style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink2)),
                   if (!adopted) ...[
                     Wrap(
                       spacing: 7,
@@ -353,14 +368,16 @@ class _DayTile extends StatelessWidget {
         decoration: BoxDecoration(color: t.subtle, borderRadius: BorderRadius.circular(7)),
         child: Text(
           '周${day.weekday} ${entry.time} · ${entry.title}',
-          style: PrismTypography.metric(11.5, color: t.ink1),
+          style: PrismTypography.metric(PrismSize.caption.sp, color: t.ink1),
         ),
       );
     }
     final fixed = entry?.fixed ?? false;
     return Container(
       padding: EdgeInsets.symmetric(horizontal: tight ? 4 : 6, vertical: 6),
-      constraints: BoxConstraints(minHeight: math.max(66, scale.scale(10.5) * 5.5 + 10)),
+      constraints: BoxConstraints(
+        minHeight: math.max(66, scale.scale(PrismSize.badge.sp) * 5.5 + 10),
+      ),
       decoration: BoxDecoration(color: t.subtle, borderRadius: BorderRadius.circular(8)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -369,10 +386,14 @@ class _DayTile extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(day.weekday, style: PrismTypography.ui(10.5, color: t.ink3)),
+              Text(day.weekday, style: PrismTypography.ui(PrismSize.badge.sp, color: t.ink3)),
               Text(
                 day.date,
-                style: PrismTypography.metric(10.5, weight: FontWeight.w600, color: t.ink1),
+                style: PrismTypography.metric(
+                  PrismSize.badge.sp,
+                  weight: FontWeight.w600,
+                  color: t.ink1,
+                ),
               ),
             ],
           ),
@@ -393,7 +414,7 @@ class _DayTile extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: tight ? 2 : 5, vertical: 4),
                 child: Text(
                   '${entry.time}\n${entry.title}',
-                  style: PrismTypography.metric(10.5, color: t.ink1, height: 1.3),
+                  style: PrismTypography.metric(PrismSize.badge.sp, color: t.ink1, height: 1.3),
                 ),
               ),
             ),

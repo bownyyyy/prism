@@ -50,14 +50,22 @@ class EchoQuoteCard extends StatelessWidget {
                   Flexible(
                     child: Text(
                       heading,
-                      style: PrismTypography.ui(11.5, weight: FontWeight.w600, color: t.ink1),
+                      style: PrismTypography.ui(
+                        PrismSize.caption.sp,
+                        weight: FontWeight.w600,
+                        color: t.ink1,
+                      ),
                     ),
                   ),
                 ],
               ),
               Text(
                 sourceDate,
-                style: PrismTypography.metric(11.5, weight: FontWeight.w400, color: t.ink2),
+                style: PrismTypography.metric(
+                  PrismSize.caption.sp,
+                  weight: FontWeight.w400,
+                  color: t.ink2,
+                ),
               ),
             ],
           ),
@@ -70,7 +78,10 @@ class EchoQuoteCard extends StatelessWidget {
             child: Text(quote, style: PrismTypography.quote.copyWith(color: t.ink1)),
           ),
           const SizedBox(height: 9),
-          Text(explanation, style: PrismTypography.ui(12.5, height: 1.55, color: t.ink2)),
+          Text(
+            explanation,
+            style: PrismTypography.ui(PrismSize.secondary.sp, height: 1.55, color: t.ink2),
+          ),
           const SizedBox(height: 11),
           Wrap(
             spacing: 7,

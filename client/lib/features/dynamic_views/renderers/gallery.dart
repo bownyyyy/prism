@@ -24,13 +24,17 @@ class GalleryView extends StatelessWidget {
             : width >= 294
             ? 2
             : 1;
-        final poster = context.handset ? 127.0 : 152.0;
+        final scaler = MediaQuery.textScalerOf(context);
+        // Cover, two title lines and a timestamp, followed by three lines of
+        // description and a footer. Each role may scale at a different rate.
+        final poster =
+            (36 + scaler.scale(PrismSize.section.sp) * 2.6 + scaler.scale(PrismSize.badge.sp) * 1.4)
+                .clamp(context.handset ? 127.0 : 152.0, double.infinity);
         final height =
             poster +
-            30 +
-            60 * context.scale +
-            (context.handset ? 14 : 0) +
-            (width / columns < 172 ? 20 : 0);
+            (context.handset ? 48 : 34) +
+            scaler.scale(PrismSize.secondary.sp) * 1.52 * 3 +
+            scaler.scale(PrismSize.caption.sp) * 1.4;
         return CustomScrollView(
           primary: false,
           slivers: [
@@ -171,11 +175,15 @@ class _Poster extends StatelessWidget {
                                   color: white.withValues(alpha: .18),
                                   borderRadius: BorderRadius.circular(99),
                                 ),
-                                child: label(times, size: 10, color: white),
+                                child: label(times, size: PrismSize.badge, color: white),
                               ),
                             )
                           else if (day != null)
-                            label(shortDate(day), color: white.withValues(alpha: .74), size: 10.5)
+                            label(
+                              shortDate(day),
+                              color: white.withValues(alpha: .74),
+                              size: PrismSize.badge,
+                            )
                           else
                             const SizedBox.shrink(),
                           Flexible(
@@ -184,7 +192,11 @@ class _Poster extends StatelessWidget {
                               child: Text(
                                 row.title,
                                 maxLines: 2,
-                                style: PrismTypography.serif(16.5, height: 1.3, color: white),
+                                style: PrismTypography.serif(
+                                  PrismSize.section.sp,
+                                  height: 1.3,
+                                  color: white,
+                                ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -210,7 +222,7 @@ class _Poster extends StatelessWidget {
                         child: label(
                           caption.isEmpty ? row.title : caption,
                           lines: 3,
-                          size: 12.5,
+                          size: PrismSize.secondary,
                           height: 1.52,
                         ),
                       ),
@@ -219,7 +231,9 @@ class _Poster extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         spacing: 4,
                         children: [
-                          Flexible(child: label(secondary, color: t.ink2, size: 11)),
+                          Flexible(
+                            child: label(secondary, color: t.ink2, size: PrismSize.caption),
+                          ),
                           Flexible(
                             child: HoverTile(
                               key: ValueKey('gallery-open-${row.id}'),
@@ -236,7 +250,7 @@ class _Poster extends StatelessWidget {
                                     ? '原笔记 ›'
                                     : '详情 ›',
                                 color: t.accentInk,
-                                size: 11,
+                                size: PrismSize.caption,
                                 medium: true,
                               ),
                             ),
@@ -271,7 +285,7 @@ class _SchemaBar extends StatelessWidget {
             Expanded(
               child: label(
                 '自定义字段 · ${data.fields.length} 项',
-                size: 12,
+                size: PrismSize.label,
                 medium: true,
                 color: t.ink2,
                 lines: 2,
@@ -306,7 +320,11 @@ class _SchemaBar extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                   decoration: context.surface(fill: t.pane, radius: 6),
-                  child: label('${f.label} · ${f.kind.label}', size: 11, color: t.ink2),
+                  child: label(
+                    '${f.label} · ${f.kind.label}',
+                    size: PrismSize.caption,
+                    color: t.ink2,
+                  ),
                 ),
             ],
           ),

@@ -81,14 +81,14 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
               label(
                 '截止 ${dateTimeText(w.data.string('expiresAt'))}',
                 color: t.ink2,
-                size: 11.5,
+                size: PrismSize.caption,
                 lines: null,
               )
             else if (!ask && !waiting)
-              label(dateTimeText(w.updated), color: t.ink3, size: 11.5, lines: null),
+              label(dateTimeText(w.updated), color: t.ink3, size: PrismSize.caption, lines: null),
           ],
         ),
-        Text(workTitle(w), style: PrismTypography.serif(mobile ? 18 : 21, height: 1.3)),
+        Text(workTitle(w), style: PrismTypography.heading),
       ],
     );
     final controls = Wrap(
@@ -96,7 +96,7 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
       runSpacing: 5,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (data.pending) label('待同步', color: t.ink2, size: 11.5),
+        if (data.pending) label('待同步', color: t.ink2, size: PrismSize.caption),
         for (final pair in const [
           (WorkAction.pause, '暂停'),
           (WorkAction.resume, '恢复'),
@@ -152,8 +152,11 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 8,
             children: [
-              label('等待条件', strong: true, size: 11, color: t.sigWait),
-              Text(conditionText(w), style: PrismTypography.serif(16, height: 1.55)),
+              label('等待条件', strong: true, size: PrismSize.caption, color: t.sigWait),
+              Text(
+                conditionText(w),
+                style: PrismTypography.serif(PrismSize.section.sp, height: 1.55),
+              ),
               if (w.eventId != null) _EventTarget(w.eventId!),
               label(
                 w.expiresAt == null
@@ -170,7 +173,7 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
       else if (ask)
         CardFrame(subtle: true, child: label(busy ? '回答或操作待同步' : '当前无法回答', lines: null))
       else if (w.reason?.trim().isNotEmpty == true)
-        label(w.reason!, color: t.ink2, size: 13, lines: null),
+        label(w.reason!, color: t.ink2, size: PrismSize.secondary, lines: null),
       if (!waiting) ...[
         for (final d in data.deliveries) _Deliverable(d),
         _Requirements(data, request),
@@ -181,7 +184,7 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
             children: [
               label(
                 '引用来源（${data.sources.length} 篇）',
-                size: 11,
+                size: PrismSize.caption,
                 strong: true,
                 color: t.ink2,
                 lines: null,
@@ -243,7 +246,12 @@ class _SourceChip extends StatelessWidget {
         children: [
           SizedBox(width: 2, height: 13, child: ColoredBox(color: t.sigQuote)),
           Flexible(
-            child: label('${objectTitle(item)} · v${item.v}', lines: 2, size: 11.5, medium: true),
+            child: label(
+              '${objectTitle(item)} · v${item.v}',
+              lines: 2,
+              size: PrismSize.caption,
+              medium: true,
+            ),
           ),
           if (path != null) PrismIcon(PrismIcons.chevronRight, color: t.ink2, size: 12),
         ],
@@ -313,14 +321,18 @@ class _Requirements extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 5,
         children: [
-          label(p.$1, strong: true, size: 10.5, color: t.ink2),
+          label(p.$1, strong: true, size: PrismSize.badge, color: t.ink2),
           if (p.$2.isNotEmpty)
-            SelectableText(p.$2, style: PrismTypography.ui(13, height: 1.62))
+            SelectableText(p.$2, style: PrismTypography.ui(PrismSize.secondary.sp, height: 1.62))
           else
             for (final o in data.sources)
               HoverTile(
                 onTap: itemPath(o) == null ? null : () => context.go(itemPath(o)!),
-                child: label('· ${objectTitle(o)}（v${o.v}）', lines: null, size: 12.5),
+                child: label(
+                  '· ${objectTitle(o)}（v${o.v}）',
+                  lines: null,
+                  size: PrismSize.secondary,
+                ),
               ),
         ],
       ),
@@ -417,7 +429,7 @@ class _Trace extends StatelessWidget {
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          label('暂无执行记录', color: t.ink2, size: 11.5),
+          label('暂无执行记录', color: t.ink2, size: PrismSize.caption),
           const UsageLine(null),
         ],
       );

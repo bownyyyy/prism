@@ -398,12 +398,12 @@ class PrismTokens extends ThemeExtension<PrismTokens> {
         border: InputBorder.none,
         focusColor: Colors.transparent,
         hoverColor: Colors.transparent,
-        hintStyle: PrismTypography.chat.copyWith(color: ink3),
+        hintStyle: PrismTypography.input.copyWith(color: ink3),
       ),
       tooltipTheme: TooltipThemeData(
         waitDuration: const Duration(milliseconds: 450),
         decoration: BoxDecoration(color: primary, borderRadius: BorderRadius.circular(7)),
-        textStyle: PrismTypography.ui(11.5, color: onPrimary),
+        textStyle: PrismTypography.caption.copyWith(color: onPrimary),
         padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 9),
       ),
       scrollbarTheme: ScrollbarThemeData(
@@ -417,10 +417,15 @@ class PrismTokens extends ThemeExtension<PrismTokens> {
       textTheme: base.textTheme
           .apply(bodyColor: ink1, displayColor: ink1)
           .copyWith(
-            bodyMedium: PrismTypography.ui(13.5, color: ink1),
-            bodyLarge: PrismTypography.body.copyWith(color: ink1),
-            bodySmall: PrismTypography.ui(11.5, color: ink2),
-            titleMedium: PrismTypography.ui(14, color: ink1),
+            bodyMedium: PrismTypography.body.copyWith(color: ink1),
+            bodyLarge: PrismTypography.reading.copyWith(color: ink1),
+            bodySmall: PrismTypography.caption.copyWith(color: ink2),
+            titleLarge: PrismTypography.heading.copyWith(color: ink1),
+            titleMedium: PrismTypography.section.copyWith(color: ink1),
+            titleSmall: PrismTypography.cardTitle.copyWith(color: ink1),
+            labelLarge: PrismTypography.button.copyWith(color: ink1),
+            labelMedium: PrismTypography.ui(PrismSize.label.sp, color: ink1),
+            labelSmall: PrismTypography.caption.copyWith(color: ink2),
           ),
     );
   }

@@ -135,7 +135,12 @@ class _HistoryDrawerState extends ConsumerState<HistoryDrawer> {
                                     onPressed: _back,
                                   )
                                 : null,
-                            title: label(current?.title ?? '历史会话', strong: true, size: 14),
+                            title: label(
+                              current?.title ?? '历史会话',
+                              strong: true,
+                              size: PrismSize.body,
+                              lines: 2,
+                            ),
                             height: 48,
                             children: [
                               PrismIconButton(
@@ -168,7 +173,8 @@ class _HistoryDrawerState extends ConsumerState<HistoryDrawer> {
                                           label(
                                             '${entry.role == 'user' ? '我' : 'Prism'} · ${_when(entry.created)}',
                                             color: t.ink3,
-                                            size: 11,
+                                            size: PrismSize.caption,
+                                            lines: null,
                                           ),
                                           SelectableText(entry.text, style: PrismTypography.chat),
                                         ],
@@ -188,10 +194,16 @@ class _HistoryDrawerState extends ConsumerState<HistoryDrawer> {
                                                 : entry.title.isEmpty
                                                 ? '未命名会话'
                                                 : entry.title,
-                                            size: 14,
+                                            size: PrismSize.body,
                                             medium: true,
+                                            lines: null,
                                           ),
-                                          label(_when(entry.updated), size: 11, color: t.ink3),
+                                          label(
+                                            _when(entry.updated),
+                                            size: PrismSize.caption,
+                                            lines: null,
+                                            color: t.ink3,
+                                          ),
                                         ],
                                       ),
                                     ),

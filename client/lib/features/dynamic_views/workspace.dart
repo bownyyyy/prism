@@ -131,7 +131,7 @@ class _Details extends ConsumerWidget {
         DialogHeading(row.title),
         label(provenance(row), color: t.ink2, lines: null),
         if (row.text.isNotEmpty)
-          SelectableText(row.text, style: PrismTypography.ui(14, height: 1.75)),
+          SelectableText(row.text, style: PrismTypography.ui(PrismSize.body.sp, height: 1.75)),
         if (row.photo || row.cover != null)
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
@@ -161,7 +161,7 @@ class _Details extends ConsumerWidget {
                             ),
                       ],
                     )
-                  : SelectableText(row.display(f), style: PrismTypography.ui(14)),
+                  : SelectableText(row.display(f), style: PrismTypography.ui(PrismSize.body.sp)),
             ),
         Wrap(
           alignment: WrapAlignment.end,
@@ -236,9 +236,14 @@ class RecordTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 4,
               children: [
-                label(row.title, medium: true, size: 13.5, lines: compact ? 1 : 2),
+                label(row.title, medium: true, size: PrismSize.body, lines: compact ? 1 : 2),
                 if (!compact)
-                  label(subtitle ?? provenance(row), color: t.ink2, lines: 2, size: 11.5),
+                  label(
+                    subtitle ?? provenance(row),
+                    color: t.ink2,
+                    lines: 2,
+                    size: PrismSize.caption,
+                  ),
               ],
             ),
           ),
@@ -290,7 +295,7 @@ class ViewTools extends StatelessWidget {
     runSpacing: 8,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      if (title != null) Text(title!, style: PrismTypography.serif(16)),
+      if (title != null) Text(title!, style: PrismTypography.section),
       ...children,
     ],
   );

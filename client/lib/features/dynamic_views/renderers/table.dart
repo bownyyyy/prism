@@ -178,7 +178,12 @@ class _RecordTableState extends ConsumerState<RecordTable> {
               spacing: 4,
               children: [
                 Expanded(
-                  child: label(c.label, strong: true, color: current ? t.ink1 : t.ink2, size: 11),
+                  child: label(
+                    c.label,
+                    strong: true,
+                    color: current ? t.ink1 : t.ink2,
+                    size: PrismSize.caption,
+                  ),
                 ),
                 if (current)
                   PrismIcon(
@@ -254,7 +259,7 @@ class _RecordTableState extends ConsumerState<RecordTable> {
         : label(
             value.isEmpty ? '—' : value,
             strong: strong,
-            size: 13,
+            size: PrismSize.secondary,
             color: value.isEmpty ? context.prism.ink3 : context.prism.ink1,
           );
     return SizedBox(
@@ -297,12 +302,12 @@ class _RecordTableState extends ConsumerState<RecordTable> {
         final result = ref.watch(cellProvider(key));
         final t = context.prism;
         final value = result.hasError ? null : result.valueOrNull;
-        if (result.isLoading) return label('计算中…', color: t.ink2, size: 11);
+        if (result.isLoading) return label('计算中…', color: t.ink2, size: PrismSize.caption);
         if (value == null) {
           return HoverTile(
             onTap: () => ref.invalidate(cellProvider(key)),
             hint: '计算暂不可用，点击重试',
-            child: label('重试计算', color: t.ink2, size: 11),
+            child: label('重试计算', color: t.ink2, size: PrismSize.caption),
           );
         }
         final tag = '${col.plugin.id}:${col.plugin.v}';
@@ -319,7 +324,7 @@ class _RecordTableState extends ConsumerState<RecordTable> {
           key: ValueKey('result-${row.id}-$i'),
           decoration: BoxDecoration(color: t.accentSoft, borderRadius: BorderRadius.circular(6)),
           padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 8),
-          child: label(value, color: t.accentInk, strong: true, size: 12),
+          child: label(value, color: t.accentInk, strong: true, size: PrismSize.label),
         );
       },
     );
@@ -340,13 +345,16 @@ class _RecordTableState extends ConsumerState<RecordTable> {
         children: [
           Text.rich(
             TextSpan(
-              style: PrismTypography.ui(12, color: t.ink2),
+              style: PrismTypography.ui(PrismSize.label.sp, color: t.ink2),
               children: [
                 const TextSpan(
                   text: '计算插件  ',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                TextSpan(text: '${c.plugin.id}@${c.release}', style: PrismTypography.metric(11.5)),
+                TextSpan(
+                  text: '${c.plugin.id}@${c.release}',
+                  style: PrismTypography.metric(PrismSize.caption.sp),
+                ),
                 const TextSpan(text: '  （纯函数沙箱，无联网与系统权限）'),
                 TextSpan(text: '自动计算${c.label}。'),
               ],
@@ -362,7 +370,7 @@ class _RecordTableState extends ConsumerState<RecordTable> {
               ],
             )
           else
-            label('仅在个人服务器计算', size: 11, color: t.ink2),
+            label('仅在个人服务器计算', size: PrismSize.caption, color: t.ink2),
         ],
       ),
     );
@@ -394,8 +402,9 @@ class _RecordTableState extends ConsumerState<RecordTable> {
     if (total < inner) widths.last += inner - total;
     final pin = mobile && columns.length > 1;
     final scrollWidth = math.max(inner, total) - (pin ? widths.first : 0);
-    final rowHeight = math.max(44.0, 22 + scale * 20);
-    final headHeight = math.max(35.0, 16 + scale * 16);
+    final scaler = MediaQuery.textScalerOf(context);
+    final rowHeight = math.max(44.0, 20 + scaler.scale(PrismSize.input.sp) * 1.5);
+    final headHeight = math.max(35.0, 14 + scaler.scale(PrismSize.label.sp) * 1.4);
     final scroll = total > inner + 0.5;
     final bodyHeight = math.min(
       b.maxHeight,
@@ -626,7 +635,7 @@ class _RecordTableState extends ConsumerState<RecordTable> {
                     items: const ['平均', '合计', '计数'],
                     index: const ['avg', 'sum', 'count'].indexOf(_aggregate),
                     onSelect: (i) => setState(() => _aggregate = const ['avg', 'sum', 'count'][i]),
-                    fontSize: 11,
+                    fontSize: PrismSize.caption,
                   ),
                 ),
                 label(
@@ -839,14 +848,13 @@ class _InlineValueState extends ConsumerState<_InlineValue> {
         autofocus: true,
         active: !busy,
         embedded: true,
-        style: PrismTypography.ui(13, color: context.prism.ink1),
+        style: PrismTypography.ui(PrismSize.secondary.sp, color: context.prism.ink1),
         action: TextInputAction.done,
         onSubmitted: (_) => unawaited(_save()),
         end: PrismIconButton(
           key: const ValueKey('entry-save'),
           icon: PrismIcons.check,
           label: '保存修改',
-          size: 14,
           onPressed: busy ? null : _save,
         ),
       ),

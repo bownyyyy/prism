@@ -68,7 +68,11 @@ class PrismPane extends StatelessWidget {
                           header: true,
                           child: Text(
                             title ?? '',
-                            style: PrismTypography.ui(12, weight: FontWeight.w500, color: t.ink2),
+                            style: PrismTypography.ui(
+                              PrismSize.label.sp,
+                              weight: FontWeight.w500,
+                              color: t.ink2,
+                            ),
                           ),
                         ),
                       ),

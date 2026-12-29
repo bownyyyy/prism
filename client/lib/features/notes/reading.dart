@@ -94,6 +94,7 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
         if (small)
           HoverTile(
             hint: '问助手',
+            touch: true,
             onTap: ask,
             fill: t.accentSoft,
             padding: const EdgeInsets.all(7),
@@ -128,6 +129,7 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
               ? '笔记'
               : '${shortDate(date)}  ·  笔记',
           color: t.ink3,
+          lines: null,
         ),
         children: editing ? const [] : actions,
       ),
@@ -177,7 +179,7 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
                         ],
                         _PassageText(
                           note.text,
-                          PrismTypography.body,
+                          PrismTypography.reading,
                           hit?.inTitle == true ? null : target,
                           _scroll,
                         ),
@@ -207,7 +209,7 @@ class _PassageText extends StatefulWidget {
 
 class _PassageTextState extends State<_PassageText> {
   final _paragraph = GlobalKey();
-  (String, int, int, double, double)? _positioned;
+  (String, int, int, double, TextScaler)? _positioned;
   @override
   Widget build(BuildContext context) {
     final t = context.prism;
@@ -264,7 +266,7 @@ class _PassageTextState extends State<_PassageText> {
     final selected = firstMatch;
     final location = range == null
         ? null
-        : (text, range.start, range.end, context.screenWidth, context.scale);
+        : (text, range.start, range.end, context.screenWidth, MediaQuery.textScalerOf(context));
     if (_positioned != location) {
       _positioned = location;
       if (selected != null) {
@@ -310,7 +312,7 @@ class QuoteBlock extends StatelessWidget {
         spacing: 5,
         children: [
           if (source != null && source!.isNotEmpty)
-            label('摘录 · $source', size: 11, color: t.ink2, lines: null),
+            label('摘录 · $source', size: PrismSize.caption, color: t.ink2, lines: null),
           Text(text, style: PrismTypography.quote),
         ],
       ),
@@ -388,7 +390,7 @@ class _EditState extends ConsumerState<_Edit> {
           key: const ValueKey('edit-body'),
           focusNode: widget.bodyFocus,
           controller: _text,
-          style: PrismTypography.body,
+          style: PrismTypography.reading,
           minLines: 5,
           maxLines: null,
           keyboardType: TextInputType.multiline,
@@ -487,7 +489,7 @@ class _HistoryState extends ConsumerState<_History> {
       children: [
         Row(
           children: [
-            Expanded(child: Text('修订历史', style: PrismTypography.serif(17))),
+            Expanded(child: Text('修订历史', style: PrismTypography.section)),
             PrismIconButton(
               icon: PrismIcons.close,
               label: '关闭历史',
@@ -504,9 +506,14 @@ class _HistoryState extends ConsumerState<_History> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 8,
               children: [
-                label('v${o.v} · ${o.updated}', size: 11, color: t.ink2, lines: null),
-                if (o.title.isNotEmpty) Text(o.title, style: PrismTypography.serif(15)),
-                SelectableText(o.text, style: PrismTypography.body),
+                label(
+                  'v${o.v} · ${o.updated}',
+                  size: PrismSize.caption,
+                  color: t.ink2,
+                  lines: null,
+                ),
+                if (o.title.isNotEmpty) Text(o.title, style: PrismTypography.cardTitle),
+                SelectableText(o.text, style: PrismTypography.reading),
               ],
             ),
           ),

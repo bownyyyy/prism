@@ -109,10 +109,17 @@ class _ToolRunSummaryState extends State<ToolRunSummary> with SingleTickerProvid
                       children: [
                         Text(
                           step.name,
-                          style: PrismTypography.ui(12, color: t.ink1, weight: FontWeight.w500),
+                          style: PrismTypography.ui(
+                            PrismSize.label.sp,
+                            color: t.ink1,
+                            weight: FontWeight.w500,
+                          ),
                         ),
                         if (step.onOpen == null)
-                          Text(step.source, style: PrismTypography.ui(11.5, color: t.ink2))
+                          Text(
+                            step.source,
+                            style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink2),
+                          )
                         else
                           PrismButton(
                             label: step.source,
@@ -120,7 +127,10 @@ class _ToolRunSummaryState extends State<ToolRunSummary> with SingleTickerProvid
                             trailing: PrismIcons.chevronRight,
                             style: PrismButtonStyle.ghost,
                           ),
-                        Text(step.permission, style: PrismTypography.ui(11, color: t.ink3)),
+                        Text(
+                          step.permission,
+                          style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink3),
+                        ),
                       ],
                     ),
                   ),
@@ -171,16 +181,20 @@ class _ToolRunSummaryState extends State<ToolRunSummary> with SingleTickerProvid
                   Flexible(
                     child: Text(
                       widget.summary,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: PrismTypography.ui(11.5, color: t.ink2),
+                      style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink2),
                     ),
                   ),
                   if (widget.elapsed != null) ...[
                     const SizedBox(width: 7),
                     Text(
                       widget.elapsed!,
-                      style: PrismTypography.metric(11.5, weight: FontWeight.w400, color: t.ink3),
+                      style: PrismTypography.metric(
+                        PrismSize.caption.sp,
+                        weight: FontWeight.w400,
+                        color: t.ink3,
+                      ),
                     ),
                   ],
                   if (widget.steps.isNotEmpty) ...[

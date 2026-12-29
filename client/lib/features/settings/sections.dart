@@ -23,7 +23,7 @@ class SettingsBox extends StatelessWidget {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(title, style: PrismTypography.serif(15, height: 1.25)),
+              Text(title, style: PrismTypography.section),
               ?action,
             ],
           ),
@@ -47,8 +47,8 @@ class SettingsRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 3,
       children: [
-        label(title, strong: true, lines: null, size: 12.5),
-        if (subtitle != null) label(subtitle!, color: t.ink2, lines: null, size: 11),
+        label(title, medium: true, lines: null, size: PrismSize.secondary),
+        if (subtitle != null) label(subtitle!, color: t.ink2, lines: null, size: PrismSize.caption),
       ],
     );
     return Container(

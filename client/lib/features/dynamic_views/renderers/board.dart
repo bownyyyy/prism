@@ -90,8 +90,10 @@ class _BoardViewState extends ConsumerState<BoardView> {
                       spacing: 8,
                       children: [
                         dot(t.ink2, size: 6),
-                        Expanded(child: label(group, lines: 2, strong: true, size: 13)),
-                        label('${rows.length}', color: t.ink2, size: 11),
+                        Expanded(
+                          child: label(group, lines: 2, strong: true, size: PrismSize.secondary),
+                        ),
+                        label('${rows.length}', color: t.ink2, size: PrismSize.caption),
                         if (frame.data.editable && target)
                           PrismIconButton(
                             icon: PrismIcons.plus,
@@ -144,14 +146,15 @@ class _BoardViewState extends ConsumerState<BoardView> {
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: _dragging && target
-                      ? SizedBox(
+                      ? Container(
                           width: math.min(116.0, b.maxWidth * .29),
-                          height: 44,
+                          constraints: const BoxConstraints(minHeight: 44),
+                          padding: const EdgeInsets.symmetric(vertical: 5),
                           child: Center(
                             child: label(
                               '移到${names[i]}',
                               strong: true,
-                              size: 12,
+                              size: PrismSize.label,
                               color: t.accentInk,
                             ),
                           ),
@@ -260,7 +263,7 @@ class _BoardViewState extends ConsumerState<BoardView> {
         children: [
           Text(
             row.title,
-            style: PrismTypography.serif(15),
+            style: PrismTypography.cardTitle,
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
           ),
@@ -268,7 +271,7 @@ class _BoardViewState extends ConsumerState<BoardView> {
             label(
               row.text.isEmpty ? info : row.text,
               lines: 3,
-              size: 12.5,
+              size: PrismSize.secondary,
               color: t.ink2,
               height: 1.6,
             ),
@@ -278,7 +281,7 @@ class _BoardViewState extends ConsumerState<BoardView> {
               Expanded(
                 child: label(
                   date == null ? 'v${row.version}' : shortDate(date),
-                  size: 11,
+                  size: PrismSize.caption,
                   color: t.ink2,
                 ),
               ),

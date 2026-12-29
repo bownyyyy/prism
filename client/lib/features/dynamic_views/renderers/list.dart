@@ -88,14 +88,17 @@ class _RecordListState extends ConsumerState<RecordList> {
                   primary: false,
                   padding: const EdgeInsets.all(24),
                   children: [
-                    label(provenance(active), color: t.ink2, size: 11, lines: null),
+                    label(provenance(active), color: t.ink2, size: PrismSize.caption, lines: null),
                     const SizedBox(height: 11),
-                    Text(active.title, style: PrismTypography.serif(21)),
+                    Text(active.title, style: PrismTypography.heading),
                     const SizedBox(height: 15),
                     if (active.text.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 18),
-                        child: Text(active.text, style: PrismTypography.ui(14, height: 1.8)),
+                        child: Text(
+                          active.text,
+                          style: PrismTypography.ui(PrismSize.body.sp, height: 1.8),
+                        ),
                       ),
                     for (final f in frame.fields)
                       if (active.values[f.id] != null)
@@ -103,7 +106,7 @@ class _RecordListState extends ConsumerState<RecordList> {
                           padding: const EdgeInsets.only(bottom: 14),
                           child: LabeledField(
                             f.label,
-                            label(active.display(f), size: 13, lines: 4),
+                            label(active.display(f), size: PrismSize.secondary, lines: 4),
                           ),
                         ),
                     Align(

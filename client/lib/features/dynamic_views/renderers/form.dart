@@ -444,16 +444,11 @@ class _EntryEditorState extends ConsumerState<EntryEditor> {
         if (widget.submitted == null)
           DialogHeading(text)
         else
-          Text(text, style: PrismTypography.serif(18)),
+          Text(text, style: PrismTypography.section),
         if (widget.only == null)
           LabeledField(
             '记录标题',
-            Field(
-              key: const ValueKey('entry-title'),
-              controller: _title,
-              hint: '留空时使用第一项文字',
-              size: 14,
-            ),
+            Field(key: const ValueKey('entry-title'), controller: _title, hint: '留空时使用第一项文字'),
           ),
         for (final f in fields)
           if (row?.hidden.contains(f.id) != true) _field(f),

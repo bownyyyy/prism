@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_client/core/clock.dart';
 import 'package:prism_client/design_system/components/daylight_axis.dart';
@@ -85,7 +86,7 @@ void main() {
     );
     expect(find.text('2026.09.14'), findsOneWidget);
     expect(tester.widget<Text>(find.text(quote)).style!.fontFamily, PrismTypography.serifFamily);
-    expect(tester.widget<Text>(find.text(quote)).style!.fontSize, 16);
+    expect(tester.widget<Text>(find.text(quote)).style!.fontSize, PrismSize.reading.sp);
     expect(find.byType(PrismButton), findsNWidgets(2));
     await tapText(tester, '打开原笔记');
     await tapText(tester, '不再提示此类关联');
@@ -118,7 +119,9 @@ void main() {
       textScale: 1.3,
     );
     expect(find.text('查找笔记'), findsNothing);
-    expect(tester.widget<Text>(find.text('已查阅 3 条相关笔记')).maxLines, 1);
+    final summary = tester.renderObject<RenderParagraph>(find.text('已查阅 3 条相关笔记'));
+    expect(summary.maxLines, 2);
+    expect(summary.didExceedMaxLines, isFalse);
     await tapText(tester, '已查阅 3 条相关笔记');
     for (final label in ['查找笔记', '只读笔记', '查看安排', '今天', '只读日程']) {
       expect(find.text(label), findsOneWidget);

@@ -126,7 +126,7 @@ class _CompareViewState extends ConsumerState<CompareView> {
           ),
           label(
             '${i == 1 && contrast.contains(row.id) ? '已确认的反例 · ' : ''}${provenance(row)}',
-            size: 11.5,
+            size: PrismSize.caption,
             color: t.ink2,
             lines: null,
           ),
@@ -135,7 +135,7 @@ class _CompareViewState extends ConsumerState<CompareView> {
               alignment: Alignment.centerLeft,
               child: HoverTile(
                 onTap: () => context.go(source),
-                child: label('原笔记 ›', size: 12, medium: true),
+                child: label('原笔记 ›', size: PrismSize.label, medium: true),
               ),
             ),
         ],
@@ -158,12 +158,12 @@ class _CompareViewState extends ConsumerState<CompareView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 5,
           children: [
-            label(keys[id]!, medium: true, size: 11, color: t.ink2, lines: null),
+            label(keys[id]!, medium: true, size: PrismSize.caption, color: t.ink2, lines: null),
             SelectableText(
               s.isEmpty ? '—' : s,
               style: id == '@title'
-                  ? PrismTypography.serif(16)
-                  : PrismTypography.ui(13.5, height: 1.72),
+                  ? PrismTypography.section
+                  : PrismTypography.ui(PrismSize.body.sp, height: 1.72),
             ),
           ],
         ),

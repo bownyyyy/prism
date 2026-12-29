@@ -105,7 +105,6 @@ class _DockState extends ConsumerState<_Dock> {
     final duration = PrismMotion.duration(context, PrismMotion.selection);
     return Container(
       key: const ValueKey('mobile-dock'),
-      height: 50,
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), boxShadow: t.floatShadow),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(999),
@@ -191,26 +190,26 @@ class _Tab extends StatelessWidget {
         tween: Tween(end: selected ? 1.0 : 0.0),
         builder: (context, progress, _) {
           final ink = Color.lerp(t.ink3, t.ink1, progress)!;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 4),
+          return Container(
+            constraints: BoxConstraints(minHeight: 50 - 2 * context.hairline),
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               spacing: 2,
               children: [
                 PrismIcon(
                   destination.icon ?? PrismIcons.assistant,
                   key: ValueKey('tab-icon-${destination.path}'),
-                  size: context.scale > 1.5 ? 13 : 16,
+                  size: 16,
                   color: ink,
                 ),
-                Flexible(
-                  child: Text(
-                    destination.short,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: PrismTypography.ui(11, color: ink, height: 1.15).copyWith(
-                      fontWeight: FontWeight.lerp(FontWeight.w400, FontWeight.w600, progress),
-                    ),
+                Text(
+                  destination.short,
+                  textAlign: TextAlign.center,
+                  style: PrismTypography.navigation.copyWith(
+                    color: ink,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),
               ],

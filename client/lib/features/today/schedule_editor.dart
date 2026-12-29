@@ -206,7 +206,7 @@ class _ScheduleEditorState extends ConsumerState<ScheduleEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Text(_editing ? '调整日程' : '添加日程', style: PrismTypography.serif(18)),
+        Text(_editing ? '调整日程' : '添加日程', style: PrismTypography.section),
         Field(
           key: const ValueKey('schedule-title'),
           controller: _title,
@@ -248,7 +248,7 @@ class _ScheduleEditorState extends ConsumerState<ScheduleEditor> {
           ),
           if (_remind) ...[
             input('提醒时间', _alarm, '16:20'),
-            label('提醒将先保存在本机，系统登记成功后会显示已设提醒。', size: 11.5, color: t.ink2, lines: null),
+            label('提醒将先保存在本机，系统登记成功后会显示已设提醒。', size: PrismSize.caption, color: t.ink2, lines: null),
           ],
         ],
         if (_issue != null) label(_issue!, color: t.ink2, lines: null),

@@ -150,10 +150,10 @@ class _Original extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: 3,
                       children: [
-                        label(row.title, size: 12.5, medium: true, lines: 2),
+                        label(row.title, size: PrismSize.secondary, medium: true, lines: 2),
                         label(
                           credit.isEmpty ? '本人原件' : '本人原件 · $credit',
-                          size: 11,
+                          size: PrismSize.caption,
                           color: t.ink2,
                           lines: 2,
                         ),
@@ -177,7 +177,11 @@ class _Original extends StatelessWidget {
                         ),
                         child: Text(
                           words,
-                          style: PrismTypography.serif(15.5, height: 1.75, weight: FontWeight.w500),
+                          style: PrismTypography.serif(
+                            PrismSize.cardTitle.sp,
+                            height: 1.75,
+                            weight: FontWeight.w500,
+                          ),
                           maxLines: 6,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -194,10 +198,15 @@ class _Original extends StatelessWidget {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
-                          label(words, lines: 6, size: 14, height: 1.78),
+                          label(words, lines: 6, size: PrismSize.body, height: 1.78),
                         ],
                       ),
-                    label(credit.isEmpty ? '本人原件' : credit, color: t.ink2, size: 11.5, lines: 2),
+                    label(
+                      credit.isEmpty ? '本人原件' : credit,
+                      color: t.ink2,
+                      size: PrismSize.caption,
+                      lines: 2,
+                    ),
                   ],
                 ),
               ),
@@ -242,7 +251,7 @@ class _Synthesis extends StatelessWidget {
           section.text.isEmpty ? section.title : section.text,
           color: t.ink2,
           lines: null,
-          size: 13,
+          size: PrismSize.secondary,
           height: 1.72,
         ),
         if (refs.isNotEmpty)
@@ -263,7 +272,12 @@ class _Synthesis extends StatelessWidget {
                   stroke: t.line,
                   fill: t.pane,
                   radius: 6,
-                  child: label('原件 ${i + 1} ›', size: 11, color: t.ink2, medium: true),
+                  child: label(
+                    '原件 ${i + 1} ›',
+                    size: PrismSize.caption,
+                    color: t.ink2,
+                    medium: true,
+                  ),
                 ),
             ],
           ),
@@ -280,7 +294,13 @@ class _Synthesis extends StatelessWidget {
         spacing: 6,
         children: [
           label('也有例外（反例）', color: t.sigQuote, strong: true, lines: null),
-          label(section.exception ?? '', lines: null, color: t.ink2, size: 13, height: 1.72),
+          label(
+            section.exception ?? '',
+            lines: null,
+            color: t.ink2,
+            size: PrismSize.secondary,
+            height: 1.72,
+          ),
         ],
       ),
     );

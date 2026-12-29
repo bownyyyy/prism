@@ -85,7 +85,7 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
         final split =
             !context.narrow && box.maxWidth >= 870 && context.scale < 1.65 && box.maxHeight >= 460;
         final forceList =
-            MediaQuery.textScalerOf(context).scale(1) >= 1.3 ||
+            context.scale >= 1.3 ||
             (mobile ? box.maxWidth < 350 : box.maxWidth < 650 || box.maxHeight < 500);
         final list = _list || forceList;
         final current = ref.watch(graphProvider((id: uri.queryParameters['id'], list: list)));
@@ -202,9 +202,7 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
         );
         final title = Text(
           '知识图谱',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: PrismTypography.serif(mobile ? 20 : 15.5, height: 1.2),
+          style: mobile ? PrismTypography.heading : PrismTypography.cardTitle,
         );
         final header = PaneBar(
           window: !split || center == null,
@@ -283,7 +281,7 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
                   children: [
                     if (!list)
                       Container(
-                        height: 286,
+                        height: 286 * context.scale.clamp(1.0, 1.3),
                         clipBehavior: Clip.antiAlias,
                         decoration: context.surface(fill: t.subtle, radius: 16),
                         child: mobile ? RepaintBoundary(child: viewer) : viewer,
@@ -373,10 +371,15 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
                                     spacing: 4,
                                     children: [
                                       _Swatch(k),
-                                      label(relationName(k), size: 11, color: t.ink2),
+                                      label(
+                                        relationName(k),
+                                        size: PrismSize.caption,
+                                        color: t.ink2,
+                                      ),
                                     ],
                                   ),
-                                if (!short) label('· 仅展示已核查关联', size: 10.5, color: t.ink2),
+                                if (!short)
+                                  label('· 仅展示已核查关联', size: PrismSize.badge, color: t.ink2),
                                 if (graph.count >
                                     canvasNeighbors(
                                       graph,
@@ -404,7 +407,7 @@ class _GraphScreenState extends ConsumerState<GraphScreen> {
                                   onTap: _reset,
                                   child: label(
                                     '${(value.getMaxScaleOnAxis() * 100).round()}%',
-                                    size: 11,
+                                    size: PrismSize.caption,
                                   ),
                                 ),
                               ),

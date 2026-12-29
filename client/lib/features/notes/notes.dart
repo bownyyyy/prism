@@ -49,9 +49,8 @@ class NotesScreen extends ConsumerWidget {
             curve: PrismMotion.sidebarCurve,
             width: ask || !context.wide
                 ? 276
-                : context.screenWidth >= 1440
-                ? 296
-                : 276,
+                : (context.screenWidth * .24).clamp(276, 296) +
+                      (context.scale - 1).clamp(0, 1) * 80,
             child: list,
           ),
           const SizedBox(width: 7),
@@ -184,17 +183,16 @@ class _NoteListState extends ConsumerState<NoteList> {
               children: [
                 TextSpan(
                   text: mobile ? '笔记库' : '全部笔记',
-                  style: PrismTypography.serif(mobile ? 20 : 15.5, height: 1.2),
+                  style: mobile ? PrismTypography.heading : PrismTypography.cardTitle,
                 ),
                 if (!mobile && state.total != null && !compact)
                   TextSpan(
                     text: '  ${state.total}',
-                    style: PrismTypography.ui(12, color: t.ink3),
+                    style: PrismTypography.ui(PrismSize.label.sp, color: t.ink3),
                   ),
               ],
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
           ),
         ),
         if (mobile && compact)
@@ -231,7 +229,6 @@ class _NoteListState extends ConsumerState<NoteList> {
             focus: _searchFocus,
             embedded: mobile,
             controller: _input,
-            size: 12,
             hint: state.semantic ? '输入后按回车，向个人服务器查找' : '搜索笔记内容…',
             leading: mobile ? null : PrismIcon(PrismIcons.search, size: 13.5, color: t.ink3),
             end: Row(
@@ -267,7 +264,7 @@ class _NoteListState extends ConsumerState<NoteList> {
             items: const ['本机文字', '按意思查找'],
             index: state.semantic ? 1 : 0,
             inverse: mobile,
-            fontSize: 11,
+            fontSize: PrismSize.caption,
             expand: true,
             onSelect: (i) {
               _reset();
@@ -296,7 +293,7 @@ class _NoteListState extends ConsumerState<NoteList> {
           if (state.lexical || state.stale)
             label(
               state.stale ? '部分结果版本已更新，请重新查找。' : '服务器返回了原词匹配。',
-              size: 11,
+              size: PrismSize.caption,
               color: t.ink2,
               lines: null,
             ),
@@ -353,7 +350,11 @@ class _NoteListState extends ConsumerState<NoteList> {
                       padding: const EdgeInsets.fromLTRB(8, 7, 8, 6),
                       child: Text(
                         '${date.year} 年 ${date.month} 月',
-                        style: PrismTypography.serif(11.5, color: t.ink3, height: 1.1),
+                        style: PrismTypography.serif(
+                          PrismSize.caption.sp,
+                          color: t.ink3,
+                          height: 1.35,
+                        ),
                       ),
                     ),
                   _NoteTile(
@@ -402,16 +403,16 @@ class _NoteTile extends ConsumerWidget {
     void open() => navigate(context, ref, notePath(entry.id));
     final title = Text(
       entry.title,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
+      maxLines: context.scale >= 1.3 ? null : 2,
+      overflow: context.scale >= 1.3 ? null : TextOverflow.ellipsis,
       style: entry.quote
-          ? PrismTypography.serif(13, weight: FontWeight.w500, height: 1.38)
-          : PrismTypography.ui(13, weight: FontWeight.w500, height: 1.38),
+          ? PrismTypography.serif(PrismSize.cardTitle.sp, weight: FontWeight.w500, height: 1.38)
+          : PrismTypography.ui(PrismSize.body.sp, weight: FontWeight.w500, height: 1.38),
     );
     Widget badge(String text) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(color: t.hover, borderRadius: BorderRadius.circular(4)),
-      child: label(text, color: t.ink2, size: 10, medium: true),
+      child: label(text, color: t.ink2, size: PrismSize.badge, medium: true),
     );
     return GestureDetector(
       onSecondaryTapDown: (event) => unawaited(
@@ -454,13 +455,14 @@ class _NoteTile extends ConsumerWidget {
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (match != null) label(match, color: t.ink2, strong: true, size: 10.5),
+                      if (match != null)
+                        label(match, color: t.ink2, strong: true, size: PrismSize.badge),
                       if (date != null)
                         label(
                           match != null
                               ? '${date.month} 月 ${date.day} 日'
                               : '${two(date.day)} 日  ${two(date.hour)}:${two(date.minute)}',
-                          size: 11,
+                          size: PrismSize.caption,
                           color: t.ink3,
                         ),
                       if (entry.local) badge('仅本机'),
@@ -499,7 +501,7 @@ class _Snippet extends StatelessWidget {
     final after = s.substring(units.end).replaceAll(RegExp(r'\s+'), ' ');
     return Text.rich(
       TextSpan(
-        style: PrismTypography.ui(11.5, color: t.ink2, height: 1.6),
+        style: PrismTypography.ui(PrismSize.secondary.sp, color: t.ink2, height: 1.55),
         children: [
           TextSpan(text: '${entry.snippetAt > 0 ? '…' : ''}$before'),
           TextSpan(

@@ -25,10 +25,12 @@ class SettingsScreen extends ConsumerWidget {
     };
     final compact = context.narrow || context.scale > 1.45;
     final tabs = Segments(
+      expand: context.handset,
+      fontSize: context.handset ? PrismSize.caption : PrismSize.label,
       items: [
         compact ? '外观' : '外观与主题色',
         compact ? '设备' : '服务器与设备',
-        n == 0 ? '同步冲突' : '同步冲突 · $n',
+        if (context.handset) n == 0 ? '冲突' : '冲突 $n' else n == 0 ? '同步冲突' : '同步冲突 · $n',
         compact ? '语音' : '语音听写',
       ],
       index: page,
@@ -46,15 +48,17 @@ class SettingsScreen extends ConsumerWidget {
                 onPressed: () => context.go(ref.read(returnPathProvider)),
               )
             : null,
-        title: Align(
-          alignment: Alignment.centerLeft,
-          child: SingleChildScrollView(
-            primary: false,
-            scrollDirection: Axis.horizontal,
-            reverse: compact && page == 3,
-            child: tabs,
-          ),
-        ),
+        title: context.handset
+            ? tabs
+            : Align(
+                alignment: Alignment.centerLeft,
+                child: SingleChildScrollView(
+                  primary: false,
+                  scrollDirection: Axis.horizontal,
+                  reverse: compact && page == 3,
+                  child: tabs,
+                ),
+              ),
         children: [
           if (ref.watch(updateProvider.select((controller) => controller.supported)))
             Stack(

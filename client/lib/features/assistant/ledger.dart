@@ -73,9 +73,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
             : DateUtils.isSameDay(date, DateTime(now.year, now.month, now.day - 1))
             ? '昨天 · '
             : '';
-        entries.add(
-          Text('$prefix${longDate(date)}', style: PrismTypography.serif(14.5, height: 1.25)),
-        );
+        entries.add(Text('$prefix${longDate(date)}', style: PrismTypography.cardTitle));
       }
       days.add(group);
       previous = date;
@@ -92,51 +90,55 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 5,
           children: [
-            Text('活动记录', style: PrismTypography.serif(20, height: 1.2)),
+            Text('活动记录', style: PrismTypography.heading),
             label('按任务或操作查看修改、依据和可撤销的内容。', color: t.ink2, lines: null),
           ],
         ),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            _Filter(
-              '触发来源',
-              page?.triggers ?? {},
-              _trigger,
-              triggerLabel,
-              (v) => setState(() {
-                _trigger = v;
-                _limit = 24;
-              }),
-            ),
-            _Filter(
-              '对象类型',
-              page?.types ?? {},
-              _type,
-              objectLabel,
-              (v) => setState(() {
-                _type = v;
-                _limit = 24;
-              }),
-            ),
-            _Filter(
-              '结果状态',
-              page?.results ?? {},
-              _result,
-              resultLabel,
-              (v) => setState(() {
-                _result = v;
-                _limit = 24;
-              }),
-            ),
-            if (widget.workId != null)
-              PrismButton(
-                label: '全部活动',
-                style: PrismButtonStyle.secondary,
-                onPressed: () => context.go('/assistant?tab=ledger'),
+        SingleChildScrollView(
+          primary: false,
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              _Filter(
+                '触发来源',
+                page?.triggers ?? {},
+                _trigger,
+                triggerLabel,
+                (v) => setState(() {
+                  _trigger = v;
+                  _limit = 24;
+                }),
               ),
-          ],
+              _Filter(
+                '对象类型',
+                page?.types ?? {},
+                _type,
+                objectLabel,
+                (v) => setState(() {
+                  _type = v;
+                  _limit = 24;
+                }),
+              ),
+              _Filter(
+                '结果状态',
+                page?.results ?? {},
+                _result,
+                resultLabel,
+                (v) => setState(() {
+                  _result = v;
+                  _limit = 24;
+                }),
+              ),
+              if (widget.workId != null)
+                PrismButton(
+                  label: '全部活动',
+                  style: PrismButtonStyle.secondary,
+                  onPressed: () => context.go('/assistant?tab=ledger'),
+                ),
+            ],
+          ),
         ),
       ],
     );
@@ -185,14 +187,18 @@ class _Filter extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
             children: [
-              Text(name, style: PrismTypography.serif(16)),
+              Text(name, style: PrismTypography.section),
               for (final option in ['', ...choices])
                 HoverTile(
                   key: ValueKey('filter-$name-$option'),
                   onTap: () => Navigator.pop(c, option),
                   active: option == (selected ?? ''),
                   padding: const EdgeInsets.all(9),
-                  child: label(option.isEmpty ? '全部' : translate(option), size: 13, lines: null),
+                  child: label(
+                    option.isEmpty ? '全部' : translate(option),
+                    size: PrismSize.secondary,
+                    lines: null,
+                  ),
                 ),
             ],
           ),
@@ -275,15 +281,25 @@ class _GroupState extends ConsumerState<_Group> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 4,
         children: [
-          label('$actor  $heading', medium: true, size: 13, lines: _open ? null : 3),
-          label(info.where((v) => v.isNotEmpty).join(' · '), size: 11, color: t.ink2, lines: null),
+          label(
+            '$actor  $heading',
+            medium: true,
+            size: PrismSize.secondary,
+            lines: _open ? null : 3,
+          ),
+          label(
+            info.where((v) => v.isNotEmpty).join(' · '),
+            size: PrismSize.caption,
+            color: t.ink2,
+            lines: null,
+          ),
           if (!_open && (changes.length > 1 || sourceCount > 0))
             Container(
               decoration: context.surface(radius: 7, fill: t.subtle, stroke: Colors.transparent),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               child: label(
                 sourceCount > 0 ? '引用 $sourceCount 份原件 · 查看依据 ›' : '${changes.length} 项修改 · 查看依据 ›',
-                size: 11.5,
+                size: PrismSize.caption,
                 color: t.ink2,
                 lines: null,
               ),
@@ -304,15 +320,17 @@ class _GroupState extends ConsumerState<_Group> {
             children: [
               if (!slim)
                 Container(
-                  width: 25,
-                  height: 25,
+                  constraints: const BoxConstraints(minWidth: 25, minHeight: 25),
+                  padding: const EdgeInsets.all(3),
                   decoration: context.surface(radius: 7, fill: t.subtle),
                   child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
                     child: event.author == 'bot'
                         ? const PrismLogo(width: 13)
                         : label(
                             event.author == 'user' ? '我' : '系',
-                            size: 11,
+                            size: PrismSize.caption,
                             strong: true,
                             color: t.ink2,
                           ),
@@ -390,7 +408,7 @@ class _Detail extends StatelessWidget {
         children: [
           label(
             '${actorLabel(e.author)} · ${operationLabel(e.operation)} · ${resultLabel(e.result)} · ${dateTimeText(e.at)}',
-            size: 12.5,
+            size: PrismSize.secondary,
             medium: true,
             lines: null,
           ),
@@ -421,7 +439,10 @@ class _Detail extends StatelessWidget {
               ],
             ),
           if (e.operationId != null)
-            SelectableText('操作号 · ${e.operationId}', style: PrismTypography.ui(11, color: t.ink2)),
+            SelectableText(
+              '操作号 · ${e.operationId}',
+              style: PrismTypography.caption.copyWith(color: t.ink2),
+            ),
           for (final source in item.sources.entries)
             HoverTile(
               onTap: citationAction(context, source.key, source.value),
@@ -493,7 +514,7 @@ class _UndoDialogState extends ConsumerState<_UndoDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Text('核对撤销范围', style: PrismTypography.serif(17)),
+        Text('核对撤销范围', style: PrismTypography.section),
         if (conflicts.isNotEmpty) ...[
           label('已修改或版本冲突 · 保留不动', color: t.sigNeed, strong: true, lines: null),
           for (final c in conflicts)

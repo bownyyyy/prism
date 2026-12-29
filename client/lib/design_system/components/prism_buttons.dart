@@ -274,10 +274,8 @@ class PrismButton extends StatelessWidget {
                   child: Text(
                     label,
                     textAlign: TextAlign.center,
-                    style: PrismTypography.ui(
-                      compact ? 11.5 : 12,
-                      height: 1.25,
-                      weight: FontWeight.w500,
+                    style: PrismTypography.button.copyWith(
+                      fontSize: compact ? PrismSize.label.sp : null,
                       color: fg,
                     ),
                   ),

@@ -198,7 +198,11 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
               ),
         title: Padding(
           padding: const EdgeInsets.only(left: 8),
-          child: label(compact ? headline : '${shortDate(date)}  ·  $headline', color: t.ink3),
+          child: label(
+            compact ? headline : '${shortDate(date)}  ·  $headline',
+            color: t.ink3,
+            lines: null,
+          ),
         ),
         window: true,
         children: [
@@ -290,7 +294,7 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
                                       children: [
                                         label(
                                           source == null ? '摘录' : '摘录 · $source',
-                                          size: 11,
+                                          size: PrismSize.caption,
                                           color: t.ink2,
                                         ),
                                         Text(quote, style: PrismTypography.quote),
@@ -386,7 +390,7 @@ class _DateInputState extends State<_DateInput> {
     mainAxisSize: MainAxisSize.min,
     spacing: 12,
     children: [
-      Text('记录时间', style: PrismTypography.serif(17)),
+      Text('记录时间', style: PrismTypography.section),
       Field(controller: _day, hint: '年-月-日'),
       Field(controller: _time, hint: '时:分'),
       if (_error) const Text('请检查日期和时间。'),
@@ -427,7 +431,7 @@ class _QuoteInputState extends State<_QuoteInput> {
     mainAxisSize: MainAxisSize.min,
     spacing: 12,
     children: [
-      Text('摘录', style: PrismTypography.serif(17)),
+      Text('摘录', style: PrismTypography.section),
       Field(controller: _source, hint: '出处或页码'),
       Field(controller: _quote, hint: '原文', lines: 7, minLines: 3, style: PrismTypography.quote),
       Wrap(

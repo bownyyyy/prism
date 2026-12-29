@@ -63,7 +63,7 @@ class _ProposalState extends ConsumerState<Proposal> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 7,
                 children: [
-                  Text('选择要修改的安排', style: PrismTypography.serif(17)),
+                  Text('选择要修改的安排', style: PrismTypography.section),
                   for (final (i, slot) in _slots.indexed)
                     HoverTile(
                       onTap: () => Navigator.pop(c, i),

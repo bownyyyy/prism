@@ -31,7 +31,7 @@ class CollectionsHub extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(title, style: PrismTypography.serif(17)),
+            Text(title, style: PrismTypography.section),
             PrismButton(
               label: topic ? '新建主题' : '新建集合',
               leading: PrismIcons.plus,
@@ -59,9 +59,9 @@ class CollectionsHub extends ConsumerWidget {
               spacing: 12,
               children: [
                 dot(collectionColor(t, o.color, index), size: 9),
-                Expanded(child: label(o.title, lines: 2, size: 14, medium: true)),
+                Expanded(child: label(o.title, lines: null, size: PrismSize.body, medium: true)),
                 if (!context.narrow && wall(o.created) != null)
-                  label(shortDate(wall(o.created)!), color: t.ink2, size: 11),
+                  label(shortDate(wall(o.created)!), color: t.ink2, size: PrismSize.caption),
                 PrismIcon(PrismIcons.chevronRight, size: 14, color: t.ink3),
               ],
             ),
@@ -77,18 +77,21 @@ class CollectionsHub extends ConsumerWidget {
           label: '返回笔记库',
           onPressed: () => navigate(context, ref, '/notes'),
         ),
-        title: Text(
-          '集合与主题',
-          style: PrismTypography.serif(mobile ? 19 : 21),
-          overflow: TextOverflow.ellipsis,
-        ),
+        title: Text('集合与主题', style: PrismTypography.heading),
         children: [
-          PrismButton(
-            label: '扩展管理',
-            style: PrismButtonStyle.ghost,
-            leading: PrismIcons.settings,
-            onPressed: () => navigate(context, ref, extensionPath()),
-          ),
+          if (mobile && context.scale > 1.35)
+            PrismIconButton(
+              label: '扩展管理',
+              icon: PrismIcons.settings,
+              onPressed: () => navigate(context, ref, extensionPath()),
+            )
+          else
+            PrismButton(
+              label: '扩展管理',
+              style: PrismButtonStyle.ghost,
+              leading: PrismIcons.settings,
+              onPressed: () => navigate(context, ref, extensionPath()),
+            ),
         ],
       ),
       child: data == null
@@ -298,19 +301,35 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     final stacked = mobile || context.screenWidth < 1050 || context.scale > 1.18;
     final plugin = data.columns.firstOrNull;
     final month = wall(book.created)?.month;
-    final provenance = data.topic
-        ? '个人主题 · ${data.rows.length} 篇收录'
+    final (source, detail) = data.topic
+        ? ('个人主题', '${data.rows.length} 篇收录')
         : plugin != null
-        ? '含${plugin.label}自动计算扩展 · v${plugin.release}'
-        : '${book.author == 'bot' ? '由 AI 助手' : '由本人'}建立${month == null ? '' : '于 $month 月'} · 查看记录';
+        ? ('含${plugin.label}自动计算扩展', 'v${plugin.release}')
+        : (
+            '${book.author == 'bot' ? '由 AI 助手' : '由本人'}建立${month == null ? '' : '于 $month 月'}',
+            '查看记录',
+          );
     final pill = HoverTile(
       key: const ValueKey('provenance'),
       fill: t.subtle,
       stroke: t.line,
-      radius: 999,
+      radius: stacked && context.scale >= 1.3 ? 10 : 999,
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       onTap: plugin == null ? () => _history(data) : () => _go(extensionPath(plugin.plugin.id)),
-      child: label(provenance, color: t.ink2, size: 11),
+      child: data.topic || !stacked || context.scale < 1.3
+          ? label(
+              '$source · $detail',
+              color: t.ink2,
+              size: PrismSize.caption,
+              lines: stacked ? null : 2,
+            )
+          : Wrap(
+              spacing: 4,
+              children: [
+                label(source, color: t.ink2, size: PrismSize.caption, lines: null),
+                label('· $detail', color: t.ink2, size: PrismSize.caption, lines: null),
+              ],
+            ),
     );
     final title = Row(
       spacing: 10,
@@ -319,8 +338,8 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
         Flexible(
           child: Text(
             book.title,
-            style: PrismTypography.serif(mobile ? 20 : 21, height: 1.2),
-            maxLines: 1,
+            style: PrismTypography.heading,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -492,7 +511,7 @@ class _ViewTabs extends ConsumerWidget {
           final painter = TextPainter(
             text: TextSpan(
               text: v.title,
-              style: PrismTypography.ui(12, weight: FontWeight.w600),
+              style: PrismTypography.ui(PrismSize.label.sp, weight: FontWeight.w600),
             ),
             textScaler: MediaQuery.textScalerOf(context),
             textDirection: TextDirection.ltr,
@@ -541,9 +560,9 @@ class _ViewTabs extends ConsumerWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                for (final v in visible)
+                for (final (i, v) in visible.indexed)
                   Flexible(
-                    flex: extent(v).round(),
+                    flex: sizes[first + i].round(),
                     child: HoverTile(
                       key: ValueKey('view-${v.id}'),
                       onTap: () => pick(v.id),
@@ -554,7 +573,8 @@ class _ViewTabs extends ConsumerWidget {
                       padding: EdgeInsets.symmetric(vertical: mobile ? 9 : 4, horizontal: 8),
                       child: label(
                         v.title,
-                        size: 12,
+                        lines: 2,
+                        size: PrismSize.label,
                         strong: v.id == data.view.id,
                         height: 1.25,
                         color: v.id == data.view.id ? t.ink1 : t.ink2,

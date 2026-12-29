@@ -111,13 +111,13 @@ class _AccentPickerState extends ConsumerState<AccentPicker> {
                       color: t.accentSoft,
                       borderRadius: BorderRadius.circular(999),
                     ),
-                    child: label('选中状态', color: t.accentInk, strong: true, size: 11.5),
+                    child: label('选中状态', color: t.accentInk, strong: true, size: PrismSize.caption),
                   ),
                 ],
               ),
               label(
                 '预览文字对比度 ${ratio.toStringAsFixed(2)} : 1，明暗模式会分别调整。',
-                size: 11.5,
+                size: PrismSize.caption,
                 color: t.ink2,
                 lines: null,
               ),
@@ -164,7 +164,7 @@ class _ColorWheelState extends State<_ColorWheel> {
       mainAxisSize: MainAxisSize.min,
       spacing: 14,
       children: [
-        Text('自定义颜色', style: PrismTypography.serif(17)),
+        Text('自定义颜色', style: PrismTypography.section),
         LayoutBuilder(
           builder: (context, box) {
             final side = math.min(box.maxWidth, 195.0);

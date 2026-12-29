@@ -276,7 +276,7 @@ class GraphNode extends StatelessWidget {
                       Flexible(
                         child: label(
                           subtitle,
-                          size: 10.5,
+                          size: PrismSize.badge,
                           color: center
                               ? t.onPrimary.withValues(alpha: .75)
                               : contrary
@@ -293,13 +293,14 @@ class GraphNode extends StatelessWidget {
                   maxLines: compact ? 2 : 3,
                   overflow: TextOverflow.ellipsis,
                   style: compact && !center
-                      ? PrismTypography.ui(11, weight: FontWeight.w500, color: fg, height: 1.38)
+                      ? PrismTypography.ui(
+                          PrismSize.caption.sp,
+                          weight: FontWeight.w500,
+                          color: fg,
+                          height: 1.38,
+                        )
                       : PrismTypography.serif(
-                          compact
-                              ? 13
-                              : center
-                              ? 15.5
-                              : 13.5,
+                          center ? PrismSize.cardTitle.sp : PrismSize.secondary.sp,
                           color: fg,
                           height: 1.38,
                         ),
@@ -335,7 +336,7 @@ class _EdgePill extends StatelessWidget {
           'supports' => '支持经历',
           _ => relationName(kind),
         },
-        size: 10.5,
+        size: PrismSize.badge,
         strong: true,
         color: color,
       ),

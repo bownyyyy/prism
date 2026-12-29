@@ -115,9 +115,14 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                 spacing: 5,
                 children: [
                   Expanded(
-                    child: label('后台与已结束 · ${group.total}', size: 11.5, color: t.ink2, lines: null),
+                    child: label(
+                      '后台与已结束 · ${group.total}',
+                      size: PrismSize.caption,
+                      color: t.ink2,
+                      lines: null,
+                    ),
                   ),
-                  label(history ? '收起' : '展开 ›', color: t.ink2, size: 11.5),
+                  label(history ? '收起' : '展开 ›', color: t.ink2, size: PrismSize.caption),
                 ],
               ),
             ),
@@ -133,7 +138,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                   Expanded(
                     child: label(
                       tierNames[tier]!,
-                      size: 11,
+                      size: PrismSize.caption,
                       strong: true,
                       color: tier == WorkTier.ask ? t.sigNeed : t.ink2,
                       lines: null,
@@ -141,7 +146,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                   ),
                   label(
                     '${group.total}',
-                    size: 11,
+                    size: PrismSize.caption,
                     strong: true,
                     color: tier == WorkTier.ask ? t.sigNeed : t.ink2,
                   ),
@@ -202,7 +207,6 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                     key: const ValueKey('task-search'),
                     controller: _search,
                     leading: PrismIcon(PrismIcons.search, color: t.ink3, size: 13.5),
-                    size: 12,
                     fill: mobile ? t.subtle : t.pane,
                     hint: '搜索任务或问题…',
                     onChanged: (_) => setState(() {
@@ -337,18 +341,23 @@ class _QueueTile extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 workPill(w, tier),
-                if (!wait && stamp.isNotEmpty) label(stamp, color: t.ink3, size: 10.5),
+                if (!wait && stamp.isNotEmpty) label(stamp, color: t.ink3, size: PrismSize.badge),
               ],
             ),
             label(
               ask ? w.question!.trim() : workTitle(w),
-              size: 13,
+              size: PrismSize.secondary,
               medium: true,
               lines: context.scale >= 1.3 ? null : 2,
               height: 1.38,
             ),
             if (subtitle != null && (!context.handset || ask || wait && w.wakeAt == null))
-              label(subtitle, size: 11, color: t.ink2, lines: context.scale >= 1.3 ? null : 2),
+              label(
+                subtitle,
+                size: PrismSize.caption,
+                color: t.ink2,
+                lines: context.scale >= 1.3 ? null : 2,
+              ),
           ],
         ),
       ),

@@ -149,8 +149,13 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
             Row(
               spacing: 8,
               children: [
-                Expanded(child: Text(group.key, style: PrismTypography.serif(14, height: 1.25))),
-                label('$active / ${group.value.length}', size: 11, color: t.ink2),
+                Expanded(
+                  child: Text(
+                    group.key,
+                    style: PrismTypography.serif(PrismSize.body.sp, height: 1.25),
+                  ),
+                ),
+                label('$active / ${group.value.length}', size: PrismSize.caption, color: t.ink2),
               ],
             ),
             Divider(height: 1, thickness: context.hairline, color: t.line),
@@ -163,8 +168,8 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 1,
                       children: [
-                        label(entry.value.$1, size: 12.5, medium: true, lines: null),
-                        label(entry.value.$2, size: 11, color: t.ink2, lines: null),
+                        label(entry.value.$1, size: PrismSize.secondary, medium: true, lines: null),
+                        label(entry.value.$2, size: PrismSize.caption, color: t.ink2, lines: null),
                       ],
                     ),
                   ),
@@ -185,7 +190,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
       mainAxisSize: MainAxisSize.min,
       spacing: 9,
       children: [
-        Flexible(child: label(name, size: 12, medium: true, lines: null)),
+        Flexible(child: label(name, size: PrismSize.label, medium: true, lines: null)),
         PrismSwitch(
           key: ValueKey(key),
           label: name,
@@ -214,7 +219,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 4,
                 children: [
-                  Text('权限与工具', style: PrismTypography.serif(20, height: 1.2)),
+                  Text('权限与工具', style: PrismTypography.serif(PrismSize.heading.sp, height: 1.2)),
                   label(
                     '${rules.isNotEmpty ? '自定义例外 · ${rules.length} 条' : '默认权限'} · 自动保存 · v${policy?.v ?? 0}',
                     color: t.ink2,
@@ -278,7 +283,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text('访问例外', style: PrismTypography.serif(14)),
+                    Text('访问例外', style: PrismTypography.body),
                     PrismButton(
                       key: const ValueKey('new-exception'),
                       label: '添加例外',
@@ -288,7 +293,12 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
                     ),
                   ],
                 ),
-                label('多条例外重叠时按最严格的一条执行。仅本机资料始终保留在本机。', size: 11.5, color: t.ink2, lines: null),
+                label(
+                  '多条例外重叠时按最严格的一条执行。仅本机资料始终保留在本机。',
+                  size: PrismSize.caption,
+                  color: t.ink2,
+                  lines: null,
+                ),
                 if (rules.isNotEmpty)
                   Wrap(
                     spacing: 8,
@@ -339,7 +349,7 @@ class _RuleTag extends ConsumerWidget {
             ),
             child: label(
               _modes[rule['mode']] ?? '受限',
-              size: 10.5,
+              size: PrismSize.badge,
               color: ro ? t.sigNeed : t.sigErr,
               strong: true,
             ),
@@ -449,8 +459,8 @@ class _RuleEditState extends ConsumerState<_RuleEdit> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Text(o == null ? '添加访问例外' : '编辑访问例外', style: PrismTypography.serif(17)),
-        if (o != null) label(ruleTitle(ref, o), size: 12, color: t.ink2, lines: null),
+        Text(o == null ? '添加访问例外' : '编辑访问例外', style: PrismTypography.section),
+        if (o != null) label(ruleTitle(ref, o), size: PrismSize.label, color: t.ink2, lines: null),
         if (o?['recovery'] != true) ...[
           Wrap(
             spacing: 6,
@@ -510,7 +520,7 @@ class _RuleEditState extends ConsumerState<_RuleEdit> {
               child: label(
                 item == null ? '选择${_scopes[_scope]}…' : objectTitle(item),
                 lines: null,
-                size: 13,
+                size: PrismSize.secondary,
               ),
             ),
           Wrap(

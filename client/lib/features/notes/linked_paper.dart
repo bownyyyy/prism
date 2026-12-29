@@ -138,7 +138,7 @@ class _LinkedPaperState extends ConsumerState<LinkedPaper> {
                       hint: '正文',
                       minLines: 5,
                       lines: 30,
-                      style: PrismTypography.body,
+                      style: PrismTypography.reading,
                     ),
                     if (stale) label('资料已更新，请复制手改内容后重新打开。', lines: null, color: t.sigNeed),
                     Align(
@@ -152,9 +152,10 @@ class _LinkedPaperState extends ConsumerState<LinkedPaper> {
                   ] else ...[
                     Text(objectTitle(o), style: PrismTypography.title),
                     if (o.text.isNotEmpty && o.text != objectTitle(o))
-                      SelectableText(o.text, style: PrismTypography.body),
+                      SelectableText(o.text, style: PrismTypography.reading),
                     if (o is ArtifactObject && o.kind == 'plan') ...[
-                      for (final slot in o.slots) label(slot.title, lines: null, size: 14),
+                      for (final slot in o.slots)
+                        label(slot.title, lines: null, size: PrismSize.body),
                       PrismButton(label: '在今日查看安排', onPressed: () => context.go('/today')),
                     ],
                     if (o.data['exception'] case final String text when text.isNotEmpty)

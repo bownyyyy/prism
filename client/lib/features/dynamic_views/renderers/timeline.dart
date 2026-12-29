@@ -73,7 +73,7 @@ class _TimelineViewState extends State<TimelineView> {
                       if (start)
                         Padding(
                           padding: EdgeInsets.fromLTRB(0, i == 0 ? 2 : 23, 0, 10),
-                          child: Text(month, style: PrismTypography.serif(16)),
+                          child: Text(month, style: PrismTypography.section),
                         ),
                       IntrinsicHeight(
                         child: Row(

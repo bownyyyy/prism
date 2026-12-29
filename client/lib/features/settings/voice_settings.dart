@@ -128,7 +128,7 @@ class _VoiceSettingsState extends ConsumerState<VoiceSettings> {
             label(
               '录音直接发送至讯飞开放平台识别，文字先落入草稿确认；本机配置仅加密存于当前设备，不同步、不导出。',
               color: t.ink2,
-              size: 12.5,
+              size: PrismSize.secondary,
               lines: null,
             ),
             if (_network != null)

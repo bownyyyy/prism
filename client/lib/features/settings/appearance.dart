@@ -23,13 +23,14 @@ class AppearancePage extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
       children: [
+        const _FontSizeSection(),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           spacing: 12,
           runSpacing: 7,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('显示模式', style: PrismTypography.serif(15)),
+            Text('显示模式', style: PrismTypography.section),
             LayoutBuilder(
               builder: (context, box) => Segments(
                 items: const ['跟随系统', '浅色', '深色'],
@@ -54,8 +55,8 @@ class AppearancePage extends ConsumerWidget {
                 runSpacing: 5,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text('色彩比例', style: PrismTypography.serif(14.5)),
-                  label('让照片、文字与状态自然突出', size: 11.5, color: t.ink3, lines: null),
+                  Text('色彩比例', style: PrismTypography.section),
+                  label('让照片、文字与状态自然突出', size: PrismSize.caption, color: t.ink3, lines: null),
                 ],
               ),
               ClipRRect(
@@ -98,12 +99,16 @@ class AppearancePage extends ConsumerWidget {
                         children: [
                           TextSpan(
                             text: item.$1,
-                            style: PrismTypography.ui(12, weight: FontWeight.w600, color: t.ink1),
+                            style: PrismTypography.ui(
+                              PrismSize.label.sp,
+                              weight: FontWeight.w600,
+                              color: t.ink1,
+                            ),
                           ),
                           if (!context.narrow)
                             TextSpan(
                               text: '（${item.$2}）',
-                              style: PrismTypography.ui(12, color: t.ink2),
+                              style: PrismTypography.ui(PrismSize.label.sp, color: t.ink2),
                             ),
                         ],
                       ),
@@ -122,9 +127,9 @@ class AppearancePage extends ConsumerWidget {
               builder: (context, box) {
                 final columns = box.maxWidth >= 705 * context.scale
                     ? 5
-                    : box.maxWidth >= 480
+                    : box.maxWidth >= 480 * context.scale
                     ? 3
-                    : box.maxWidth >= 270
+                    : box.maxWidth >= 255 * context.scale
                     ? 2
                     : 1;
                 final width = (box.maxWidth - (columns - 1) * 10) / columns;
@@ -162,7 +167,7 @@ class AppearancePage extends ConsumerWidget {
                 ? Container(
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                     decoration: context.surface(fill: t.accentSoft, stroke: t.accent, radius: 999),
-                    child: label('正在使用', size: 11, color: t.accentInk, medium: true),
+                    child: label('正在使用', size: PrismSize.caption, color: t.accentInk, medium: true),
                   )
                 : null,
             children: const [AccentPicker()],
@@ -225,7 +230,7 @@ class AppearancePage extends ConsumerWidget {
             ],
           ),
         ),
-        const SettingsColumns(_SurfacePreview(), _TypePreview()),
+        const _SurfacePreview(),
       ],
     );
   }
@@ -257,7 +262,7 @@ class _PrecisionRow extends ConsumerWidget {
             unawaited(ref.read(reminderStateProvider.notifier).refresh(requestPermission: true)),
         child: label(
           title,
-          size: 11.5,
+          size: PrismSize.caption,
           color: precision == ReminderPrecision.exact ? t.sigOk : t.ink2,
         ),
       ),
@@ -300,8 +305,8 @@ class _SurfacePreview extends StatelessWidget {
                           height: 32,
                           decoration: context.surface(fill: surface, stroke: t.line2, radius: 7),
                         ),
-                        label(name, size: 11, medium: true),
-                        label(hexOf(surface), size: 10, color: t.ink2),
+                        label(name, size: PrismSize.caption, medium: true),
+                        label(hexOf(surface), size: PrismSize.badge, color: t.ink2),
                         Container(
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           decoration: context.surface(radius: 7, fill: t.elevated),
@@ -309,7 +314,7 @@ class _SurfacePreview extends StatelessWidget {
                             spacing: 5,
                             children: [
                               dot(signal, size: 8),
-                              label(meaning, size: 10.5, medium: true, lines: null),
+                              label(meaning, size: PrismSize.badge, medium: true, lines: null),
                             ],
                           ),
                         ),
@@ -325,65 +330,218 @@ class _SurfacePreview extends StatelessWidget {
   }
 }
 
-/// Static specimen from the settings board. No personal note is fetched or
-/// created when previewing type, neutral actions and accent states.
-class _TypePreview extends StatelessWidget {
-  const _TypePreview();
+class _FontSizeSection extends ConsumerWidget {
+  const _FontSizeSection();
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = context.prism;
-    return SettingsBox(
-      '字体层次与按钮预览',
+    final p = ref.watch(preferencesProvider);
+    final prefs = ref.read(preferencesProvider.notifier);
+    final follow = p.followSystemFontSize;
+    final percent = (context.scale * 100).round();
+    const steps = FontPreset.values;
+    final nearest = steps.reduce(
+      (a, b) => (a.percent - percent).abs() <= (b.percent - percent).abs() ? a : b,
+    );
+    final active = follow ? nearest : p.fontPreset;
+
+    void choose(FontPreset step) {
+      if (!follow && p.fontPreset == step) return;
+      unawaited(
+        attempt(context, () => prefs.change(followSystemFontSize: false, fontPreset: step)),
+      );
+    }
+
+    final controls = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
       children: [
-        Container(
-          decoration: BoxDecoration(color: t.subtle, borderRadius: BorderRadius.circular(10)),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 9,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 6,
+          children: [
+            Text('字体大小', style: PrismTypography.section),
+            label(
+              follow ? '系统 · $percent%' : '${active.label} · $percent%',
+              size: PrismSize.caption,
+              medium: true,
+              color: t.accentInk,
+              key: const ValueKey('font-percent'),
+            ),
+          ],
+        ),
+        Row(
+          spacing: 10,
+          children: [
+            Expanded(child: label('跟随系统字体大小', size: PrismSize.secondary, lines: null)),
+            PrismSwitch(
+              key: const ValueKey('font-follow'),
+              label: '跟随系统字体大小',
+              value: follow,
+              onChanged: (value) =>
+                  unawaited(attempt(context, () => prefs.change(followSystemFontSize: value))),
+            ),
+          ],
+        ),
+        LayoutBuilder(
+          builder: (context, bounds) => Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                decoration: BoxDecoration(
-                  border: Border(left: BorderSide(color: t.sigQuote, width: 2)),
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  thumbColor: t.accent,
+                  activeTrackColor: t.accent,
+                  inactiveTrackColor: t.line2,
+                  activeTickMarkColor: t.pane,
+                  inactiveTickMarkColor: t.ink3,
+                  overlayColor: t.accentSoft,
+                  showValueIndicator: ShowValueIndicator.never,
                 ),
-                padding: const EdgeInsets.only(left: 11),
-                child: Text(
-                  '走得慢一点，才能看见路旁的东西。',
-                  style: PrismTypography.serif(15.5, weight: FontWeight.w500, height: 1.65),
+                child: SizedBox(
+                  height: context.handset ? 44 : 32,
+                  child: Slider(
+                    key: const ValueKey('font-slider'),
+                    value: active.index.toDouble(),
+                    max: steps.length - 1.0,
+                    divisions: steps.length - 1,
+                    padding: EdgeInsets.symmetric(horizontal: bounds.maxWidth / (2 * steps.length)),
+                    semanticFormatterCallback: (v) {
+                      final step = steps[v.round()];
+                      return '${step.label} ${step.percent}%';
+                    },
+                    onChanged: (v) => choose(steps[v.round()]),
+                  ),
                 ),
               ),
-              label('可我也有过相反的体验，骑车过桥时风扑过来，反而记得特别清楚。', size: 13.5, height: 1.72, lines: null),
-              Container(
-                decoration: BoxDecoration(border: Border(top: context.edge)),
-                padding: const EdgeInsets.only(top: 7),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    for (final (name, fill, ink) in [
-                      ('主要操作', t.primary, t.onPrimary),
-                      ('强调状态', t.accentSoft, t.accentInk),
-                      ('次要按钮', t.pane, t.ink1),
-                    ])
-                      Container(
-                        decoration: context.surface(radius: 7, fill: fill),
-                        padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 11),
-                        child: label(
-                          name,
-                          size: 11.5,
-                          strong: true,
-                          color: ink,
-                          height: 1.2,
-                          lines: null,
-                        ),
+              Row(
+                children: [
+                  for (final step in steps)
+                    Expanded(
+                      child: PrismPressable(
+                        key: ValueKey('font-${step.name}'),
+                        selected: !follow && active == step,
+                        label: '${step.label} ${step.percent}%',
+                        onPressed: () => choose(step),
+                        builder: (context, state) {
+                          final selected = !follow && active == step;
+                          return Container(
+                            constraints: const BoxConstraints(minHeight: 32),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? t.accentSoft
+                                  : state == PrismInteraction.hovered
+                                  ? t.hover
+                                  : null,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: label(
+                              step.label,
+                              size: PrismSize.caption,
+                              strong: selected,
+                              color: selected ? t.accentInk : t.ink2,
+                              align: TextAlign.center,
+                              lines: null,
+                            ),
+                          );
+                        },
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ],
           ),
         ),
       ],
+    );
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: context.surface(radius: 12),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Keep the slider mounted under the pointer as the font changes.
+          if (box.maxWidth >= 760) {
+            return Row(
+              spacing: 24,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 4, child: controls),
+                const Expanded(flex: 5, child: _TypePreview()),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [controls, const _TypePreview()],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Same type styles and inherited scaler as a real note and conversation.
+/// The sample is local and never reads personal content.
+class _TypePreview extends StatelessWidget {
+  const _TypePreview();
+  @override
+  Widget build(BuildContext context) {
+    final t = context.prism;
+    return Container(
+      key: const ValueKey('font-preview'),
+      decoration: BoxDecoration(color: t.subtle, borderRadius: BorderRadius.circular(10)),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 7,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 3,
+            children: [
+              Text('沿河散步', style: PrismTypography.heading),
+              label('预览 · 17:30', size: PrismSize.caption, color: t.ink2),
+            ],
+          ),
+          Container(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: t.sigQuote, width: 2)),
+            ),
+            padding: const EdgeInsets.only(left: 10),
+            child: Text('走得慢一点，才能看见路旁的东西。', style: PrismTypography.quote),
+          ),
+          Text(
+            '今天绕了远路，发现桥边的桂花开了。',
+            style: PrismTypography.chat,
+            key: const ValueKey('font-preview-body'),
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                decoration: context.surface(radius: 8, fill: t.primary),
+                padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 11),
+                child: Text('存为笔记', style: PrismTypography.button.copyWith(color: t.onPrimary)),
+              ),
+              Container(
+                decoration: context.surface(radius: 999, fill: t.accentSoft),
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 9),
+                child: label('散步', color: t.accentInk, medium: true),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -433,9 +591,9 @@ class _AccentCard extends StatelessWidget {
               size: 24,
               halo: accent == PrismAccents.mono && t.isDark ? t.line2 : null,
             ),
-            label(accent.label, size: 12.5, strong: true),
+            label(accent.label, size: PrismSize.secondary, strong: true, lines: null),
             if (!context.handset && context.scale <= 1.45)
-              label(description, size: 11, color: t.ink3, lines: 2),
+              label(description, size: PrismSize.caption, color: t.ink3, lines: 2),
           ],
         ),
       ),

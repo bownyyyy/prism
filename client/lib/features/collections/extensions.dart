@@ -127,7 +127,7 @@ class _ExtensionsScreenState extends ConsumerState<ExtensionsScreen> {
                                 child: label(
                                   extensionTypes[item.type] ?? objectLabel(item.type),
                                   strong: true,
-                                  size: 11,
+                                  size: PrismSize.caption,
                                   color: t.ink2,
                                 ),
                               ),
@@ -142,11 +142,20 @@ class _ExtensionsScreenState extends ConsumerState<ExtensionsScreen> {
                                 children: [
                                   dot(item.status == 'active' ? t.ink2 : t.line2, size: 6),
                                   Expanded(
-                                    child: label(item.title, lines: 2, size: 13, medium: true),
+                                    child: label(
+                                      item.title,
+                                      lines: 2,
+                                      size: PrismSize.secondary,
+                                      medium: true,
+                                    ),
                                   ),
                                   if (item.status != 'active')
-                                    label(_status(item.status), size: 10.5, color: t.ink2),
-                                  label('v${item.version}', size: 11, color: t.ink2),
+                                    label(
+                                      _status(item.status),
+                                      size: PrismSize.badge,
+                                      color: t.ink2,
+                                    ),
+                                  label('v${item.version}', size: PrismSize.caption, color: t.ink2),
                                 ],
                               ),
                             ),
@@ -169,9 +178,9 @@ class _ExtensionsScreenState extends ConsumerState<ExtensionsScreen> {
               label: detail ? '返回扩展列表' : '返回集合',
               onPressed: () => navigate(context, ref, detail ? extensionPath() : '/collections'),
             ),
-            title: Text('扩展管理', style: PrismTypography.serif(21), overflow: TextOverflow.ellipsis),
+            title: Text('扩展管理', style: PrismTypography.heading, overflow: TextOverflow.ellipsis),
             children: [
-              if (!detail) label('${ordered.length} 项', size: 12, color: t.ink2),
+              if (!detail) label('${ordered.length} 项', size: PrismSize.label, color: t.ink2),
               if (!detail) const SizedBox(width: 10),
             ],
           ),
@@ -280,7 +289,7 @@ class _ExtensionInspectorState extends ConsumerState<_ExtensionInspector> {
           spacing: 10,
           runSpacing: 10,
           children: [
-            Text(item.title, style: PrismTypography.serif(20)),
+            Text(item.title, style: PrismTypography.heading),
             Row(
               mainAxisSize: MainAxisSize.min,
               spacing: 9,
@@ -397,7 +406,7 @@ class _ExtensionInspectorState extends ConsumerState<_ExtensionInspector> {
           decoration: context.surface(fill: t.subtle, radius: 11),
           child: SelectableText(
             result.source,
-            style: PrismTypography.ui(12.5, height: 1.7, color: t.ink1),
+            style: PrismTypography.ui(PrismSize.secondary.sp, height: 1.7, color: t.ink1),
           ),
         ),
       ],

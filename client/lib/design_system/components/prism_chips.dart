@@ -42,7 +42,11 @@ class PrismStatusPill extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              style: PrismTypography.metric(10.5, weight: FontWeight.w600, color: ink),
+              style: PrismTypography.metric(
+                PrismSize.badge.sp,
+                weight: FontWeight.w600,
+                color: ink,
+              ),
             ),
           ),
         ],
@@ -111,7 +115,7 @@ class PrismFilterChip extends StatelessWidget {
               child: Text(
                 label,
                 style: PrismTypography.ui(
-                  11,
+                  PrismSize.label.sp,
                   weight: selected ? FontWeight.w600 : FontWeight.w400,
                   color: state == PrismInteraction.disabled ? t.ink3 : ink,
                 ),

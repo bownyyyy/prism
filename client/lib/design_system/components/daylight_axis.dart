@@ -65,8 +65,8 @@ class DaylightAxis extends StatelessWidget {
     }
 
     final scale = MediaQuery.textScalerOf(context);
-    final labelWidth = (34 * scale.scale(10.5) / 10.5).ceilToDouble();
-    final rowHeight = (scale.scale(11) * 1.5).ceilToDouble();
+    final labelWidth = (3.25 * scale.scale(PrismSize.badge.sp)).ceilToDouble();
+    final rowHeight = (scale.scale(PrismSize.caption.sp) * 1.5).ceilToDouble();
     final start = labelWidth + 10;
     final end = start + spine + 10;
     return ConstrainedBox(
@@ -91,7 +91,11 @@ class DaylightAxis extends StatelessWidget {
                       child: Text(
                         hour,
                         maxLines: 1,
-                        style: PrismTypography.metric(10.5, weight: FontWeight.w400, color: t.ink3),
+                        style: PrismTypography.metric(
+                          PrismSize.badge.sp,
+                          weight: FontWeight.w400,
+                          color: t.ink3,
+                        ),
                       ),
                     ),
                   ),
@@ -148,7 +152,7 @@ class DaylightAxis extends StatelessWidget {
                         '现在 $now',
                         maxLines: 1,
                         style: PrismTypography.metric(
-                          11,
+                          PrismSize.caption.sp,
                           weight: FontWeight.w600,
                           color: t.accentInk,
                         ),

@@ -170,18 +170,23 @@ class _MainComposerState extends ConsumerState<MainComposer> {
                         canRequestFocus: !draft.busy,
                         minLines: 1,
                         maxLines: 4,
-                        style: PrismTypography.ui(13.5, color: t.ink1, height: 1.6),
+                        style: PrismTypography.input.copyWith(color: t.ink1),
                         keyboardType: TextInputType.multiline,
                         textInputAction: TextInputAction.newline,
                         decoration: InputDecoration.collapsed(
-                          hintText: draft.local ? '写一条仅存本机的笔记…' : '输入消息，或点右下角语音…',
-                          hintStyle: PrismTypography.ui(12.5, color: t.ink3),
+                          hintText: context.scale > 1.15
+                              ? (draft.local ? '仅本机笔记…' : '输入消息…')
+                              : draft.local
+                              ? '写一条仅存本机的笔记…'
+                              : '输入消息，或点右下角语音…',
+                          hintStyle: PrismTypography.input.copyWith(color: t.ink3),
                         ),
                       ),
                     ),
                   ),
                   if (!expanded)
                     HoverTile(
+                      touch: true,
                       onTap: draft.busy ? null : () => focusEditor(_focus),
                       padding: const EdgeInsets.all(5),
                       child: label('存笔记', medium: true, color: t.ink2),

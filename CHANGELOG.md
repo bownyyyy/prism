@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Settings → Appearance now previews font size as you adjust it. Follow the system or choose one of five sizes from 90% to 150%. Prism remembers your choice on this device.
+
+### Changed
+- Larger Android text makes conversations and notes easier to read. Windows keeps compact controls with clearer titles, body text and captions.
+- Navigation, editors, collections and dialogs now adapt to larger text on Android and Windows, including accessibility sizes up to 200%.
+
 ## [2.1.2] - 2026-12-29
 
 ### Fixed

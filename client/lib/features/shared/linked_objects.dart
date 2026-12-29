@@ -147,9 +147,7 @@ class _ObjectPickerState extends ConsumerState<_ObjectPicker> {
       children: [
         Row(
           children: [
-            Expanded(
-              child: Text('选择${objectLabel(widget.scope)}', style: PrismTypography.serif(17)),
-            ),
+            Expanded(child: Text('选择${objectLabel(widget.scope)}', style: PrismTypography.section)),
             PrismIconButton(
               icon: PrismIcons.close,
               label: '关闭',
@@ -193,9 +191,9 @@ class _ObjectPickerState extends ConsumerState<_ObjectPicker> {
                   child: Row(
                     spacing: 10,
                     children: [
-                      label(objectLabel(o.type), color: t.ink2, size: 11),
-                      Expanded(child: label(o.title, size: 13, lines: 2)),
-                      label('v${o.ref.v}', color: t.ink3, size: 11),
+                      label(objectLabel(o.type), color: t.ink2, size: PrismSize.caption),
+                      Expanded(child: label(o.title, size: PrismSize.secondary, lines: 2)),
+                      label('v${o.ref.v}', color: t.ink3, size: PrismSize.caption),
                     ],
                   ),
                 );

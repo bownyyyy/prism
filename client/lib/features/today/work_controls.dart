@@ -33,7 +33,7 @@ class NeedBanner extends ConsumerWidget {
           ? const EdgeInsets.symmetric(horizontal: 9, vertical: 4)
           : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: pill
-          ? label('$count 待答 ›', size: 11, strong: true, color: t.sigNeed)
+          ? label('$count 待答 ›', size: PrismSize.caption, strong: true, color: t.sigNeed)
           : Row(
               spacing: 10,
               children: [
@@ -45,15 +45,17 @@ class NeedBanner extends ConsumerWidget {
                     children: [
                       label(
                         '等我回答 · ${w.goal ?? '助手提问'}  (v${w.v})',
-                        size: 10.5,
+                        size: PrismSize.badge,
                         strong: true,
                         color: t.sigNeed,
                       ),
                       Text(
                         w.question!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: PrismTypography.serif(12.5, weight: FontWeight.w500, height: 1.4),
+                        style: PrismTypography.serif(
+                          PrismSize.secondary.sp,
+                          weight: FontWeight.w500,
+                          height: 1.4,
+                        ),
                       ),
                     ],
                   ),
@@ -64,7 +66,7 @@ class NeedBanner extends ConsumerWidget {
                   child: label(
                     // Preserve one full-width space at every system font scale.
                     pending ? '待同步' : '去回答 \u3000',
-                    size: 11.5,
+                    size: PrismSize.caption,
                     color: t.sigNeed,
                     strong: true,
                   ),
@@ -186,7 +188,7 @@ class _WorkInputState extends ConsumerState<_WorkInput> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Text(w.question ?? '补充要求', style: PrismTypography.serif(16)),
+        Text(w.question ?? '补充要求', style: PrismTypography.section),
         Field(
           autofocus: true,
           controller: _text,

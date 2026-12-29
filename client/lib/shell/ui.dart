@@ -25,7 +25,11 @@ export 'package:prism_client/design_system/prism_typography.dart';
 
 extension ScreenLayout on BuildContext {
   double get screenWidth => MediaQuery.sizeOf(this).width;
-  double get scale => MediaQuery.textScalerOf(this).scale(12) / 12;
+  double get scale {
+    final size = PrismSize.body.sp;
+    return MediaQuery.textScalerOf(this).scale(size) / size;
+  }
+
   bool get handset =>
       screenWidth < 600 &&
       (Theme.of(this).platform == TargetPlatform.android ||
@@ -61,7 +65,7 @@ DateTime? wall(String? time) => DateTime.tryParse(time ?? '')?.toLocal();
 
 Text label(
   String value, {
-  double size = 12,
+  PrismSize size = PrismSize.label,
   Color? color,
   bool strong = false,
   bool medium = false,
@@ -76,7 +80,7 @@ Text label(
   overflow: lines == null ? null : TextOverflow.ellipsis,
   textAlign: align,
   style: PrismTypography.ui(
-    size,
+    size.sp,
     color: color,
     height: height,
     weight: strong
@@ -232,7 +236,6 @@ class Field extends StatelessWidget {
     this.autofocus = false,
     this.lines = 1,
     this.minLines = 1,
-    this.size = 13,
     this.leading,
     this.end,
     this.active = true,
@@ -250,7 +253,6 @@ class Field extends StatelessWidget {
   final ValueChanged<String>? onChanged, onSubmitted;
   final bool autofocus, active, hide, embedded;
   final int lines, minLines;
-  final double size;
   final Widget? leading, end;
   final TextInputType? type;
   final TextInputAction? action;
@@ -264,7 +266,7 @@ class Field extends StatelessWidget {
       borderSide: BorderSide(color: color, width: context.hairline),
       borderRadius: BorderRadius.circular(9),
     );
-    final base = style ?? PrismTypography.ui(size, color: t.ink1);
+    final base = style ?? PrismTypography.input.copyWith(color: t.ink1);
     return TextField(
       controller: controller,
       focusNode: focus,
@@ -318,14 +320,14 @@ class Segments extends StatelessWidget {
     required this.index,
     required this.onSelect,
     this.expand = false,
-    this.fontSize = 12,
+    this.fontSize = PrismSize.label,
     this.inverse = false,
   });
   final List<String> items;
   final int index;
   final ValueChanged<int> onSelect;
   final bool expand, inverse;
-  final double fontSize;
+  final PrismSize fontSize;
   @override
   Widget build(BuildContext context) {
     final t = context.prism;
@@ -333,7 +335,7 @@ class Segments extends StatelessWidget {
       final active = i == index;
       final highlight = (1 - (i - position).abs()).clamp(0.0, 1.0);
       final child = PrismPressable(
-        touchTarget: false,
+        touchTarget: context.handset,
         radius: 6,
         selected: active,
         onPressed: () {
@@ -359,7 +361,7 @@ class Segments extends StatelessWidget {
             size: fontSize,
             color: Color.lerp(t.ink2, inverse ? t.onPrimary : t.ink1, highlight),
             height: 1.25,
-            lines: expand ? 2 : 1,
+            lines: expand ? null : 1,
             align: TextAlign.center,
           ),
         ),
@@ -582,7 +584,7 @@ class PaneBar extends ConsumerWidget {
       onPanStart: host == null ? null : (_) => unawaited(host.startDrag()),
       onDoubleTap: host == null ? null : () => unawaited(host.toggleMaximize()),
       child: Container(
-        constraints: BoxConstraints(minHeight: context.handset ? 46 : height),
+        constraints: BoxConstraints(minHeight: context.handset ? math.max(46, height) : height),
         padding:
             padding ?? EdgeInsets.only(left: leading == null ? 16 : 6, right: showWindow ? 8 : 12),
         decoration: BoxDecoration(border: divider ? Border(bottom: context.edge) : null),
@@ -740,7 +742,7 @@ class NoticeView extends StatelessWidget {
           Text(
             title,
             textAlign: TextAlign.center,
-            style: PrismTypography.serif(16, color: context.prism.ink2),
+            style: PrismTypography.serif(PrismSize.section.sp, color: context.prism.ink2),
           ),
           if (detail != null)
             label(detail!, lines: null, align: TextAlign.center, color: context.prism.ink3),
@@ -815,8 +817,8 @@ Future<bool> confirmChoice(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 14,
           children: [
-            Text(title, style: PrismTypography.serif(17)),
-            label(detail, color: c.prism.ink2, size: 13, lines: null),
+            Text(title, style: PrismTypography.section),
+            label(detail, color: c.prism.ink2, size: PrismSize.secondary, lines: null),
             Wrap(
               alignment: WrapAlignment.end,
               spacing: 8,
@@ -856,8 +858,8 @@ Future<void> contextMenu(
       for (final name in items.keys)
         PopupMenuItem<String>(
           value: name,
-          height: 33,
-          child: label(name, size: 12.5, color: t.ink1),
+          height: context.handset ? 44 : 33,
+          child: label(name, size: PrismSize.secondary, color: t.ink1, lines: null),
         ),
     ],
   );

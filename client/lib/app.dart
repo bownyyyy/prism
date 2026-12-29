@@ -134,6 +134,9 @@ class PrismApp extends ConsumerWidget {
     }
     final accent = ref.watch(preferencesProvider.select((p) => p.accent));
     final mode = ref.watch(preferencesProvider.select((p) => p.mode));
+    final (followSystem, preset) = ref.watch(
+      preferencesProvider.select((p) => (p.followSystemFontSize, p.fontPreset)),
+    );
     final light = PrismTokens.light(accents: accent);
     final dark = PrismTokens.dark(accents: accent);
     final night =
@@ -154,44 +157,50 @@ class PrismApp extends ConsumerWidget {
       scrollBehavior: const _PrismScrollBehavior(),
       builder: (context, child) {
         final foreground = context.prism.isDark ? Brightness.light : Brightness.dark;
-        return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            systemNavigationBarColor: Colors.transparent,
-            systemNavigationBarDividerColor: Colors.transparent,
-            statusBarIconBrightness: foreground,
-            systemNavigationBarIconBrightness: foreground,
-            systemNavigationBarContrastEnforced: false,
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            textScaler: preset.resolve(followSystem: followSystem, system: media.textScaler),
           ),
-          child: _Foreground(
-            child: Actions(
-              actions: {
-                // TextFieldTapRegion excludes the editor, its padding and
-                // selection handles. This also covers short, non-scrolling
-                // conversations and root dialogs without a drag recognizer.
-                if (context.handset)
-                  EditableTextTapOutsideIntent: CallbackAction<EditableTextTapOutsideIntent>(
-                    onInvoke: (intent) {
-                      intent.focusNode.unfocus();
-                      return null;
-                    },
-                  ),
-              },
-              child: NotificationListener<ScrollStartNotification>(
-                onNotification: (event) {
-                  // A short sheet of paper can start a drag but never emit
-                  // ScrollUpdateNotification because its offset stays zero.
-                  if (context.handset &&
-                      event.dragDetails != null &&
-                      event.metrics.axis == Axis.vertical &&
-                      FocusManager.instance.primaryFocus?.context
-                              ?.findAncestorStateOfType<EditableTextState>() !=
-                          null) {
-                    dismissEditor();
-                  }
-                  return false;
+          child: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarDividerColor: Colors.transparent,
+              statusBarIconBrightness: foreground,
+              systemNavigationBarIconBrightness: foreground,
+              systemNavigationBarContrastEnforced: false,
+            ),
+            child: _Foreground(
+              child: Actions(
+                actions: {
+                  // TextFieldTapRegion excludes the editor, its padding and
+                  // selection handles. This also covers short, non-scrolling
+                  // conversations and root dialogs without a drag recognizer.
+                  if (context.handset)
+                    EditableTextTapOutsideIntent: CallbackAction<EditableTextTapOutsideIntent>(
+                      onInvoke: (intent) {
+                        intent.focusNode.unfocus();
+                        return null;
+                      },
+                    ),
                 },
-                child: child!,
+                child: NotificationListener<ScrollStartNotification>(
+                  onNotification: (event) {
+                    // A short sheet of paper can start a drag but never emit
+                    // ScrollUpdateNotification because its offset stays zero.
+                    if (context.handset &&
+                        event.dragDetails != null &&
+                        event.metrics.axis == Axis.vertical &&
+                        FocusManager.instance.primaryFocus?.context
+                                ?.findAncestorStateOfType<EditableTextState>() !=
+                            null) {
+                      dismissEditor();
+                    }
+                    return false;
+                  },
+                  child: child!,
+                ),
               ),
             ),
           ),
@@ -492,7 +501,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
                     spacing: 5,
                     children: [
                       PrismIcon(PrismIcons.lock, size: 13, color: t.ink3),
-                      Text('隐私保护已开启', style: PrismTypography.ui(12, color: t.ink2)),
+                      Text('隐私保护已开启', style: PrismTypography.ui(PrismSize.label.sp, color: t.ink2)),
                     ],
                   ),
                 ],

@@ -17,6 +17,7 @@ import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/features/notes/controller.dart';
 import 'package:prism_client/features/notes/reading.dart';
+import 'package:prism_client/state/capture.dart';
 import 'package:prism_client/state/session.dart';
 
 import '../helpers/golden_fonts.dart';
@@ -55,6 +56,12 @@ void main() {
         if (local) await app.click(find.text('仅存本机'));
         await app.click(find.text('仅记录不分析'));
         await app.click(find.text('添加照片 / 附件'));
+        // SQLCipher appends the media on a real isolate, outside the widget clock.
+        final draft = app.container.read(captureProvider(DraftKeys.composer));
+        for (var i = 0; draft.busy && i < 40; i++) {
+          await app.settle(loops: 1);
+        }
+        expect(draft.busy, isFalse);
         expect(find.text('river.png'), findsOneWidget);
         await app.restart(route: '/notes/write');
         expect(find.text('我把🌱和书放在窗边。'), findsOneWidget);

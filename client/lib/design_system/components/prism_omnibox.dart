@@ -107,7 +107,7 @@ class _PrismOmniboxState extends State<PrismOmnibox> {
                               widget.attachment!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: PrismTypography.ui(11, color: t.ink2),
+                              style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink2),
                             ),
                           ),
                           PrismIconButton(
@@ -161,7 +161,8 @@ class _PrismOmniboxState extends State<PrismOmnibox> {
               valueListenable: widget.controller,
               builder: (context, value, child) => LayoutBuilder(
                 builder: (context, box) {
-                  final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+                  final size = PrismSize.button.sp;
+                  final scale = MediaQuery.textScalerOf(context).scale(size) / size;
                   final narrow = box.maxWidth < 350 * scale;
                   final tools = Wrap(
                     spacing: 5,

@@ -87,7 +87,7 @@ class _DiffViewState extends State<DiffView> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final compact = box.maxWidth < MediaQuery.textScalerOf(context).scale(13.5) * 40;
+      final compact = box.maxWidth < MediaQuery.textScalerOf(context).scale(PrismSize.body.sp) * 40;
       Widget version(bool local) => _VersionCard(
         version: local ? widget.local : widget.server,
         local: local,
@@ -189,11 +189,19 @@ class _VersionCard extends StatelessWidget {
               children: [
                 Text(
                   version.device == null ? label : '$label（${version.device}）',
-                  style: PrismTypography.ui(14.5, color: t.ink1, weight: FontWeight.w600),
+                  style: PrismTypography.ui(
+                    PrismSize.body.sp,
+                    color: t.ink1,
+                    weight: FontWeight.w600,
+                  ),
                 ),
                 Text(
                   version.timestamp,
-                  style: PrismTypography.metric(11.5, color: t.ink3, weight: FontWeight.w400),
+                  style: PrismTypography.metric(
+                    PrismSize.caption.sp,
+                    color: t.ink3,
+                    weight: FontWeight.w400,
+                  ),
                 ),
               ],
             ),
@@ -211,7 +219,7 @@ class _VersionCard extends StatelessWidget {
                   textScaler: MediaQuery.textScalerOf(context),
                   text: TextSpan(
                     text: version.text,
-                    style: PrismTypography.ui(13.5, color: t.ink1, height: 1.8),
+                    style: PrismTypography.ui(PrismSize.body.sp, color: t.ink1, height: 1.8),
                   ),
                 ),
               ),

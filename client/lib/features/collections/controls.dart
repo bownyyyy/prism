@@ -12,7 +12,7 @@ class DialogHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Expanded(child: Text(text, style: PrismTypography.serif(18))),
+      Expanded(child: Text(text, style: PrismTypography.section)),
       PrismIconButton(icon: PrismIcons.close, label: '关闭', onPressed: () => Navigator.pop(context)),
     ],
   );
@@ -34,7 +34,7 @@ class ChoiceButton extends StatelessWidget {
     child: Row(
       spacing: 8,
       children: [
-        Expanded(child: label(text, lines: 2, size: 13)),
+        Expanded(child: label(text, lines: 2, size: PrismSize.secondary)),
         if (onTap != null) PrismIcon(PrismIcons.chevronDown, color: context.prism.ink2, size: 14),
       ],
     ),
@@ -66,7 +66,12 @@ Future<T?> chooseValue<T extends Object>(
               spacing: 8,
               children: [
                 Expanded(
-                  child: label(item.value, size: 13, lines: null, medium: item.key == selected),
+                  child: label(
+                    item.value,
+                    size: PrismSize.secondary,
+                    lines: null,
+                    medium: item.key == selected,
+                  ),
                 ),
                 if (item.key == selected)
                   PrismIcon(PrismIcons.check, color: c.prism.ink1, size: 14),
@@ -148,8 +153,10 @@ class _ReferencePickerState extends ConsumerState<_ReferencePicker> {
                   child: Row(
                     spacing: 8,
                     children: [
-                      Expanded(child: label(o.title, lines: 2, size: 13, medium: true)),
-                      label(objectLabel(o.type), color: t.ink2, size: 11),
+                      Expanded(
+                        child: label(o.title, lines: 2, size: PrismSize.secondary, medium: true),
+                      ),
+                      label(objectLabel(o.type), color: t.ink2, size: PrismSize.caption),
                     ],
                   ),
                 );

@@ -85,7 +85,7 @@ class NodeInspector extends ConsumerWidget {
               ),
               child: label(
                 '${nodeType(center)} · ${graph.count} 条关联',
-                size: 11,
+                size: PrismSize.caption,
                 strong: !preview,
                 color: preview ? t.ink2 : t.accentInk,
                 lines: null,
@@ -94,18 +94,23 @@ class NodeInspector extends ConsumerWidget {
             if (preview && graph.count > 0 && !listing)
               HoverTile(
                 onTap: onList,
-                child: label('全部关联 ›', color: t.ink2, size: 11),
+                child: label('全部关联 ›', color: t.ink2, size: PrismSize.caption),
               )
             else if (!preview && date != null)
-              label(shortDate(date), color: t.ink3, size: 11.5),
+              label(shortDate(date), color: t.ink3, size: PrismSize.caption),
           ],
         ),
-        Text(title, style: PrismTypography.serif(preview ? 16 : 19, height: 1.3)),
+        Text(title, style: preview ? PrismTypography.cardTitle : PrismTypography.heading),
         if ((!preview || listing) && center.text.isNotEmpty && title != center.text.trim())
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
             decoration: context.surface(fill: t.subtle),
-            child: label(center.text, lines: listing ? null : 7, size: 13, height: 1.72),
+            child: label(
+              center.text,
+              lines: listing ? null : 7,
+              size: PrismSize.secondary,
+              height: 1.72,
+            ),
           ),
       ],
     );
@@ -139,7 +144,13 @@ class NodeInspector extends ConsumerWidget {
                 children: [
                   heading,
                   const SizedBox(height: 13),
-                  label('直接关联（点击切换中心）', size: 11, strong: true, color: t.ink2, lines: null),
+                  label(
+                    '直接关联（点击切换中心）',
+                    size: PrismSize.caption,
+                    strong: true,
+                    color: t.ink2,
+                    lines: null,
+                  ),
                   const SizedBox(height: 7),
                   if (rows.isEmpty) label('还没有核查过的联系。', color: t.ink2, lines: null),
                   for (final row in rows)
@@ -213,10 +224,16 @@ class RelationTile extends ConsumerWidget {
       size: 13,
       onPressed: () => _reject(context, ref),
     );
-    final tag = label(type, color: relationInk(t, edge.kind), strong: true, size: 11, lines: null);
+    final tag = label(
+      type,
+      color: relationInk(t, edge.kind),
+      strong: true,
+      size: PrismSize.caption,
+      lines: null,
+    );
     final title = label(
       objectTitle(o),
-      size: full ? 14 : 12.5,
+      size: full ? PrismSize.body : PrismSize.secondary,
       lines: full || context.scale >= 1.3 ? null : 2,
       medium: full,
     );
@@ -244,7 +261,7 @@ class RelationTile extends ConsumerWidget {
                             '${nodeType(o)} · v${o.v}${edge.reason?.isNotEmpty == true ? ' · ${edge.reason}' : ''}',
                             color: t.ink2,
                             lines: null,
-                            size: 12,
+                            size: PrismSize.label,
                           )
                         else
                           tag,
@@ -278,13 +295,13 @@ class GraphList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        Text('全部关联 · ${graph.count}', style: PrismTypography.serif(16)),
+        Text('全部关联 · ${graph.count}', style: PrismTypography.section),
         if (graph.list.isEmpty) label('还没有核查过的联系。', color: t.ink2, lines: null),
         for (final group in graph.list.entries) ...[
           const SizedBox(height: 2),
           label(
             '${relationName(group.key)} · ${group.value.length}',
-            size: 12,
+            size: PrismSize.label,
             strong: true,
             color: relationInk(t, group.key),
             lines: null,
@@ -357,14 +374,14 @@ class _LinkEditorState extends ConsumerState<_LinkEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Text('手动添加联系', style: PrismTypography.serif(17)),
+        Text('手动添加联系', style: PrismTypography.section),
         label('当前中心 · ${objectTitle(widget.center)}', color: t.ink2, lines: 3),
         HoverTile(
           key: const ValueKey('choose-link'),
           fill: t.subtle,
           padding: const EdgeInsets.all(10),
           onTap: _busy ? null : _pick,
-          child: label(_choice?.title ?? '选择另一页…', size: 13, lines: 3),
+          child: label(_choice?.title ?? '选择另一页…', size: PrismSize.secondary, lines: 3),
         ),
         Wrap(
           spacing: 6,
@@ -446,7 +463,7 @@ class _NewKnowledgeState extends ConsumerState<NewKnowledge> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 12,
     children: [
-      Text('新建问题 / Wiki', style: PrismTypography.serif(17)),
+      Text('新建问题 / Wiki', style: PrismTypography.section),
       Segments(
         items: const ['问题', 'Wiki'],
         index: _index,
