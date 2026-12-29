@@ -1,5 +1,6 @@
 part of 'local_store.dart';
 
+const _softDeleteTypes = {'record', 'action', 'collection', ...paperTypes};
 const _recordMetadata = {'origin', 'just', 'archived', 'pinned', 'widget'};
 
 typedef ObjectTarget = ({String id, String type, int expected});
@@ -11,7 +12,7 @@ typedef DeleteResult = ({int count, List<ObjectTarget> undo});
 extension RecordStore on LocalStore {
   /// Downloads occur before entering the transaction. Verify the exact head
   /// and counts again before writing a full revision or a recovery snapshot.
-  RecordObject _materializeRecord(RecordObject current, Json? payload) {
+  PrismObject _materializeMedia(PrismObject current, Json? payload) {
     final deferred = current.deferred;
     if (deferred == null) return current;
     if (payload == null ||
@@ -30,7 +31,7 @@ extension RecordStore on LocalStore {
       for (final key in ['photo', 'photos', 'files'])
         if (payload[key] != null) key: payload[key],
     };
-    final full = RecordObject(wire);
+    final full = PrismObject.fromJson(wire);
     dao.putHead(full);
     return full;
   }
@@ -59,7 +60,7 @@ extension RecordStore on LocalStore {
       if (head is! RecordObject || head.v != expected || !dao.policy.ownerVisible(head)) {
         throw const StaleRevision();
       }
-      final full = _materializeRecord(head, media);
+      final full = _materializeMedia(head, media);
       final next = {...full.data, ...fields};
       if (removeAttachment != null) removeAttachmentAt(next, removeAttachment);
       return _save(
@@ -93,14 +94,16 @@ extension RecordStore on LocalStore {
         !dao.policy.ownerVisible(old)) {
       throw const StaleRevision();
     }
-    _materializeRecord(head, media);
+    _materializeMedia(head, media);
     return _save([_restoreEdit(head, old)], now: DateTime.now(), restoreExact: true).single
         as RecordObject;
   });
 
   Edit _restoreEdit(PrismObject head, PrismObject old) => Edit(
     head.type,
-    old.data,
+    // Explicitly restore the implicit unlocked state of legacy memories.
+    // Otherwise the server interprets the restored text as an owner correction.
+    old is MemoryObject ? {...old.data, 'ownerLocked': old.ownerLocked} : old.data,
     id: head.id,
     expected: head.v,
     local: head.local,
@@ -124,7 +127,7 @@ extension RecordStore on LocalStore {
       var current = dao.head(id, media: true);
       if (current == null ||
           !seen.add(id) ||
-          !const {'record', 'action', 'collection', 'topic'}.contains(current.type) ||
+          !_softDeleteTypes.contains(current.type) ||
           current.type != target.type ||
           current.v != target.expected ||
           !dao.policy.ownerVisible(current) ||
@@ -132,8 +135,7 @@ extension RecordStore on LocalStore {
           dao.purged(id)) {
         throw const StaleRevision();
       }
-      if (current is RecordObject) current = _materializeRecord(current, media[id]);
-      if (current.deferred != null) throw const StaleRevision();
+      current = _materializeMedia(current, media[id]);
       final previous = dao.revision(id, current.v);
       if (previous == null || previous.deferred != null) {
         dao.putHistory(current, recovery: true, optimistic: dao.dirty(id));
@@ -239,7 +241,7 @@ extension RecordStore on LocalStore {
       if (head == null ||
           head.v != target.expected ||
           head.type != target.type ||
-          !const {'record', 'action', 'collection', 'topic'}.contains(head.type)) {
+          !_softDeleteTypes.contains(head.type)) {
         throw const StaleRevision();
       }
       final backup = recovery(head, media: true);

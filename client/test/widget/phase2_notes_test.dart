@@ -13,6 +13,7 @@ import 'package:prism_client/data/network/protocol.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/design_system/components/echo_quote_card.dart';
 import 'package:prism_client/design_system/components/prism_buttons.dart';
+import 'package:prism_client/design_system/components/prism_sheets.dart';
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/features/notes/controller.dart';
@@ -53,7 +54,7 @@ void main() {
         await app.start(route: '/notes/write', populated: false);
         await app.text(keyOf('write-title'), '离线记录');
         await app.text(keyOf('write-body'), '我把🌱和书放在窗边。');
-        if (local) await app.click(find.text('仅存本机'));
+        if (local) await app.click(find.text('仅本机'));
         await app.click(find.text('仅记录不分析'));
         await app.click(find.text('添加照片 / 附件'));
         // SQLCipher appends the media on a real isolate, outside the widget clock.
@@ -81,7 +82,13 @@ void main() {
         expect(keyOf('ask-note'), findsNothing);
         expect(app.library.network, 0);
         await app.restart(route: app.path);
-        expect(find.text('我把🌱和书放在窗边。', findRichText: true), findsOneWidget);
+        expect(
+          find.descendant(
+            of: keyOf('paper-scroll'),
+            matching: find.text('我把🌱和书放在窗边。', findRichText: true),
+          ),
+          findsOneWidget,
+        );
         expect((await app.request(const GetStatus())).pending, local ? 0 : 1);
       },
     );
@@ -94,8 +101,17 @@ void main() {
       final position = t.getCenter(keyOf('note-river'));
       await t.tapAt(position, kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
       await app.settle();
-      final menu = find.byType(PopupMenuItem<String>);
-      expect(menu, findsNWidgets(3));
+      final menu = find.byType(PopupMenuItem<PrismActionItem>);
+      expect(t.widgetList<PopupMenuItem<PrismActionItem>>(menu).map((item) => item.value!.label), [
+        '编辑',
+        '问 AI',
+        '置顶',
+        '桌面小组件显示',
+        '加入集合或主题',
+        '复制全文',
+        '归档',
+        '删除',
+      ]);
       final hit = t.getRect(menu.first);
       expect((hit.left - position.dx).abs(), lessThan(30));
       expect((hit.top - position.dy).abs(), lessThan(30));
@@ -159,16 +175,20 @@ void main() {
         expect(keyOf('note-$id'), findsOneWidget);
       }
       await app.click(find.text('全部').first);
-      await app.text(keyOf('notes-query'), 'PRIVATE_CANARY');
+      await app.text(notesQuery, 'PRIVATE_CANARY');
       expect(keyOf('note-train'), findsOneWidget);
       expect(app.library.network, 0);
-      await app.text(keyOf('notes-query'), '怎样的休息');
-      await app.click(find.text('按意思查找'));
+      await app.text(notesQuery, '怎样的休息');
+      await app.click(find.text('语义'));
       expect(app.library.recalls, 0);
-      await app.click(find.byTooltip('提交按意思查找'));
+      await app.click(find.byTooltip('提交搜索'));
       expect(app.library.recalls, 1);
-      expect(find.text('意思相近'), findsOneWidget);
-      await app.click(find.text('本机文字'));
+      final search = app.container.read(notesProvider);
+      expect(search.semantic && search.submitted, isTrue);
+      expect(search.rows.first.id, 'river');
+      expect(search.rows.first.passage, isNotNull);
+      await app.click(find.text('语义'));
+      expect(search.semantic, isFalse);
       expect(app.library.network, 1);
     },
   );
@@ -186,8 +206,8 @@ void main() {
           (id: 'extra$i', v: 1, match: MatchKind.lexical, passage: const Passage(0, 2)),
       ]..insert(11, (id: 'long', v: 1, match: MatchKind.semantic, passage: phrase));
       app.library.result = RecallResult(matches, false, Retrieval.hybrid, const {});
-      await app.click(find.text('按意思查找'));
-      await app.text(keyOf('notes-query'), '灯塔那一段');
+      await app.click(find.text('语义'));
+      await app.text(notesQuery, '灯塔那一段');
       expect(app.library.network, 0);
       await t.testTextInput.receiveAction(TextInputAction.search);
       await app.settle();
@@ -257,9 +277,9 @@ void main() {
       Retrieval.hybrid,
       const {},
     );
-    await app.click(find.text('按意思查找'));
-    await app.text(keyOf('notes-query'), '路上');
-    await app.click(find.byTooltip('提交按意思查找'));
+    await app.click(find.text('语义'));
+    await app.text(notesQuery, '路上');
+    await app.click(find.byTooltip('提交搜索'));
     final spans = t
         .widgetList<RichText>(
           find.descendant(of: keyOf('paper-scroll'), matching: find.byType(RichText)),
@@ -288,7 +308,8 @@ void main() {
       await app.click(find.text('保存修改'));
       expect((await app.request(const GetObject('river')))!.v, 2);
       expect((await app.request(const ReadMedia('river', 2))).images.single, isNotEmpty);
-      await app.click(find.byTooltip('修订历史'));
+      await app.click(keyOf('reading-actions'));
+      await app.click(find.text('修订历史'));
       expect(find.text(riverBody), findsOneWidget);
       expect(find.text('新版正文'), findsWidgets);
     },

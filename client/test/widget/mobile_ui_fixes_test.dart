@@ -133,7 +133,7 @@ void main() {
     t,
   ) async {
     await app.start(size: _phone, route: '/notes');
-    final query = keyOf('notes-query');
+    final query = notesQuery;
     final margin = t.getRect(query).centerLeft - const Offset(6, 0);
     await t.tapAt(margin);
     await t.pump();
@@ -153,7 +153,8 @@ void main() {
       await app.settle();
       final body = keyOf(key);
       final focus = t.widget<TextField>(body).focusNode!;
-      final blank = t.getRect(body).bottomCenter + const Offset(0, 102);
+      // The editor now has quote and source fields below its body.
+      final blank = t.getRect(body).bottomCenter + Offset(0, key == 'write-body' ? 102 : 7);
       await t.tapAt(blank);
       await t.pump();
       expect(focus.hasFocus, isTrue);
@@ -205,7 +206,7 @@ void main() {
       expect(t.testTextInput.isVisible, isTrue);
       t.testTextInput.hide();
     }
-    await app.click(keyOf('tab-soul'));
+    await app.click(find.text('记忆'));
     expect(t.testTextInput.isVisible, isFalse);
     await app.click(keyOf('soul-name'));
     expect(t.testTextInput.isVisible, isTrue);
@@ -244,8 +245,7 @@ void main() {
     expect(t.testTextInput.isVisible, isTrue);
     t.view.viewInsets = const FakeViewPadding(bottom: 300);
     await t.pump();
-    final dialog = find.descendant(of: find.byType(Dialog), matching: find.byType(Material)).first;
-    expect(t.getBottomRight(dialog).dy, lessThanOrEqualTo(324));
+    expect(t.getBottomRight(keyOf('schedule-title')).dy, lessThanOrEqualTo(340));
     expect(keyOf('schedule-title').hitTestable(), findsOneWidget);
     await t.tap(find.text('添加日程'));
     await t.pump();
@@ -325,7 +325,8 @@ void main() {
       expect(find.byType(PrismSwipeBack), findsOneWidget);
       expect(find.byType(NoteList, skipOffstage: false), findsOneWidget);
       final outgoing = t.element(find.byType(WorkspacePane).first);
-      await t.tap(keyOf('mobile-/graph'));
+      expect(keyOf('mobile-dock'), findsNothing);
+      app.go('/graph');
       await t.pump();
       expect(find.byType(WorkspacePane), findsOneWidget);
       expect(t.element(find.byType(WorkspacePane)), same(outgoing));

@@ -6,12 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Ask AI from Today, a note, a collection, the graph or search. After dictating, review the text and choose whether to save a note or ask AI.
+- Android has four home screen widgets. Quick Bar opens capture or chat, Today shows up to four upcoming items, Daily Card shows the next one, and Sticky Note shows the latest note you’ve chosen to share.
+
 ### Changed
-- The mobile dock stays on Today, Notes, Graph and Assistant. It clears the screen for editors, schedule details, settings and the keyboard, and shows a dot when Assistant needs a reply.
-- Note lists and local search put pinned notes first by default. Timeline, calendar and Today previews now include text even when a note has no title.
+- Today, Notes, Graph and Assistant share headers, search fields, cards and menus. Notes keeps the same controls as you switch between list, calendar and timeline.
+- Pin notes to the top of lists and local search, edit appointments and reminders, and manage collection membership. Undo deletions or recover deleted notes from Trash.
+- On phones, Assistant opens directly in chat. The dock shows when a reply is due and clears space for the keyboard and detail screens. Swipe back to return to your previous position.
 
 ### Fixed
-- Settings tabs stay inside their rounded track and scroll to the selected tab when text is enlarged.
+- Settings keeps the selected tab in view, including Update on narrow screens and at larger text sizes.
 
 ## [2.3.0] - 2026-12-30
 

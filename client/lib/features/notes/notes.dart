@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
@@ -169,7 +170,7 @@ class _NotesHeader extends ConsumerWidget {
         PrismActionItem(
           label: '批量整理旧笔记',
           icon: PrismIcons.list,
-          onTap: () => navigate(context, ref, '/settings?tab=triage'),
+          onTap: () => navigate(context, ref, settingsPath(4)),
         ),
       ],
     );
@@ -326,6 +327,7 @@ class _NoteListState extends ConsumerState<NoteList> {
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   onTap: () {
                     _reset();
+                    if (context.handset) unawaited(HapticFeedback.selectionClick());
                     state.changeMode(!state.semantic);
                   },
                   child: Row(

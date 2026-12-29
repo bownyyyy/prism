@@ -28,12 +28,7 @@ Future<bool> deleteObjects(
   if (result == null) return false;
   if (host.mounted) {
     undoNotice(host, message, () async {
-      if (result.undo.length == 1) {
-        final row = result.undo.single;
-        await library.request(RestoreDeletedObject(row.id, expected: row.expected));
-      } else {
-        await library.request(RestoreDeletedObjects(result.undo));
-      }
+      await library.request(RestoreDeletedObjects(result.undo));
     });
   }
   return true;

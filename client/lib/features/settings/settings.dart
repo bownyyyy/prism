@@ -15,8 +15,6 @@ import 'package:prism_client/state/session.dart';
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  static const _tabs = ['', 'devices', 'conflicts', 'voice', 'triage', 'update'];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final n = ref.watch(conflictsProvider.select((s) => s.valueOrNull?.length ?? 0));
@@ -30,7 +28,7 @@ class SettingsScreen extends ConsumerWidget {
       compact ? '整理' : '笔记整理',
       if (supported) compact ? '更新' : '关于与更新',
     ];
-    final tab = _tabs.indexOf(GoRouterState.of(context).uri.queryParameters['tab'] ?? '');
+    final tab = settingsTabs.indexOf(GoRouterState.of(context).uri.queryParameters['tab'] ?? '');
     final page = tab >= 0 && tab < items.length ? tab : 0;
     return WorkspacePane(
       header: PrismPageHeader(
@@ -52,8 +50,7 @@ class SettingsScreen extends ConsumerWidget {
               scrollable: true,
               items: items,
               index: page,
-              onSelect: (i) =>
-                  navigate(context, ref, i == 0 ? '/settings' : '/settings?tab=${_tabs[i]}'),
+              onSelect: (i) => navigate(context, ref, settingsPath(i)),
             ),
           ),
         ),

@@ -302,18 +302,11 @@ class _ScheduleEditorState extends ConsumerState<ScheduleEditor> {
           alignment: WrapAlignment.end,
           children: [
             if (widget.item != null)
-              HoverTile(
-                touch: true,
-                onTap: _busy ? null : _delete,
-                padding: const EdgeInsets.all(8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 5,
-                  children: [
-                    PrismIcon(PrismIcons.trash, color: t.sigErr),
-                    label('删除日程', color: t.sigErr),
-                  ],
-                ),
+              PrismButton(
+                label: '删除日程',
+                leading: PrismIcons.trash,
+                style: PrismButtonStyle.quiet,
+                onPressed: _busy ? null : _delete,
               ),
             PrismButton(
               label: '取消',

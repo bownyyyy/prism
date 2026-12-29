@@ -9,6 +9,8 @@ import 'package:prism_client/features/today/composer.dart';
 import 'package:prism_client/features/today/today.dart';
 import 'package:prism_client/shell/command_palette.dart';
 import 'package:prism_client/shell/history_drawer.dart';
+import 'package:prism_client/shell/mobile_shell.dart';
+import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/shell/voice_sheet.dart';
 import 'package:prism_client/state/session.dart';
@@ -57,7 +59,7 @@ void main() {
             preferences: const {'mode': 'dark', 'legacy': 'preserve'},
           );
           final preview = keyOf('font-preview-body');
-          final shell = keyOf(phone ? 'mobile-dock' : 'sidebar');
+          final shell = phone ? find.byType(MobileShell) : keyOf('sidebar');
           final body = phone ? 16.0 : 14.5;
           void check(double factor, String value) {
             final paragraph = t.renderObject<RenderParagraph>(preview);
@@ -156,7 +158,10 @@ void main() {
                 app.go(route);
                 await app.settle(loops: 3);
                 expect(find.text('暂时无法显示，请重新打开'), findsNothing, reason: '$route $factor');
-                if (phone && route != '/notes/write') {
+                if (phone && !Uri.parse(route).showMobileDock) {
+                  expect(keyOf('mobile-dock'), findsNothing, reason: route);
+                  expect(keyOf('voice-orb'), findsNothing, reason: route);
+                } else if (phone) {
                   final dock = t.getRect(keyOf('mobile-dock'));
                   final orb = t.getRect(keyOf('voice-orb'));
                   expect(dock.right + 9, orb.left);
@@ -187,6 +192,8 @@ void main() {
                   if (phone) {
                     for (final title in ['外观', '设备', '冲突 1', '语音']) {
                       final tab = find.text(title).first;
+                      await t.ensureVisible(tab);
+                      await t.pump();
                       expect(t.getRect(tab).right, lessThan(size.width));
                       expect(t.renderObject<RenderParagraph>(tab).didExceedMaxLines, isFalse);
                     }

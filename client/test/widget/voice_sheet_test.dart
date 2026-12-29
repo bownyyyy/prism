@@ -22,9 +22,9 @@ void main() {
         await app.start(route: '/capture?voice=1', size: size, populated: false);
         await app.settle();
         expect(find.byType(VoiceSheet), findsOneWidget);
-        expect(find.text(VoiceIssue.notConfigured.message), findsOneWidget);
+        expect(find.text('尚未配置听写'), findsOneWidget);
         await app.text(keyOf('transcript'), '直接写下');
-        await app.click(find.text('去设置配置'));
+        await app.click(find.text('去设置'));
         expect(app.path, '/settings?tab=voice');
         expect(find.text('未配置'), findsOneWidget);
         await app.click(find.text('配置本机'));
@@ -57,12 +57,12 @@ void main() {
       final app = PhaseApp(tester);
       try {
         await app.start(route: '/capture?voice=1', size: size, populated: false);
-        expect(find.text('正在听写 · 讯飞流式'), findsOneWidget);
+        expect(find.text('聆听中…'), findsOneWidget);
         app.host.voice.say('始末', db: -18);
         await app.settle();
         app.host.voice.say('始末', done: true, issue: VoiceIssue.networkLost);
         await app.settle();
-        expect(find.text(VoiceIssue.networkLost.message), findsOneWidget);
+        expect(find.text('听写连接中断'), findsOneWidget);
         final editor = tester.widget<TextField>(keyOf('transcript')).controller!;
         expect(editor.text == '始末', isTrue);
         editor.selection = const TextSelection.collapsed(offset: 1);
@@ -72,7 +72,7 @@ void main() {
         app.host.voice.say('之间', done: true, issue: VoiceIssue.segmentLimitReached);
         await app.settle();
         expect(editor.text == '始之间末', isTrue);
-        expect(find.text(VoiceIssue.segmentLimitReached.message), findsOneWidget);
+        expect(find.text('本段听写已结束'), findsOneWidget);
         await app.click(keyOf('voice-wave'));
         await app.click(keyOf('transcript'));
         expect(app.host.voice.cancelled, isTrue);
@@ -101,7 +101,7 @@ void main() {
         await app.click(keyOf('voice-wave'));
         app.host.voice.say('', done: true, issue: VoiceIssue.offline);
         await app.settle();
-        expect(find.text(VoiceIssue.offline.message), findsOneWidget);
+        expect(find.text('听写需要联网'), findsOneWidget);
         await app.text(keyOf('transcript'), '离线输入');
         await app.click(keyOf('voice-save'));
         expect(find.byType(VoiceSheet), findsNothing);

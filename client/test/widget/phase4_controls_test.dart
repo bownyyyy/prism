@@ -5,6 +5,7 @@ import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/features/dynamic_views/renderers/form.dart';
 import 'package:prism_client/shell/navigation.dart';
+import 'package:prism_client/shell/ui.dart';
 
 import '../helpers/golden_fonts.dart';
 import '../helpers/phase4_app.dart';
@@ -48,10 +49,15 @@ void main() {
         await a.click(keyOf('hub-walks'));
       }
       for (final kind in ['document', 'timeline', 'graph', 'list']) {
-        await a.click(keyOf('all-views'));
-        await a.click(keyOf('option-walk-$kind'));
+        final tab = viewTab(trailViewNames[kind]!);
+        await a.click(tab);
         expect(a.path, route4(kind));
-        expect(keyOf('view-walk-$kind').hitTestable(), findsOneWidget);
+        final segments = t.widget<Segments>(
+          find.ancestor(of: tab, matching: find.byType(Segments)),
+        );
+        expect(segments.scrollable, isTrue);
+        expect(segments.items[segments.index], trailViewNames[kind]);
+        expect(tab.hitTestable(), findsOneWidget);
         expect(keyOf('new-view').hitTestable(), findsOneWidget);
       }
     }, mobile: phone);
@@ -100,10 +106,11 @@ void main() {
       final bounds = t.getRect(keyOf('data-table'));
       expect(t.getRect(right).right, lessThanOrEqualTo(bounds.right));
       expect(keyOf('table-scrollbar'), findsNothing);
-      expect(
-        t.getRect(keyOf('add-record')).left - t.getRect(keyOf('new-view')).right,
-        greaterThan(6),
-      );
+      final add = t.getRect(keyOf('add-record'));
+      final newView = t.getRect(keyOf('new-view'));
+      expect(newView.top, greaterThanOrEqualTo(add.bottom));
+      expect(keyOf('add-record').hitTestable(), findsOneWidget);
+      expect(keyOf('new-view').hitTestable(), findsOneWidget);
       t.view.physicalSize = const Size(700, 740);
       await a.settle();
       expect(keyOf('table-scrollbar'), findsOneWidget);
@@ -149,7 +156,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.keyM);
     await t.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await a.settle();
-    await a.click(keyOf('option-已到访'));
+    await a.click(menuOption('已到访'));
     final entry = await a.item('walk2');
     expect(entry.v, 2);
     expect(entry.data.mapAt('values')!['state'], '已到访');

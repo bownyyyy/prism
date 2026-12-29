@@ -17,9 +17,10 @@ import 'package:prism_client/state/capture.dart';
 import 'package:prism_client/state/session.dart';
 
 class MainComposer extends ConsumerStatefulWidget {
-  const MainComposer({super.key, this.conversationId, this.onSent});
+  const MainComposer({super.key, this.conversationId, this.onSent, this.autofocus = false});
   final String? conversationId;
   final VoidCallback? onSent;
+  final bool autofocus;
   @override
   ConsumerState<MainComposer> createState() => _MainComposerState();
 }
@@ -33,6 +34,7 @@ class _MainComposerState extends ConsumerState<MainComposer> {
     mode: _chat ? PrismMarkdownMode.chat : PrismMarkdownMode.reading,
   );
   bool _loaded = false;
+  bool _autofocused = false;
   final _focus = FocusNode();
   bool _hadKeyboard = false;
 
@@ -120,6 +122,15 @@ class _MainComposerState extends ConsumerState<MainComposer> {
     if (draft.ready && !_loaded) {
       _loaded = true;
       if (_text.text != draft.text) _text.text = draft.text;
+    }
+    // The draft may still be loading when a launcher shortcut opens a chat.
+    // Request focus once, after the field becomes editable, including on a warm route.
+    if (!widget.autofocus) _autofocused = false;
+    if (widget.autofocus && !_autofocused && draft.ready && !draft.busy) {
+      _autofocused = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.autofocus) focusEditor(_focus);
+      });
     }
     final mobile = context.handset;
     final t = context.prism;

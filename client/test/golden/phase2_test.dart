@@ -1,7 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:prism_client/features/notes/controller.dart';
+import 'package:prism_client/data/update/update_controller.dart';
+import 'package:prism_client/features/settings/update_section.dart';
+import 'package:prism_client/platform/update_bridge.dart';
+import 'package:prism_client/shell/navigation.dart';
+import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/shell/voice_sheet.dart';
 
 import '../helpers/golden_fonts.dart';
@@ -58,14 +64,26 @@ void main() {
             ask: route.contains('ask'),
             dpr: dpr,
           );
+          if (name == '08-mobile-update') {
+            app.container.read(updateProvider).capabilities = UpdateCapabilities(
+              updates: Directory('updates'),
+            );
+            app.go(settingsPath(5));
+            await app.settle();
+            expect(app.path, '/settings?tab=update');
+            final tabs = find.byType(Segments);
+            expect(tester.widget<Segments>(tabs).index, 5);
+            expect(tester.getRect(tabs).contains(tester.getCenter(find.text('更新'))), isTrue);
+            expect(find.byType(UpdateSection), findsOneWidget);
+          }
+          if (name == '01-conversations-mobile') await app.click(keyOf('chat-switch'));
           if (view != null) await app.click(find.text(view));
           if (recall) {
-            final notes = app.container.read(notesProvider);
-            notes.changeMode(true);
-            await app.text(keyOf('notes-query'), '怎样的休息更放松');
-            await app.click(find.byTooltip('提交按意思查找'));
+            await app.click(find.text('语义'));
+            await app.text(notesQuery, '怎样的休息更放松');
+            await app.click(find.byTooltip('提交搜索'));
             expect(app.library.recalls, 1);
-            expect(find.text('意思相近'), findsOneWidget);
+            expect(keyOf('note-river'), findsOneWidget);
           }
           if (connected) await app.click(find.text('生成配对码'));
           if (name == '08-mobile-voice') await app.click(find.text('配置本机'));
@@ -131,6 +149,7 @@ void main() {
   shot('07-voice-dark', '/today', phone: true, voice: true, dark: true);
   shot('08-voice', '/settings?tab=voice');
   shot('08-mobile-voice', '/settings?tab=voice', phone: true, dark: true);
+  shot('08-mobile-update', '/today', phone: true);
   shot('08-appearance-light', '/settings');
   shot('08-appearance-dark', '/settings', dark: true);
   shot('08-cobalt', '/settings', accent: 'cobalt');

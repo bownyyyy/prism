@@ -52,7 +52,7 @@ void main() {
               matching: find.byType(TextField),
             ),
             '/notes/write' => keyOf('write-body'),
-            _ => find.descendant(of: keyOf('notes-query'), matching: find.byType(TextField)),
+            _ => notesQuery,
           };
           await tester.showKeyboard(field);
           tester.testTextInput.updateEditingValue(

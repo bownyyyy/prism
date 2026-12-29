@@ -60,7 +60,7 @@ void main() {
             expect(keyOf(narrow ? 'queue-asking' : 'reply-card'), findsOneWidget);
           }
           if (route.contains('later')) expect(keyOf('reply-field'), findsNothing);
-          if (route.contains('done')) expect(find.text('已核对 · v1'), findsOneWidget);
+          if (route.contains('done')) expect(find.text('已核对'), findsOneWidget);
           if (route.contains('soul')) expect(keyOf('telemetry'), findsOneWidget);
           if (route.contains('perms')) expect(keyOf('tool-search_memory'), findsOneWidget);
           if (route.contains('ledger')) expect(keyOf('event-w:tidy'), findsOneWidget);

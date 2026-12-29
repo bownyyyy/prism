@@ -214,7 +214,7 @@ final class LocalStore {
           edit.fields.keys.any((k) => !_recordMetadata.contains(k))) {
         throw const StaleRevision();
       }
-      _materializeRecord(current, media[current.id]);
+      _materializeMedia(current, media[current.id]);
       // Separate commands keep media-rich batches below the wire size limit.
       _save([edit], now: DateTime.now());
     }

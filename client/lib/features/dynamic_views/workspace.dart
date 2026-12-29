@@ -199,7 +199,6 @@ String provenance(ViewRow row) {
         ? '系统记录'
         : '本人原件',
     if (date != null) shortDate(date),
-    'v${row.version}',
   ].join(' · ');
 }
 

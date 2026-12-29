@@ -11,6 +11,7 @@ import 'package:prism_client/features/assistant/automation.dart';
 import 'package:prism_client/features/assistant/controller.dart';
 import 'package:prism_client/features/assistant/labels.dart';
 import 'package:prism_client/features/assistant/reply.dart';
+import 'package:prism_client/features/shared/actions.dart';
 import 'package:prism_client/features/shared/linked_objects.dart';
 import 'package:prism_client/features/shared/text_prompt.dart';
 import 'package:prism_client/shell/navigation.dart';
@@ -45,17 +46,9 @@ class _SoulScreenState extends ConsumerState<SoulScreen> {
   }
 
   Future<void> _deleteMemory(MemoryObject m) async {
-    // The tile disappears on deletion. Keep undo on the owning screen.
-    final library = ref.read(libraryProvider);
-    final undo = await attempt(context, () => _deleteWithUndo(library, m));
-    if (!mounted || undo == null) return;
-    final host = context;
-    notice(
-      context,
-      '已删除记忆',
-      actionLabel: '撤销',
-      onAction: () => attempt(host, () => library.request(undo)),
-    );
+    await deleteObjects(context, ref.read(libraryProvider), [
+      (id: m.id, type: m.type, expected: m.v),
+    ], '已删除记忆');
   }
 
   int _limit = 24;
@@ -393,33 +386,6 @@ class _SoulEditorState extends ConsumerState<_SoulEditor> {
         ],
       ),
     );
-  }
-}
-
-Future<DataRequest<Object?>> _deleteWithUndo(Library library, MemoryObject m) async {
-  try {
-    final deleted = await library.request(
-      SoftDeleteObjects([(id: m.id, type: 'memory', expected: m.v)]),
-    );
-    return RestoreDeletedObjects(deleted.undo);
-  } on WorkerFailure catch (error) {
-    // Older stores report stale for memory because it isn't a trash type.
-    // Re-read the visible head and retain both revision checks on that path.
-    if (error.code != FailureCode.stale) rethrow;
-    final current = await library.request(GetObject(m.id));
-    if (current is! MemoryObject || current.v != m.v || current.deferred != null) rethrow;
-    final deleted = await library.save(
-      Edit('memory', const {}, id: m.id, expected: m.v, deleted: true),
-    );
-    return SaveEdits([
-      Edit(
-        'memory',
-        {...current.data, 'ownerLocked': current.ownerLocked},
-        id: m.id,
-        expected: deleted.v,
-        refs: current.refs,
-      ),
-    ]);
   }
 }
 

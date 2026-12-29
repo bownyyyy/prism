@@ -32,10 +32,10 @@ void main() {
           }
         });
         for (final (key, color) in [
-          ('graph-face-rest-center', tkn.primary),
+          ('graph-face-rest-center', tkn.elevated),
           ('graph-face-river-answers', tkn.elevated),
-          ('graph-face-quote-references', tkn.warm),
-          ('graph-face-dinner-contradicts', tkn.sigErrBg),
+          ('graph-face-quote-references', tkn.elevated),
+          ('graph-face-dinner-contradicts', tkn.elevated),
         ]) {
           final c = t.widget<Container>(keyOf(key));
           final surface = c.decoration! as BoxDecoration;
@@ -52,10 +52,11 @@ void main() {
             255,
           ], reason: key);
         }
-        expect(keyOf('node-candidate'), findsNothing);
+        expect(keyOf('node-candidate'), findsOneWidget);
+        expect(find.text('AI 发现的关联'), findsOneWidget);
         expect(keyOf('node-refused'), findsNothing);
         expect(keyOf('node-stale'), findsNothing);
-        expect(find.byType(GraphNode), findsNWidgets(5));
+        expect(find.byType(GraphNode), findsNWidgets(6));
       },
       route: '/graph?id=rest',
       dark: dark,
@@ -120,7 +121,13 @@ void main() {
       await app.click(keyOf('graph-open'));
       expect(app.path, '/notes/river');
       expect(find.byType(ReadingPaper), findsOneWidget);
-      expect(find.textContaining('桥洞底下', findRichText: true), findsOneWidget);
+      expect(
+        find.descendant(
+          of: keyOf('paper-scroll'),
+          matching: find.textContaining('桥洞底下', findRichText: true),
+        ),
+        findsOneWidget,
+      );
     },
     route: '/graph?id=rest',
     reduced: false,
@@ -139,8 +146,12 @@ void main() {
       expect(link.evidence.map((r) => r.id), containsAll(['sea', 'rest']));
       expect(link.evidence.map((r) => r.v), everyElement(1));
       expect(link.status, 'accepted');
-      await app.click(keyOf('reject-${link.id}'));
-      await app.click(find.text('拒绝联系'));
+      await t.ensureVisible(keyOf('inspect-${link.id}'));
+      await app.settle();
+      await t.longPress(keyOf('inspect-${link.id}'));
+      await app.settle();
+      await app.click(find.text('移除联系'));
+      await app.click(find.text('确认移除'));
       expect(keyOf('node-${link.id}'), findsNothing);
       await app.restart(route: '/graph?id=rest');
       expect((await app.request(GetObject(link.id)))?.status, 'rejected');
@@ -160,7 +171,7 @@ void main() {
 
   phase3Test('04 create a real question, search and open Wiki in notes', (app, t) async {
     for (final name in ['问题', 'Wiki']) {
-      await app.click(find.text('+ 新建问题 / Wiki'));
+      await app.click(find.text('新建'));
       if (name == 'Wiki') await app.click(find.text('Wiki'));
       await app.text(fieldWithin('knowledge-title'), '我的$name');
       await app.click(find.text('创建'));
@@ -168,7 +179,7 @@ void main() {
       expect((await app.request(GetObject(id)))?.type, name == '问题' ? 'question' : 'wiki');
       expect(find.text('我的$name'), findsWidgets);
     }
-    await app.click(find.byTooltip('搜索节点'));
+    await app.click(find.text('搜索'));
     await app.text(fieldWithin('object-search'), '我的Wiki');
     await app.click(keyOf('pick-${Uri.parse(app.path).queryParameters['id']}'));
     expect(find.byType(Dialog), findsNothing);
@@ -195,13 +206,14 @@ void main() {
       await p2.up();
       await app.settle();
       expect(controller.value.getMaxScaleOnAxis(), greaterThan(1));
-      await app.click(keyOf('graph-center'));
+      await app.click(find.byTooltip('回到中心'));
+      expect(controller.value.isIdentity(), isTrue);
       await app.click(keyOf('node-counter-edge'));
       expect(keyOf('graph-face-dinner-center'), findsOneWidget);
       await t.binding.handlePopRoute();
       await app.settle();
       expect(keyOf('graph-face-rest-center'), findsOneWidget);
-      await app.click(find.text('全部关联 ›'));
+      await app.click(keyOf('graph-list-toggle'));
       expect(find.byType(GraphList), findsOneWidget);
     },
     route: '/graph?id=rest',
@@ -213,6 +225,14 @@ void main() {
       '04 large type $scale automatically selects grouped readable list',
       (app, t) async {
         expect(keyOf('graph-viewer'), findsNothing);
+        await t.scrollUntilVisible(
+          keyOf('list-counter-edge'),
+          300,
+          scrollable: find
+              .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+              .first,
+        );
+        await app.settle();
         expect(find.byType(GraphList), findsOneWidget);
         expect(keyOf('list-counter-edge'), findsOneWidget);
         expect(find.text(contradictionTitle), findsOneWidget);

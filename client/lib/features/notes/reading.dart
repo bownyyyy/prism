@@ -19,7 +19,6 @@ import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/features/notes/controller.dart';
 import 'package:prism_client/features/notes/linked_paper.dart';
-import 'package:prism_client/features/shared/linked_objects.dart';
 import 'package:prism_client/features/shared/media.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';

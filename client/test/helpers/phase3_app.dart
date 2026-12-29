@@ -1,5 +1,7 @@
+import 'package:flutter/cupertino.dart' show CupertinoDatePicker;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_client/design_system/components/prism_pickers.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 
 import 'phase2_app.dart';
@@ -61,3 +63,16 @@ void phase3Test(
 }
 
 Finder fieldWithin(String id) => find.descendant(of: keyOf(id), matching: find.byType(TextField));
+
+Future<void> pickDateTime(PhaseApp app, String key, DateTime value) async {
+  final t = app.tester;
+  await app.click(keyOf(key));
+  for (final time in [false, true]) {
+    final wheel = find.byType(PrismDateTimePicker);
+    expect(t.widget<PrismDateTimePicker>(wheel).time, time);
+    t.widget<CupertinoDatePicker>(find.byType(CupertinoDatePicker)).onDateTimeChanged(value);
+    await t.pump();
+    final ok = MaterialLocalizations.of(t.element(wheel)).okButtonLabel;
+    await app.click(find.descendant(of: wheel, matching: find.text(ok)));
+  }
+}

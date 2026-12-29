@@ -315,7 +315,7 @@ class _SchemaBar extends StatelessWidget {
             spacing: 8,
             runSpacing: 7,
             children: [
-              label('自定义字段 (v${data.schema!.version})', strong: true),
+              label('自定义字段 · ${data.fields.length} 项', strong: true),
               for (final f in data.fields.take(8))
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),

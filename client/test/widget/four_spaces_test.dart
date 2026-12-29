@@ -19,6 +19,7 @@ import 'package:prism_client/features/notes/calendar_review.dart';
 import 'package:prism_client/features/notes/reading.dart';
 import 'package:prism_client/features/notes/timeline_review.dart';
 import 'package:prism_client/features/settings/note_triage.dart';
+import 'package:prism_client/features/shared/text_prompt.dart';
 import 'package:prism_client/features/today/composer.dart';
 import 'package:prism_client/features/today/journal.dart';
 import 'package:prism_client/features/today/schedule.dart';
@@ -109,6 +110,7 @@ void main() {
       (a, t) async {
         expect(find.byType(ChatWorkspace), findsOneWidget);
         expect(keyOf('chat-actions-prism:main'), findsNothing);
+        if (phone) await a.click(keyOf('chat-switch'));
         await a.click(keyOf('chat-create'));
         final id = Uri.parse(a.path).queryParameters['chat']!;
         expect(id, isNot('prism:main'));
@@ -116,12 +118,12 @@ void main() {
         expect(t.widget<TextField>(_composer()).readOnly, isFalse);
         await a.text(_composer(), '只属于这一段的草稿');
         expect((await a.request(GetDraft('chat:$id')))?['text'], '只属于这一段的草稿');
-        if (phone) await a.click(find.byTooltip('返回对话列表'));
+        if (phone) await a.click(keyOf('chat-switch'));
         await a.click(keyOf('conversation-chat'));
         expect(t.widget<TextField>(_composer()).controller!.text, isEmpty);
         expect(_inside(MessageTurn, '散步'), findsOneWidget);
         expect(_inside(MessageTurn, '我想把海风留在日记里。'), findsOneWidget);
-        if (phone) await a.click(find.byTooltip('返回对话列表'));
+        if (phone) await a.click(keyOf('chat-switch'));
         await a.click(keyOf('conversation-$id'));
         expect(t.widget<TextField>(_composer()).controller!.text, '只属于这一段的草稿');
         await a.click(find.text('发送'));
@@ -130,9 +132,10 @@ void main() {
         expect(sent.text, '只属于这一段的草稿');
         expect((await a.request(const LoadConversationDetail('prism:main'))).messages, isEmpty);
         await a.click(
-          find.descendant(of: find.byType(ConversationPane), matching: keyOf('chat-actions-$id')),
+          find.descendant(of: find.byType(ConversationPane), matching: keyOf('chat-more-$id')),
         );
         await a.click(find.text('归档'));
+        if (phone) await a.click(keyOf('chat-switch'));
         expect(keyOf('conversation-$id'), findsNothing);
         await a.click(find.text('已归档'));
         expect(keyOf('conversation-$id'), findsOneWidget);
@@ -150,13 +153,15 @@ void main() {
       (a, t) async {
         expect(find.byType(NoteProposalCard), findsOneWidget);
         final before = (await a.request(const ListObjects('record'))).length;
+        await a.click(find.text('编辑并存入'));
         final body = _field('proposal-body');
         expect(t.widget<TextField>(body).controller, isA<PrismMarkdownEditingController>());
         await a.text(body, '我记住了**海风**，还有桥边的树。');
         await a.text(_field('proposal-title'), '我的散步日记');
         await a.click(find.text('预览'));
-        expect(_inside(NoteProposalCard, '我记住了海风，还有桥边的树。'), findsOneWidget);
+        expect(find.text('我记住了海风，还有桥边的树。', findRichText: true), findsOneWidget);
         await a.click(find.text('仅本机'));
+        await a.click(find.text('仅记录不分析'));
         await a.click(find.text('存入个人笔记'));
         expect(find.text('已存入个人笔记'), findsOneWidget);
         expect((await a.request(const ListObjects('record'))).length, before + 1);
@@ -168,7 +173,7 @@ void main() {
         expect(note.sourceConversationId, 'chat');
         expect(note.local && note.just, isTrue);
         await a.restart(route: chatPath('chat'));
-        await a.click(find.text('查看笔记 ›'));
+        await a.click(find.text('查看笔记'));
         expect(a.path, notePath(note.id));
         await a.click(find.text('查看原会话 ›'));
         expect(a.path, chatPath('chat'));
@@ -213,24 +218,29 @@ void main() {
   );
 
   scenario(
-    'Multi-select drafts only the owner’s words, retains provenance and never autosaves',
+    'Multi-select drafts both turns in order, retains provenance and never autosaves',
     chatPath('chat'),
     (a, t) async {
-      await a.click(find.text('多选整理'));
+      await a.click(keyOf('chat-more-chat'));
+      await a.click(find.text('多选整理为笔记'));
       for (final id in ['words', 'reply']) {
         await a.click(keyOf(id));
       }
       expect(find.text('已选 2 条'), findsOneWidget);
       await a.click(find.text('整理为笔记'));
       final body = _field('proposal-body');
-      expect(t.widget<TextField>(body).controller!.text, '我想把**海风**留在日记里。');
+      final turns = (await a.request(const LoadConversationDetail('chat'))).messages;
+      expect(t.widget<TextField>(body).controller!.text, turns.map((m) => m.text).join('\n\n'));
+      await a.click(find.text('仅记录不分析'));
       await a.text(body, '我想在桥边多走一会儿。');
       await a.click(find.text('存入个人笔记'));
       final note = (await a.request(const ListObjects('record'))).first as RecordObject;
       expect(note.text, '我想在桥边多走一会儿。');
       expect(note.refs.map((r) => r.id), orderedEquals(['words', 'reply']));
       expect(note.just, isTrue);
-      await a.click(find.text('请 AI 提炼提案').first);
+      await t.longPress(keyOf('words'));
+      await a.settle();
+      await a.click(find.text('请 AI 提炼为笔记'));
       final last = (await a.request(const LoadConversationDetail('chat'))).messages.last;
       expect(last.refs.single.id, 'words');
       expect(last.text, contains('整理成笔记'));
@@ -238,41 +248,43 @@ void main() {
     },
   );
 
-  scenario('Today shows scheduled items and personal notes only, voice save is primary', '/today', (
-    a,
-    t,
-  ) async {
-    expect(find.byType(SchedulePane), findsOneWidget);
-    expect(find.byType(TodayJournalPane), findsOneWidget);
-    expect(find.byType(MessageTurn), findsNothing);
-    await t.scrollUntilVisible(
-      keyOf('today-note-diary'),
-      220,
-      scrollable: find
-          .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
-          .first,
-    );
-    expect(keyOf('today-note-diary'), findsOneWidget);
-    expect(keyOf('today-note-archive'), findsNothing);
-    expect(find.text('发送'), findsNothing);
-    await a.text(_composer(), '一条不发给 AI 的手记');
-    await a.click(find.text('存笔记'));
-    final note = (await a.request(const ListObjects('record'))).first as RecordObject;
-    expect(note.data['origin'], 'personal');
-    expect(note.text, '一条不发给 AI 的手记');
-    expect(
-      (await a.request(
-        LoadDay(DateTime(2026, 12, 28), includeChat: false),
-      )).todayNotes.map((n) => n.id),
-      contains(note.id),
-    );
-    expect((await a.request(const ListObjects('message'))).length, 2);
-    await t.pump(const Duration(seconds: 4));
-    await a.settle();
-    await a.click(keyOf('voice-orb'));
-    expect(t.widget<PrismButton>(keyOf('voice-save')).style, PrismButtonStyle.primary);
-    expect(t.widget<PrismButton>(keyOf('voice-send')).style, PrismButtonStyle.secondary);
-  }, phone: true);
+  scenario(
+    'Today shows scheduled items and personal notes only, voice offers save and Ask AI',
+    '/today',
+    (a, t) async {
+      expect(find.byType(SchedulePane), findsOneWidget);
+      expect(find.byType(TodayJournalPane), findsOneWidget);
+      expect(find.byType(MessageTurn), findsNothing);
+      await t.scrollUntilVisible(
+        keyOf('today-note-diary'),
+        220,
+        scrollable: find
+            .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+            .first,
+      );
+      expect(keyOf('today-note-diary'), findsOneWidget);
+      expect(keyOf('today-note-archive'), findsNothing);
+      expect(find.text('发送'), findsNothing);
+      await a.text(_composer(), '一条不发给 AI 的手记');
+      await a.click(find.text('存笔记'));
+      final note = (await a.request(const ListObjects('record'))).first as RecordObject;
+      expect(note.data['origin'], 'personal');
+      expect(note.text, '一条不发给 AI 的手记');
+      expect(
+        (await a.request(
+          LoadDay(DateTime(2026, 12, 28), includeChat: false),
+        )).todayNotes.map((n) => n.id),
+        contains(note.id),
+      );
+      expect((await a.request(const ListObjects('message'))).length, 2);
+      await t.pump(const Duration(seconds: 4));
+      await a.settle();
+      await a.click(keyOf('voice-orb'));
+      expect(t.widget<PrismButton>(keyOf('voice-save')).style, PrismButtonStyle.secondary);
+      expect(t.widget<PrismButton>(keyOf('voice-send')).style, PrismButtonStyle.primary);
+    },
+    phone: true,
+  );
 
   scenario('Calendar day review, isolated dated draft, timeline and personal filters', '/notes', (
     a,
@@ -288,13 +300,13 @@ void main() {
     expect(find.byType(CalendarReview), findsOneWidget);
     expect(keyOf('day-note-diary'), findsOneWidget);
     expect(find.text('海风资料整理'), findsOneWidget);
-    expect(find.text('已完成'), findsOneWidget);
+    expect(find.textContaining('· 已完成'), findsOneWidget);
     expect(find.text('当天有 1 个 AI 对话 ›'), findsOneWidget);
     expect(find.textContaining('走过旧桥'), findsNothing);
     await a.request(const SaveDraft(DraftKeys.composer, {'text': '原来的写作草稿'}));
     await a.click(keyOf('calendar-2026-12-08'));
-    expect(find.text('2026 年 12 月 8 日 · 当日回顾'), findsOneWidget);
-    await a.click(find.text('补记这一天'));
+    expect(find.text('12 月 8 日 · 周二'), findsOneWidget);
+    await a.click(find.text('写笔记').last);
     expect(a.path, '/notes/write?date=2026-12-08');
     expect(
       t.widget<TextField>(keyOf('write-body')).controller,
@@ -363,7 +375,7 @@ void main() {
       await a.click(keyOf('graph-focus'));
       expect(a.path, graphPath('principle'));
       expect(keyOf('graph-center'), findsOneWidget);
-      await a.click(find.text('全景漫游'));
+      await a.click(find.text('全景'));
       expect(a.path, '/graph');
       await a.click(keyOf('overview-list-toggle'));
       expect(keyOf('overview-list-diary'), findsOneWidget);
@@ -431,23 +443,26 @@ void main() {
     '/assistant?tab=soul',
     (a, t) async {
       expect(find.text('已锁定'), findsOneWidget);
+      await a.click(keyOf('memory-more-principle'));
       await a.click(find.text('解锁'));
       expect((await a.request(const GetObject('principle')) as MemoryObject).ownerLocked, isFalse);
+      await a.click(keyOf('memory-more-principle'));
       await a.click(find.text('移入专题'));
       await a.text(
-        find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)),
+        find.descendant(of: find.byType(TextPrompt), matching: find.byType(TextField)),
         '生活',
       );
       await a.click(find.text('确定'));
       await a.click(keyOf('tier-topic'));
       expect(find.text('生活'), findsOneWidget);
-      await a.click(find.descendant(of: keyOf('memory-principle'), matching: find.text('升为核心')));
+      await a.click(keyOf('memory-more-principle'));
+      await a.click(find.text('升为核心'));
       expect((await a.request(const GetObject('principle')) as MemoryObject).tier, MemoryTier.core);
       await a.click(keyOf('tier-clue'));
       expect(find.text('桥的另一头'), findsOneWidget);
-      await a.click(find.text('添加个人原则/认知'));
+      await a.click(find.text('添加记忆'));
       await a.text(
-        find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)),
+        find.descendant(of: find.byType(TextPrompt), matching: find.byType(TextField)),
         '保留我表达时的细节。',
       );
       await a.click(find.text('添加'));
@@ -455,9 +470,8 @@ void main() {
         const LoadGovernance(tier: MemoryTier.core),
       )).memories.firstWhere((m) => m.text.contains('表达时'));
       expect(saved.ownerLocked, isTrue);
-      await a.click(
-        find.descendant(of: keyOf('memory-${saved.id}'), matching: find.text('在图谱中查看')),
-      );
+      await a.click(keyOf('memory-more-${saved.id}'));
+      await a.click(find.text('在图谱中查看'));
       expect(a.path, graphPath(saved.id));
     },
   );
@@ -495,17 +509,20 @@ void main() {
     chatPath('chat'),
     (a, t) async {
       Finder actions() =>
-          find.descendant(of: find.byType(ConversationPane), matching: keyOf('chat-actions-chat'));
+          find.descendant(of: find.byType(ConversationPane), matching: keyOf('chat-more-chat'));
       Future<void> menu(String label) async {
         await a.click(actions());
         await a.click(
-          find.descendant(of: find.byType(PopupMenuItem<String>), matching: find.text(label)),
+          find.descendant(
+            of: find.byType(PopupMenuItem<PrismActionItem>),
+            matching: find.text(label),
+          ),
         );
       }
 
       await menu('重命名');
       await a.text(
-        find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)),
+        find.descendant(of: find.byType(TextPrompt), matching: find.byType(TextField)),
         '昨夜的晚风',
       );
       await a.click(find.text('确定'));
@@ -516,7 +533,7 @@ void main() {
       await menu('置顶');
       chat = await a.request(const GetObject('chat')) as ConversationObject;
       expect(chat.pinned, isTrue);
-      await a.click(find.text('存入个人笔记'));
+      await a.click(find.text('直接存入'));
       final saved = await a.request(const GetAdoptedNote('proposal'));
       expect(saved, isNotNull);
       await a.text(_composer(), '尚未提交');
@@ -635,8 +652,9 @@ void main() {
     'New continuation carries reviewed owner context in an unsent local draft only',
     chatPath('chat'),
     (a, t) async {
+      await a.click(keyOf('chat-more-chat'));
       await a.click(find.text('新开续聊'));
-      final input = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
+      final input = find.descendant(of: find.byType(TextPrompt), matching: find.byType(TextField));
       expect(t.widget<TextField>(input).controller!.text, '我想把**海风**留在日记里。');
       await a.text(input, 'DRAFT_CANARY 先聊海边的植物。');
       await a.click(find.text('创建并带入草稿'));

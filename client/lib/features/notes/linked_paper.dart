@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_client/data/db/local_store.dart';
-import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/features/notes/controller.dart';
 import 'package:prism_client/features/shared/actions.dart';
-import 'package:prism_client/features/shared/media.dart';
 import 'package:prism_client/design_system/components/prism_markdown.dart';
 import 'package:prism_client/features/notes/markdown_preview.dart';
 import 'package:prism_client/domain/models/assistant.dart';
@@ -70,45 +68,10 @@ class _LinkedPaperState extends ConsumerState<LinkedPaper> {
   }
 
   Future<void> _delete(PrismObject item) async {
-    final library = ref.read(libraryProvider);
-    final host = Navigator.of(context).context;
-    if (item.type == 'topic') {
-      final deleted = await deleteObjects(context, library, [
-        (id: item.id, type: item.type, expected: item.v),
-      ], '已删除主题');
-      if (mounted && deleted) context.go('/notes');
-      return;
-    }
-    // The trash API only accepts records, actions, collections and topics.
-    // For other papers, keep the original data and references for a
-    // version-checked compensating edit. Never restore media placeholders.
-    await attempt(context, () async {
-      final fields = {...item.data};
-      if (hasAttachments(item)) {
-        final media = await library.request(GetMedia(item.id, item.v));
-        for (final key in ['photo', 'photos', 'files']) {
-          if (media.json[key] != null) fields[key] = media.json[key];
-        }
-      }
-      final deleted = await library.save(
-        Edit(item.type, const {}, id: item.id, expected: item.v, deleted: true),
-      );
-      if (host.mounted) {
-        undoNotice(host, '已删除${objectLabel(item.type)}', () async {
-          await library.save(
-            Edit(
-              item.type,
-              fields,
-              id: item.id,
-              expected: deleted.v,
-              refs: item.refs,
-              replaceMedia: true,
-            ),
-          );
-        });
-      }
-      if (mounted) context.go('/notes');
-    });
+    final deleted = await deleteObjects(context, ref.read(libraryProvider), [
+      (id: item.id, type: item.type, expected: item.v),
+    ], '已删除${objectLabel(item.type)}');
+    if (mounted && deleted) context.go('/notes');
   }
 
   @override

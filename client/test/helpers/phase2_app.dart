@@ -180,6 +180,9 @@ class FixtureLibrary extends Library {
   }
 }
 
+Finder get notesQuery =>
+    find.descendant(of: find.byType(PrismSearchBar), matching: find.byType(TextField));
+
 Finder keyOf(String id) => find.byKey(ValueKey(id));
 
 class PhaseApp {

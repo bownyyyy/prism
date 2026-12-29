@@ -280,7 +280,7 @@ class _BoardViewState extends ConsumerState<BoardView> {
             children: [
               Expanded(
                 child: label(
-                  date == null ? 'v${row.version}' : shortDate(date),
+                  date == null ? provenance(row) : shortDate(date),
                   size: PrismSize.caption,
                   color: t.ink2,
                 ),

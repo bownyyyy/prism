@@ -10,6 +10,7 @@ import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/design_system/prism_accents.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/domain/widget_snapshot.dart';
+import 'package:prism_client/features/today/composer.dart';
 import 'package:prism_client/platform/client_host.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/voice_sheet.dart';
@@ -237,6 +238,22 @@ void main() {
           events.success({'type': 'widget_action', 'action': action});
           await app.settle();
           expect(app.path, route);
+          if (action == 'ask_ai') {
+            final input = find.descendant(
+              of: find.byType(MainComposer),
+              matching: find.byType(EditableText),
+            );
+            expect(tester.widget<EditableText>(input).focusNode.hasPrimaryFocus, isTrue);
+            expect(tester.testTextInput.isVisible, isTrue);
+            await app.text(input, '未发送的草稿');
+            dismissEditor();
+            await app.settle();
+            expect(tester.testTextInput.isVisible, isFalse);
+            events.success({'type': 'widget_action', 'action': 'ask_ai'});
+            await app.settle();
+            expect(tester.widget<EditableText>(input).controller.text, '未发送的草稿');
+            expect(tester.testTextInput.isVisible, isTrue);
+          }
         }
         expect(find.byKey(const ValueKey('mobile-dock')), findsOneWidget);
         await app.request(

@@ -18,7 +18,6 @@ void main() {
                   ? [const Size(390, 844), const Size(320, 600)]
                   : [const Size(1280, 800), const Size(600, 760), const Size(470, 445)]) {
             t.view.physicalSize = size;
-            Rect? orb;
             for (final kind in [
               ...ViewKind.values.map((k) => k.name),
               'topic',
@@ -32,8 +31,8 @@ void main() {
                 expect(keyOf('renderer-$kind'), findsOneWidget, reason: '$kind at $size');
               }
               if (mobile) {
-                orb ??= t.getRect(keyOf('voice-orb'));
-                expect(t.getRect(keyOf('voice-orb')), orb);
+                expect(keyOf('voice-orb'), findsNothing);
+                expect(keyOf('mobile-dock'), findsNothing);
               }
               expect(find.textContaining('暂时无法显示'), findsNothing);
               expect(t.takeException(), isNull, reason: '$kind at $size');

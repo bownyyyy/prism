@@ -47,28 +47,25 @@ class _FormViewState extends State<FormView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 16,
             children: [
-              ViewTools(
-                title: '${data.schema?.title ?? data.item.title} · v${data.schema?.version ?? 1}',
-                [
-                  if (frame.rows.any((o) => !o.readOnly))
-                    PrismButton(
-                      label: row == null ? '编辑已有记录' : '改填新记录',
-                      style: PrismButtonStyle.secondary,
-                      key: const ValueKey('form-choose'),
-                      onPressed: () async {
-                        if (row != null) {
-                          setState(() => selected = null);
-                          return;
-                        }
-                        final id = await chooseValue(context, '编辑已有记录', {
-                          for (final r in frame.rows)
-                            if (!r.readOnly) r.id: r.title,
-                        });
-                        if (mounted && id != null) setState(() => selected = id);
-                      },
-                    ),
-                ],
-              ),
+              ViewTools(title: data.schema?.title ?? data.item.title, [
+                if (frame.rows.any((o) => !o.readOnly))
+                  PrismButton(
+                    label: row == null ? '编辑已有记录' : '改填新记录',
+                    style: PrismButtonStyle.secondary,
+                    key: const ValueKey('form-choose'),
+                    onPressed: () async {
+                      if (row != null) {
+                        setState(() => selected = null);
+                        return;
+                      }
+                      final id = await chooseValue(context, '编辑已有记录', {
+                        for (final r in frame.rows)
+                          if (!r.readOnly) r.id: r.title,
+                      });
+                      if (mounted && id != null) setState(() => selected = id);
+                    },
+                  ),
+              ]),
               Container(
                 decoration: context.surface(fill: context.prism.pane, radius: 12),
                 padding: EdgeInsets.all(context.handset ? 14 : 22),

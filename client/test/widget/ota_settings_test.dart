@@ -209,7 +209,7 @@ void main() {
     expect(controller.checks, 0);
     await tester.tap(find.text('检查更新'));
     await tester.pumpAndSettle();
-    expect(find.text('发现新版本 v2.0.1'), findsOneWidget);
+    expect(find.text('发现新版本 2.0.1'), findsOneWidget);
     expect(find.text('优化草稿保存'), findsOneWidget);
     expect(find.textContaining('增量包'), findsOneWidget);
     await tester.tap(find.text('下载更新'));

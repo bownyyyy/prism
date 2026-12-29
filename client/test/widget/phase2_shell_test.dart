@@ -10,7 +10,6 @@ import 'package:prism_client/data/network/live_feed.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/design_system/components/prism_omnibox.dart';
 import 'package:prism_client/design_system/components/prism_buttons.dart';
-import 'package:prism_client/design_system/components/schedule_proposal.dart';
 import 'package:prism_client/design_system/components/tool_run_summary.dart';
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/features/assistant/message_turn.dart';
@@ -146,7 +145,8 @@ void main() {
       );
       app.go('/today');
       await app.settle();
-      expect(find.text('发送'), findsNothing);
+      expect(find.text('发送'), findsOneWidget);
+      expect(find.text('存笔记'), findsOneWidget);
       await app.click(find.text('仅本机'));
       await app.text(box, 'PRIVATE_CANARY 独立笔记');
       await app.key(LogicalKeyboardKey.enter, shift: true);
@@ -209,8 +209,7 @@ void main() {
       await app.click(find.descendant(of: keyOf('trial'), matching: find.text('采纳排期')));
       expect((await app.request(const GetStatus())).pending, 1);
       expect((await app.request(const GetObject('proof')))!.v, 2);
-      final card = find.widgetWithText(PrismScheduleCard, '校对样稿');
-      await app.click(find.descendant(of: card, matching: find.byType(PrismPressable)));
+      await app.click(keyOf('schedule-check-proof'));
       expect((await app.request(const GetObject('proof')))!.data['done'], isTrue);
     },
   );
@@ -351,8 +350,8 @@ void main() {
     (app, t) async {
       await app.start(size: const Size(390, 844));
       final orb = t.getRect(keyOf('voice-orb')), dock = t.getRect(keyOf('mobile-dock'));
-      expect(orb.size, const Size.square(50));
-      expect(dock.height, 50);
+      expect(orb.size, const Size.square(52));
+      expect(dock.height, 52);
       expect(orb.left - dock.right, 9);
       for (final path in ['/notes', '/graph', '/assistant', '/today']) {
         await app.click(keyOf('mobile-$path'));
@@ -415,9 +414,9 @@ void main() {
       expect((await app.request(const GetStatus())).pending, 1);
       final spoken = (await app.request(const ListObjects('message'))).first as MessageObject;
       expect(spoken.text, '可以发给助手了');
-      expect(spoken.conversationId, isNot('prism:main'));
+      expect(spoken.conversationId, 'prism:main');
       expect(app.path, chatPath(spoken.conversationId!));
-      expect((await app.request(GetObject(spoken.conversationId!)))!.status, 'active');
+      expect((await app.request(GetObject(spoken.conversationId!)))!.deleted, isFalse);
     },
     phone: true,
   );

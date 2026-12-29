@@ -78,7 +78,7 @@ class NoteCard extends ConsumerWidget {
                 children: [
                   Text(
                     row.title,
-                    maxLines: 2,
+                    maxLines: context.scale >= 1.3 ? 4 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: PrismTypography.cardTitle.copyWith(color: t.ink1),
                   ),

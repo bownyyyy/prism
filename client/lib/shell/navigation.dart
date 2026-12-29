@@ -37,13 +37,9 @@ String collectionPath(String id, {String? view}) => Uri(
 String topicPath(String id) => '/topics/${Uri.encodeComponent(id)}';
 String extensionPath([String? id]) =>
     Uri(path: '/extensions', queryParameters: id == null ? null : {'id': id}).toString();
-String settingsPath(int index) => switch (index) {
-  1 => '/settings?tab=devices',
-  2 => '/settings?tab=conflicts',
-  3 => '/settings?tab=voice',
-  4 => '/settings?tab=triage',
-  _ => '/settings',
-};
+const settingsTabs = ['', 'devices', 'conflicts', 'voice', 'triage', 'update'];
+String settingsPath(int index) =>
+    index > 0 && index < settingsTabs.length ? '/settings?tab=${settingsTabs[index]}' : '/settings';
 
 extension ShellRoutes on Uri {
   bool get showMobileDock => switch (path) {

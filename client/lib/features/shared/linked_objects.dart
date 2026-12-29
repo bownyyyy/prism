@@ -51,23 +51,6 @@ String objectTitle(PrismObject o) {
   return line.isEmpty ? objectLabel(o.type) : line;
 }
 
-const paperTypes = {
-  'question',
-  'answer',
-  'wiki',
-  'experience',
-  'claim',
-  'method',
-  'understanding',
-  'topic',
-  'memory',
-  'artifact',
-  'direction',
-  'stage',
-  'attachment',
-  'entry',
-};
-
 String? linkedPath(String type, String id, {String? conversationId}) => switch (type) {
   'action' => Uri(path: '/today', queryParameters: {'item': id}).toString(),
   'collection' => collectionPath(id),

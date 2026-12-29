@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_client/features/graph/canvas.dart';
 import 'package:prism_client/features/graph/inspector.dart';
 import 'package:prism_client/features/collections/collections.dart';
+import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 
 import '../helpers/golden_fonts.dart';
@@ -48,10 +49,20 @@ void main() {
                 expect(find.byType(GraphOverviewCanvas), findsOneWidget);
               }
               if (route == '/graph?id=rest') {
-                if (scale >= 1.3 || width < 350 || !phone && width <= 600) {
+                if (scale >= 1.3) {
+                  if (find.byType(GraphList).evaluate().isEmpty) {
+                    await t.scrollUntilVisible(
+                      find.byType(GraphList),
+                      300,
+                      scrollable: find
+                          .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+                          .first,
+                    );
+                    await a.settle();
+                  }
                   expect(find.byType(GraphList), findsOneWidget);
                   expect(find.byType(GraphCanvas), findsNothing);
-                } else if (phone || width >= 1180) {
+                } else {
                   expect(find.byType(GraphCanvas), findsOneWidget);
                 }
               }
@@ -66,7 +77,10 @@ void main() {
               if (route.contains('collections')) {
                 expect(find.byType(CollectionScreen), findsOneWidget);
               }
-              if (phone) {
+              if (phone && !Uri.parse(route).showMobileDock) {
+                expect(keyOf('voice-orb'), findsNothing);
+                expect(keyOf('mobile-dock'), findsNothing);
+              } else if (phone) {
                 orb ??= t.getRect(keyOf('voice-orb'));
                 expect(t.getRect(keyOf('voice-orb')), orb);
                 expect(t.getRect(keyOf('mobile-dock')).right + 9, orb.left);

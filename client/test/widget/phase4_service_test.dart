@@ -140,7 +140,7 @@ void main() {
       a.go(collectionPath('brews', view: 'board'));
       await a.settle();
       await a.click(keyOf('move-first'));
-      await a.click(keyOf('option-喝完'));
+      await a.click(menuOption('喝完'));
       expect((await a.item('first')).v, 3);
       await _sync(a, s);
       a.go(collectionPath('brews', view: 'form'));
@@ -149,7 +149,7 @@ void main() {
       await a.text(fieldWithin('input-powder-0'), '15');
       await a.text(fieldWithin('input-water-0'), '255');
       await a.click(keyOf('input-status-0'));
-      await a.click(keyOf('option-新豆'));
+      await a.click(menuOption('新豆'));
       await a.click(keyOf('entry-save'));
       await _sync(a, s);
       expect((await _table(a)).rows.length, 2);
@@ -174,7 +174,8 @@ void main() {
       expect((await a.item('brew-ratio')).v, 2);
       await a.click(keyOf('restore-1'));
       await a.click(find.text('确认回退'));
-      await a.waitFor(find.textContaining('计算插件 · v3'));
+      await a.waitFor(find.text('计算插件 · 本人'));
+      expect((await a.item('brew-ratio')).v, 3);
       await _sync(a, s);
       expect((await a.item('brew-ratio')).data, ratioPlugin);
       await t.runAsync(() async {
@@ -337,11 +338,11 @@ void main() {
     await a.click(find.text('表格').last);
     await a.waitFor(keyOf('choose-plugin'));
     await a.click(keyOf('choose-plugin'));
-    await a.click(keyOf('option-cup'));
+    await a.click(menuOption('冲煮倍数'));
     for (final (key, field) in [('liquid', 'water'), ('dry', 'powder')]) {
       await a.click(keyOf('bind-$key'));
-      expect(keyOf('option-beans'), findsNothing);
-      await a.click(keyOf('option-$field'));
+      expect(menuOption('豆名'), findsNothing);
+      await a.click(menuOption(field == 'water' ? '水量' : '粉量'));
     }
     await a.click(keyOf('save-view'));
     await a.waitFor(keyOf('result-first-0'), max: 70);
@@ -593,7 +594,7 @@ void main() {
       expect((await _table(a)).requiresDefinitions, isFalse);
       expect((await a.request(const GetHistory('first'))), isEmpty);
       await a.click(keyOf('move-first'));
-      await a.click(keyOf('option-喝完'));
+      await a.click(menuOption('喝完'));
       await _sync(a, s);
       expect((await a.item('first')).data['schemaVersion'], 2);
     },

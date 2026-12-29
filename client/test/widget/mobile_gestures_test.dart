@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/design_system/components/prism_pull_refresh.dart';
-import 'package:prism_client/design_system/components/schedule_proposal.dart';
 import 'package:prism_client/features/notes/notes.dart';
 import 'package:prism_client/features/today/today.dart';
 import 'package:prism_client/shell/history_drawer.dart';
@@ -339,7 +338,8 @@ void main() {
       t,
     ) async {
       await app.start(size: _phone, reduced: reduced, route: '/assistant');
-      await app.click(find.byTooltip('历史会话'));
+      await app.click(keyOf('chat-more-prism:main'));
+      await app.click(find.text('历史会话'));
       final haptics = _haptics(t);
       final drawer = keyOf('history-surface');
       final x = t.getTopLeft(drawer).dx;
@@ -371,7 +371,8 @@ void main() {
     await app.settle();
     expect(find.byType(VoiceSheet), findsNothing);
     expect(app.host.voice.cancelled, isTrue);
-    await app.click(find.byTooltip('历史会话'));
+    await app.click(keyOf('chat-more-prism:main'));
+    await app.click(find.text('历史会话'));
     await t.flingFrom(const Offset(96, 344), const Offset(66, 0), 1080);
     await app.settle();
     expect(find.byType(HistoryDrawer), findsNothing);
@@ -420,7 +421,7 @@ void main() {
     t,
   ) async {
     await app.start(size: _phone, route: '/notes', online: true, extra: 35);
-    await t.showKeyboard(keyOf('notes-query'));
+    await t.showKeyboard(notesQuery);
     t.view.viewInsets = const FakeViewPadding(bottom: 290);
     addTearDown(t.view.resetViewInsets);
     await app.settle();
@@ -515,17 +516,16 @@ void main() {
     final haptics = _haptics(t);
     await app.click(find.text('照片').first);
     expect(haptics, [_click]);
-    await app.click(find.text('按意思查找'));
+    await app.click(find.text('语义'));
     expect(haptics, [_click, _click]);
-    await app.click(find.text('按意思查找'));
-    expect(haptics, hasLength(2));
+    await app.click(find.text('语义'));
+    expect(haptics, [_click, _click, _click]);
     app.go('/today?schedule=1');
     await app.settle();
-    final card = find.widgetWithText(PrismScheduleCard, '校对样稿');
-    await app.click(find.descendant(of: card, matching: find.byType(PrismPressable)));
+    await app.click(keyOf('schedule-check-proof'));
     expect((await app.request(const GetObject('proof')))!.data['done'], isTrue);
     await t.pump();
-    expect(haptics, [_click, _click, _impact]);
+    expect(haptics, [_click, _click, _click, _impact]);
   });
 
   _phoneTest('canceling an accepted touch never dismisses the page or either sheet', (
@@ -547,6 +547,9 @@ void main() {
     expect(app.path, '/notes/river');
     expect(t.getTopLeft(keyOf('detail-surface')).dx, 0);
     expect(haptics, isEmpty);
+    expect(keyOf('voice-orb'), findsNothing);
+    await t.binding.handlePopRoute();
+    await app.settle();
     await app.click(keyOf('voice-orb'));
     haptics.clear();
     await cancel(t.getCenter(keyOf('voice-handle')), const Offset(0, 160));
@@ -554,7 +557,8 @@ void main() {
     expect(app.host.voice.cancelled, isFalse);
     await app.click(find.byTooltip('收起听写'));
     await app.click(keyOf('mobile-/assistant'));
-    await app.click(find.byTooltip('历史会话'));
+    await app.click(keyOf('chat-more-prism:main'));
+    await app.click(find.text('历史会话'));
     haptics.clear();
     await cancel(const Offset(76, 320), const Offset(170, 0));
     expect(find.byType(HistoryDrawer), findsOneWidget);
@@ -600,14 +604,13 @@ void main() {
     expect(haptics, [_click, _click]);
   });
 
-  _phoneTest('reselecting a primary tab closes its secondary view without another click', (
-    app,
-    t,
-  ) async {
+  _phoneTest('schedule returns to the root without a redundant dock or haptic', (app, t) async {
     await app.start(size: _phone, route: '/today?schedule=1');
     final haptics = _haptics(t);
-    await app.click(keyOf('mobile-/today'));
+    expect(keyOf('mobile-dock'), findsNothing);
+    await app.click(find.byTooltip('返回今日'));
     expect(app.path, '/today');
+    expect(keyOf('mobile-dock'), findsOneWidget);
     expect(haptics, isEmpty);
   });
 

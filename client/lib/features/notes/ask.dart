@@ -236,31 +236,31 @@ class _AskBoxState extends ConsumerState<_AskBox> {
       _ready = true;
     }
     final enabled = draft.ready && !draft.busy && !_sending;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [
-          if (widget.empty && draft.text.isEmpty)
-            Wrap(
-              spacing: 5,
-              runSpacing: 4,
-              children: [
-                for (final s in ['总结要点', '关联旧笔记', '提炼待办'])
-                  PrismButton(
-                    label: s,
-                    pill: true,
-                    style: PrismButtonStyle.secondary,
-                    onPressed: enabled ? () => _send(s) : null,
-                  ),
-              ],
-            ),
-          EditorTarget(
-            focus: _focus,
-            enabled: enabled,
-            child: Field(
+    return EditorTarget(
+      focus: _focus,
+      enabled: enabled,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            if (widget.empty && draft.text.isEmpty)
+              Wrap(
+                spacing: 5,
+                runSpacing: 4,
+                children: [
+                  for (final s in ['总结要点', '关联旧笔记', '提炼待办'])
+                    PrismButton(
+                      label: s,
+                      pill: true,
+                      style: PrismButtonStyle.secondary,
+                      onPressed: enabled ? () => _send(s) : null,
+                    ),
+                ],
+              ),
+            Field(
               key: const ValueKey('ask-input'),
               focus: _focus,
               controller: _text,
@@ -281,8 +281,8 @@ class _AskBoxState extends ConsumerState<_AskBox> {
                 onPressed: enabled && draft.canSend ? _send : null,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

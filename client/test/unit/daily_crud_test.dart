@@ -73,6 +73,58 @@ void main() {
     },
   );
 
+  test('Memory and linked papers retain locks, references and media across guarded Undo', () async {
+    final w = await start(
+      projection: Projection.android,
+      seed: [
+        object('record', 'source', {'text': 'original'}),
+        object('memory', 'legacy', {'text': 'unlocked'}, author: 'bot'),
+        object('memory', 'locked', {'text': 'principle', 'ownerLocked': true}),
+        object(
+          'wiki',
+          'page',
+          {'text': 'summary'},
+          other: {
+            'refs': [
+              {'id': 'source', 'v': 1},
+            ],
+          },
+        ),
+        object(
+          'artifact',
+          'doc',
+          {'text': 'illustration'},
+          other: {
+            'deferred': {'images': 1, 'files': 0},
+          },
+        ),
+      ],
+      prepare: (dao) => dao.db.media.remember('doc', 1, {'id': 'doc', 'v': 1, 'photo': _image}),
+    );
+    const targets = [
+      (id: 'legacy', type: 'memory', expected: 1),
+      (id: 'locked', type: 'memory', expected: 1),
+      (id: 'page', type: 'wiki', expected: 1),
+      (id: 'doc', type: 'artifact', expected: 1),
+    ];
+    final deleted = await w.send(const SoftDeleteObjects(targets));
+    expect(deleted.count, targets.length);
+    expect(await w.send(const ListDeletedNotes()), isEmpty);
+    for (final target in targets) {
+      expect(await w.send(GetObject(target.id)), isNull);
+    }
+    final restored = await w.send(RestoreDeletedObjects(deleted.undo));
+    expect(restored.map((o) => o.v), everyElement(3));
+    expect(restored[0].data['ownerLocked'], isFalse);
+    expect(restored[1].data['ownerLocked'], isTrue);
+    expect(restored[2].refs.single.toJson(), {'id': 'source', 'v': 1});
+    expect((await w.send(const ReadMedia('doc', 3))).images.single, [1, 2, 3]);
+    await expectLater(w.send(const SoftDeleteObjects(targets)), failure);
+    await w.send(const SoftDeleteObjects([(id: 'legacy', type: 'memory', expected: 3)]));
+    await expectLater(w.send(RestoreDeletedObjects([deleted.undo.first])), failure);
+    expect(await w.send(const GetObject('legacy')), isNull);
+  });
+
   test('Android rebuild keeps erasure dependencies for the recoverable revision only', () async {
     final w = await start(
       projection: Projection.android,

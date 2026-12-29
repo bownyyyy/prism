@@ -116,13 +116,17 @@ void main() {
         expect(a.path, notePath('cloud'));
         await a.visit('topic');
         await a.click(keyOf('ask-topic'));
-        expect(find.text('针对这个主题提问'), findsOneWidget);
+        expect(keyOf('ask-pane'), findsOneWidget);
+        expect(keyOf('ask-input'), findsOneWidget);
+        expect(a.path, '${topicPath('light')}?ask=1');
         await a.key(LogicalKeyboardKey.escape, ctrl: false);
         expect(a.path, topicPath('light'));
         await a.click(keyOf('add-record'));
         await a.click(keyOf('reference-source1'));
         expect((await a.item('light')).v, 2);
-        expect(find.text('个人主题 · 4 篇收录'), findsOneWidget);
+        final members = (await a.sheet('topic')).rows;
+        expect(members, hasLength(4));
+        expect(members.map((row) => row.id), contains('source1'));
       },
       kind: 'topic',
       mobile: mobile,
@@ -139,7 +143,7 @@ void main() {
         expect(find.textContaining('有效日期'), findsOneWidget);
         await a.text(fieldWithin('input-date-0'), '2026-12-29');
         await a.click(keyOf('input-state-0'));
-        await a.click(keyOf('option-想去'));
+        await a.click(menuOption('想去'));
         await a.text(fieldWithin('input-minutes-0'), 'NaN');
         await a.click(keyOf('entry-save'));
         expect(find.textContaining('有效数字'), findsOneWidget);
@@ -163,7 +167,7 @@ void main() {
           greaterThan(100),
         );
         await a.click(keyOf('form-choose'));
-        await a.click(keyOf('option-${saved.id}'));
+        await a.click(menuOption(saved.title));
         await a.text(fieldWithin('input-minutes-0'), '30');
         await a.click(keyOf('entry-save'));
         final edited = (await a.sheet('form')).rows.singleWhere((o) => o.id == saved.id);
@@ -218,7 +222,7 @@ void main() {
       'board | move via menu and paging or desktop drag with revision guard',
       (a, t) async {
         await a.click(keyOf('move-walk2'));
-        await a.click(keyOf('option-在路上'));
+        await a.click(menuOption('在路上'));
         expect((await a.item('walk2')).data.mapAt('values')!['state'], '在路上');
         if (mobile) {
           await t.fling(keyOf('board-pages'), const Offset(-277, 0), 1200);
@@ -252,7 +256,7 @@ void main() {
         expect(find.textContaining('已确认的反例'), findsWidgets);
         await t.tap(keyOf('compare-1'));
         await a.settle();
-        await a.click(keyOf('option-walk1'));
+        await a.click(menuOption('旧书店的后院'));
         expect(find.text('旧书店的后院'), findsWidgets);
         expect(find.textContaining('处不同'), findsOneWidget);
         expect(find.textContaining('已确认的反例'), findsNothing);
@@ -281,7 +285,8 @@ void main() {
         expect(find.byType(GraphList), findsOneWidget);
         expect(keyOf('reject-edge2'), findsNothing);
         await a.click(keyOf('list-edge2'));
-        await a.waitFor(keyOf('graph-preview'));
+        await a.waitFor(keyOf('graph-open'));
+        expect(t.widget<NodeInspector>(find.byType(NodeInspector)).graph.center!.id, 'walk0');
         await a.click(keyOf('graph-open'));
         expect(find.text('编辑记录'), findsOneWidget);
       },
@@ -305,7 +310,7 @@ void main() {
         expect(find.text('1 条'), findsWidgets);
         await a.click(find.text('柱状'));
         await a.click(find.text('选择指标'));
-        await a.click(keyOf('option-lat'));
+        await a.click(menuOption('纬度'));
         expect(find.textContaining('30.309'), findsWidgets);
       },
       kind: 'chart',
@@ -334,7 +339,7 @@ void main() {
       'navigation | hub, new collection, field editor, view creation and filtering',
       (a, t) async {
         if (mobile) {
-          await a.click(find.text('集合 · 主题 ›'));
+          await a.click(find.byTooltip('集合与主题'));
           expect(a.path, '/collections');
           await a.click(find.text('新建集合'));
         } else {
@@ -362,7 +367,7 @@ void main() {
         await a.click(keyOf('save-view'));
         expect(keyOf('renderer-gallery'), findsOneWidget);
         await a.visit('films');
-        await a.click(keyOf('view-film-table'));
+        await a.click(viewTab('表格'));
         expect(a.path, collectionPath('films', view: 'film-table'));
         await a.click(keyOf('collection-actions'));
         await a.click(find.text('排序与筛选'));

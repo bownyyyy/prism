@@ -4,6 +4,7 @@ import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/domain/view_definition.dart';
+import 'package:prism_client/shell/ui.dart';
 
 import 'phase2_app.dart';
 import 'phase4_seed.dart';
@@ -11,6 +12,16 @@ import 'phase4_seed.dart';
 export 'phase2_app.dart' show PhaseApp, keyOf;
 export 'phase3_app.dart' show fieldWithin;
 export 'phase4_seed.dart';
+
+Finder menuOption(String label) => find.descendant(
+  of: find.byWidgetPredicate(
+    (widget) => widget is PrismActionList || widget is PopupMenuItem<PrismActionItem>,
+  ),
+  matching: find.text(label),
+);
+
+Finder viewTab(String title) =>
+    find.descendant(of: find.byType(Segments), matching: find.text(title));
 
 void phase4Test(
   String name,

@@ -27,9 +27,10 @@ void main() {
     a,
     t,
   ) async {
-    expect(find.textContaining('Codex 在线'), findsOneWidget);
-    expect(find.textContaining('2026.12.28 14:42'), findsOneWidget);
-    expect(t.getSize(keyOf('e1-progress')).width, greaterThan(240));
+    final status = keyOf('telemetry');
+    expect(find.descendant(of: status, matching: find.text('Prism')), findsOneWidget);
+    expect(find.descendant(of: status, matching: find.bySemanticsLabel('在线')), findsOneWidget);
+    expect(find.text('索引中 1,284 / 1,310'), findsOneWidget);
     for (final invalid in ['🌙' * 25, '称\n呼', 'a\rb', 'f\u001bg', 'a\u007f', 'z\u0080', '\u2028']) {
       await a.text(fieldWithin('soul-name'), invalid);
       expect(t.widget<PrismButton>(keyOf('save-soul')).onPressed, isNull, reason: invalid);
@@ -60,19 +61,14 @@ void main() {
     expect(t.widget<TextField>(fieldWithin('soul-name')).controller!.text, '修改后');
   }, route: soul);
 
-  for (final (mode, name) in [
-    ('disabled', '已停用'),
-    ('indexing', '索引中'),
-    ('ready', '已就绪'),
-    ('partial', '部分完成'),
-    ('unavailable', '暂不可用'),
-  ]) {
+  for (final mode in ['disabled', 'indexing', 'ready', 'partial', 'unavailable']) {
     phase3Test(
-      '06 E1 $mode state and actual model',
+      '06 only an active index exposes progress for $mode',
       (a, t) async {
-        expect(find.text('E1 语义索引 · $name'), findsOneWidget);
-        expect(find.textContaining('gpt-6.3-astra'), findsWidgets);
-        if (mode == 'partial') expect(find.textContaining('部分正文'), findsOneWidget);
+        expect(keyOf('telemetry'), findsOneWidget);
+        expect(find.text('索引中 7 / 10'), mode == 'indexing' ? findsOneWidget : findsNothing);
+        expect(find.textContaining('E1'), findsNothing);
+        expect(find.textContaining('gpt-6.3-astra'), findsNothing);
       },
       route: soul,
       semantic: {
@@ -91,14 +87,16 @@ void main() {
       await a.click(here('处来源'));
       expect(here('依据 · 读书会的讨论顺序'), findsOneWidget);
       expect(here('来源 · 上次分享提纲'), findsOneWidget);
-      await a.click(here('纠正'));
+      await a.click(here('编辑'));
       await a.text(fieldWithin('memory-edit'), '加上版次，保留页码。');
-      await a.click(find.text('保存纠正'));
+      await a.click(here('保存'));
       expect(here('加上版次'), findsOneWidget);
-      await a.click(here('停用'));
+      await a.click(keyOf('memory-more-memory-book'));
+      await a.click(find.text('停用'));
       expect(m, findsNothing);
       await a.click(keyOf('tier-archived'));
-      await a.click(here('恢复'));
+      await a.click(keyOf('memory-more-memory-book'));
+      await a.click(find.text('恢复'));
       await a.click(keyOf('tier-core'));
       expect(here('加上版次'), findsOneWidget);
       final saved = await a.request(const GetObject('memory-book')) as MemoryObject;
@@ -120,10 +118,11 @@ void main() {
     expect((await a.request(const GetObject('night')) as AutomationObject).enabled, isFalse);
     await a.click(keyOf('automation-toggle-night'));
     await a.click(find.descendant(of: tile, matching: find.text('修改周期')));
-    await a.text(fieldWithin('automation-at'), '2027-02-31 21:09');
+    await pickDateTime(a, 'automation-at', DateTime(2027, 2, 15, 21, 9));
+    await pickDateTime(a, 'automation-expiry', DateTime(2027, 2, 15, 20, 9));
     await a.click(dialogText('保存'));
-    expect(find.textContaining('有效时间'), findsOneWidget);
-    await a.text(fieldWithin('automation-at'), '2027-02-15 21:09');
+    expect(find.textContaining('到期时间需晚于首次执行'), findsOneWidget);
+    await pickDateTime(a, 'automation-expiry', DateTime(2027, 3, 15, 21, 9));
     await a.click(dialogText('每周'));
     await a.click(dialogText('保存'));
     final changed = await a.request(const GetObject('night')) as AutomationObject;
@@ -152,7 +151,7 @@ void main() {
       final enabled = t.widget<PrismSwitch>(finder).value;
       await a.click(finder);
       if (name == 'search_memory') {
-        expect(find.textContaining('按意思查找和静默探索都会暂停'), findsOneWidget);
+        expect(find.textContaining('将清除语义索引并暂停后台探索，本机文字搜索仍可用'), findsOneWidget);
         await a.click(dialogText('取消'));
         expect((await policy(a)).v, v);
         await a.click(finder);
@@ -171,7 +170,7 @@ void main() {
       (await policy(a)).disabledTools,
       unorderedEquals({'other:extension', ...tools}..remove('prism:open')),
     );
-    expect(find.textContaining('静默探索已暂停'), findsOneWidget);
+    expect(find.text('语义搜索已暂停'), findsOneWidget);
     expect(t.widget<PrismSwitch>(keyOf('tool-search_memory')).value, isFalse);
   }, route: perms);
 
@@ -227,11 +226,11 @@ void main() {
       expect((await policy(a)).rules.last, {'type': 'experience', 'mode': 'read_only'});
       await a.click(keyOf('new-exception'));
       await a.click(dialogText('时间段'));
-      await a.text(fieldWithin('rule-from'), '2026-12-09 10:00');
-      await a.text(fieldWithin('rule-to'), '2026-12-01 23:00');
+      await pickDateTime(a, 'rule-from', DateTime(2026, 12, 9, 10));
+      await pickDateTime(a, 'rule-to', DateTime(2026, 12, 1, 23));
       await a.click(dialogText('保存例外'));
       expect(find.textContaining('结束时间需晚于'), findsOneWidget);
-      await a.text(fieldWithin('rule-to'), '2026-12-25 23:00');
+      await pickDateTime(a, 'rule-to', DateTime(2026, 12, 25, 23));
       await a.click(dialogText('保存例外'));
       final p = await policy(a);
       expect(p.rules, hasLength(6));
@@ -308,7 +307,7 @@ void main() {
     expect(find.text('v2'), findsWidgets);
     expect(find.textContaining('触发依据 · 后台整理'), findsWidgets);
     expect(find.textContaining('修改了正文'), findsOneWidget);
-    expect(find.textContaining('用量 · 未知'), findsWidgets);
+    expect(find.textContaining('用量 · '), findsNothing);
     await a.click(find.text('「第一章的提问」 ›'));
     expect(a.path, '/notes/safe');
     a.go(ledger);

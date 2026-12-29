@@ -232,6 +232,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
   StreamSubscription<DataChange>? _changes;
   late final WidgetPublisher _publisher;
   Timer? _receiptTimer;
+  int _chatLaunch = 0;
   bool _closing = false, _locked = false;
   bool _obscured = false;
   bool? _windowDark;
@@ -288,7 +289,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
         WidgetLaunchAction.voice => '/capture?voice=1',
         WidgetLaunchAction.askAi => '/assistant?tab=chat&focus=1',
         WidgetLaunchAction.notes => '/notes',
-      });
+      }, extra: action == WidgetLaunchAction.askAi ? ++_chatLaunch : null);
     }, onError: (Object _) {});
     _shares = host.sharedContent.listen((content) {
       _sharing = _sharing.then((_) => _share(content)).catchError((Object _) {

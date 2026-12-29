@@ -203,7 +203,9 @@ void main() {
         });
         expect(find.textContaining('快要消失'), findsNothing);
         expect(keyOf('original-cloud'), findsNothing);
-        expect(find.text('个人主题 · 2 篇收录'), findsOneWidget);
+        final members = (await a.sheet('topic')).rows;
+        expect(members, hasLength(2));
+        expect(members.map((row) => row.id), isNot(contains('cloud')));
         expect(find.text('看过的电影'), findsNothing);
         expect(await a.request(const FindCollections('电影')), isEmpty);
         await a.visit('form');
@@ -306,7 +308,7 @@ void main() {
     await a.visit('graph');
     await a.waitFor(keyOf('choose-center'));
     await a.click(keyOf('choose-center'));
-    await a.click(keyOf('option-walk1'));
+    await a.click(menuOption('旧书店的后院'));
     await a.waitFor(keyOf('graph-center'));
     expect(t.widget<GraphCanvas>(find.byType(GraphCanvas)).graph.center!.id, 'walk1');
   });
@@ -337,7 +339,7 @@ void main() {
       expect(item.values['album'], [(slot: 0), (slot: 1)]);
       await a.visit('form');
       await a.click(keyOf('form-choose'));
-      await a.click(keyOf('option-${created.id}'));
+      await a.click(menuOption(item.title));
       expect(find.text('保留原附件 2'), findsOneWidget);
       await a.click(find.byTooltip('移除这一项').first);
       await a.click(keyOf('entry-save'));
@@ -519,7 +521,8 @@ void main() {
       });
       a.go(extensionPath('routine'));
       await a.settle();
-      await a.waitFor(find.textContaining('自动化 · v1'));
+      await a.waitFor(find.text('自动化 · 本人'));
+      expect(find.text('每周路线回顾'), findsWidgets);
       await a.click(keyOf('extension-toggle'));
       expect((await a.item('routine')).data['enabled'], true);
       expect((await a.item('routine')).status, 'active');

@@ -57,7 +57,7 @@ void main() {
     expect(app.container.read(needCountProvider), 1);
     expect(find.textContaining('0 Token'), findsNothing);
     await app.click(keyOf('queue-running'));
-    expect(find.textContaining('用量 · 未知'), findsOneWidget);
+    expect(find.textContaining('用量 · '), findsNothing);
     expect(find.textContaining('0 Token'), findsNothing);
     expect(keyOf('work-amend'), findsOneWidget);
   });
@@ -120,7 +120,9 @@ void main() {
   phase3Test(
     '05 verified artifact opens the actual document, edit drops verified status',
     (app, t) async {
-      expect(find.text('已核对 · v1'), findsOneWidget);
+      expect(find.text('已核对'), findsOneWidget);
+      expect(find.textContaining('4,120 Token'), findsNothing);
+      await app.click(keyOf('task-trace'));
       expect(find.textContaining('4,120 Token'), findsOneWidget);
       await app.click(find.text('打开阅读'));
       expect(app.path, '/notes/doc');
@@ -134,7 +136,7 @@ void main() {
       expect(doc.text, '修改后的开篇');
       app.go('/assistant?work=done');
       await app.settle();
-      expect(find.text('已核对 · v1'), findsNothing);
+      expect(find.text('已核对'), findsNothing);
       expect(find.text('版本已变化'), findsOneWidget);
     },
     route: '/assistant?work=done',

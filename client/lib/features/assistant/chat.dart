@@ -22,8 +22,9 @@ import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
 
 class ChatWorkspace extends ConsumerStatefulWidget {
-  const ChatWorkspace({super.key, this.conversationId, this.messageId});
+  const ChatWorkspace({super.key, this.conversationId, this.messageId, this.autofocus = false});
   final String? conversationId, messageId;
+  final bool autofocus;
   @override
   ConsumerState<ChatWorkspace> createState() => _ChatWorkspaceState();
 }
@@ -138,6 +139,7 @@ class _ChatWorkspaceState extends ConsumerState<ChatWorkspace> {
           key: ValueKey((id, widget.messageId)),
           id: id,
           messageId: widget.messageId,
+          autofocus: widget.autofocus,
           match: _match,
           switchChat: split ? null : () => _switchChat(id),
           onRemoved: _back,
@@ -173,8 +175,10 @@ class ConversationPane extends ConsumerStatefulWidget {
     this.create,
     this.contextComposer,
     this.contextSummary,
+    this.autofocus = false,
   });
   final String id;
+  final bool autofocus;
   final String? messageId;
   final SearchHit? match;
   final VoidCallback? switchChat, onRemoved, create;
@@ -529,9 +533,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                               onTap: () => _continue(messages),
                             ),
                           ],
-                          if (widget.switchChat != null &&
-                              messages.isEmpty &&
-                              widget.id == PrismConstants.mainConversationId)
+                          if (widget.switchChat != null)
                             PrismActionItem(
                               label: '历史会话',
                               icon: PrismIcons.history,
@@ -591,6 +593,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
               MainComposer(
                 key: ValueKey('composer-${widget.id}'),
                 conversationId: widget.id,
+                autofocus: widget.autofocus,
                 onSent: () => _page(0),
               );
     return LayoutBuilder(

@@ -6,6 +6,23 @@ import 'package:prism_client/domain/models/knowledge.dart';
 import 'package:prism_client/domain/models/life.dart';
 import 'package:prism_client/domain/models/record.dart';
 
+const paperTypes = {
+  'question',
+  'answer',
+  'wiki',
+  'experience',
+  'claim',
+  'method',
+  'understanding',
+  'topic',
+  'memory',
+  'artifact',
+  'direction',
+  'stage',
+  'attachment',
+  'entry',
+};
+
 typedef Json = Map<String, Object?>;
 
 Object? freeze(Object? value) => switch (value) {

@@ -19,7 +19,8 @@ class AssistantScreen extends ConsumerWidget {
   const AssistantScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final query = GoRouterState.of(context).uri.queryParameters;
+    final state = GoRouterState.of(context);
+    final query = state.uri.queryParameters;
     final tab = query['work'] != null ? 'tasks' : query['tab'] ?? 'chat';
     final mobile = context.handset;
     final keys = assistantTabs.keys.toList();
@@ -69,7 +70,13 @@ class AssistantScreen extends ConsumerWidget {
         'perms' => const PermissionScreen(),
         'ledger' => LedgerScreen(workId: query['scope']),
         'tasks' => TasksScreen(workId: query['work'], focusReply: query['reply'] == '1'),
-        _ => ChatWorkspace(conversationId: query['chat'], messageId: query['message']),
+        _ => ChatWorkspace(
+          // A second widget tap can reopen the keyboard on the very same URL.
+          key: ValueKey(state.extra),
+          conversationId: query['chat'],
+          messageId: query['message'],
+          autofocus: query['focus'] == '1',
+        ),
       },
     );
   }

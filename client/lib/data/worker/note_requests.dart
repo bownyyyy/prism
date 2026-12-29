@@ -16,9 +16,15 @@ final class SoftDeleteObjects extends DataRequest<DeleteResult> {
   Future<DeleteResult> _run(_Runtime r) async {
     final media = <String, Json>{};
     for (final target in targets) {
-      if (target.type == 'record') {
-        final note = _checkedRecord(r, target.id, target.expected);
-        if (note.deferred != null) media[note.id] = (await r.media(note.id, note.v)).json;
+      if (target.type == 'record' || paperTypes.contains(target.type)) {
+        final item = r.dao.visible(target.id);
+        if (item == null ||
+            item.type != target.type ||
+            item.v != target.expected ||
+            r.dao.hasConflict(target.id)) {
+          throw const StaleRevision();
+        }
+        if (item.deferred != null) media[item.id] = (await r.media(item.id, item.v)).json;
       }
     }
     for (final target in targets) {

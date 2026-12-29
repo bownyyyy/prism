@@ -88,7 +88,7 @@ void main() {
       'Side-by-side real DB conflict $choice clears exactly once and rebases expected version',
       (app, t) async {
         await app.start(route: '/settings?tab=conflicts');
-        expect(find.text('同步冲突 · 1'), findsOneWidget);
+        expect(find.text('冲突 1'), findsOneWidget);
         expect(find.byType(DiffView), findsOneWidget);
         expect(find.text('采用服务器'), findsOneWidget);
         final result = switch (choice) {
@@ -106,8 +106,8 @@ void main() {
             await app.text(keyOf('merge-text'), result);
             await app.click(find.text('保存合并'));
         }
-        expect(find.text('同步冲突 · 1'), findsNothing);
-        expect(find.text('同步冲突'), findsOneWidget);
+        expect(find.text('冲突 1'), findsNothing);
+        expect(find.text('冲突'), findsOneWidget);
         expect(find.byType(DiffView), findsNothing);
         await app.restart(route: '/settings?tab=conflicts');
         expect(await app.request(const GetConflicts()), isEmpty);
