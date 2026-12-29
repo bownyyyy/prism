@@ -97,7 +97,10 @@ function mutate(t,device,command,runtime){
           check(!busy.some(x=>conflicts(c.data,x)),'时间有重叠，请重新试排','conflict')
           busy.push(c.data)
         }
-        if(c.type==='policy'||c.type==='soul'||c.deleted||c.type==='collection'||['record','memory','relation'].includes(c.type)&&c.expected)
+        // Readable soul and memory edits travel as per-thread context deltas.
+        // Revocation still invalidates every session, including in-flight work.
+        const withdrawn=c.type==='memory'&&(c.data?.enabled===false||![undefined,'active','topic'].includes(c.data?.status))
+        if(c.type==='policy'||c.deleted||c.type==='collection'||c.expected&&(['record','relation'].includes(c.type)||withdrawn))
           t.set('generation',policy(t)+1)
         const o=ownerChange(t,c,device)
         verifyCode(o,t.compute)

@@ -7,7 +7,9 @@ import {isQuietBotResult} from './orca.mjs'
 // requirement, and quoted instructions are never a source of requirements.
 const request=/(?:请|为我|给我|替我|帮我|我要|需要|麻烦|能否|可以|还要|^|\s)(?:你|给我|帮我|替我|真正|先|直接|再)?(?:新建|创建|建立|建好|生成|提交|交付|撰写|整理成|整理一|输出|保存|写出?|做出?|制作|起草|修改|更新|导出|拟定|列出|给出?|提供|编辑|补全|完成|改成|安排|试排)|(?:把|将).{1,80}?(?:整理|改|写|做|保存|汇总|生成|输出)成|(?:给我|我想要|我需要|来|我要)(?:一|个|份)|\b(?:create|write|draft|make|produce|deliver|generate|save|update|submit)\b/iu
 const skip=/不要|不必|不用|无需|不需要|先别|别再|别写|别做|禁止|假如|例如|举例|能做什么|是什么意思|是否可以|为什么|(?:do not|don't|how (?:do|can|to)|what is|example|without)\b/iu
+const noteRequest=/(?:记成|存为|存成|写成|记入|记到|存入|保存为|整理成|整理为|提炼为|提炼成)(?:我(?:的)?|个人|一(?:篇|条|份|则))*(?:笔记|手记)|把刚才.*?记下来|\b(?:save(?:\s+(?:it|this|that|the conversation))?\s+as|turn(?:\s+(?:it|this|that|the conversation))?\s+into)\s+(?:a\s+)?note\b/iu
 const formats=[
+  ['note_proposal',noteRequest],
   ['document',/文档|文稿|报告|草稿|草案|文件|(?:^|\b)(?:document|report|file)\b/iu],
   ['plan',/试排|排期|日程草案|时间表|排班表|日程表|安排草案|计划表|(?:^|\b)(?:schedule|timetable)\b/iu],
   ['view',/视图|看板|关系图|图谱|\b(?:view|dashboard)\b/iu],
@@ -33,7 +35,16 @@ export function deliveryFor(kind,source,previous){
   let fresh=explicit?.fresh===true
   for(const part of text.split(/[，,。；;！？!?\n]/u)){
     const position=part.search(request),question=part.search(/如何|怎样|怎么/)
-    if(skip.test(part)||position<0||question>=0&&question<=position)continue
+    if(skip.test(part))continue
+    const note=part.search(noteRequest)
+    if(note>=0){
+      if(question>=0&&question<=note||/别|不想|不许|不能|能不能不|无需|取消|\b(?:never|don't|do not)\b/iu.test(part.slice(0,note)))continue
+      // A draft or report mentioned as the source is not another delivery.
+      kinds.add('note_proposal')
+      if(/新建|全新|\bnew\b/iu.test(part))fresh=true
+      continue
+    }
+    if(position<0||question>=0&&question<=position)continue
     if(part.trim()==='试排')continue
     // A "日程草案" is a single plan. Do not demand a second document for it.
     const normalized=part.slice(position).replace(/(日程|安排|排期)(?:草案|草稿)/gu,'日程表')
@@ -53,6 +64,7 @@ export function deliveryFor(kind,source,previous){
 
 function validArtifact(t,target,can){
   const d=target.data,kind=d.kind??'document'
+  if(kind==='note_proposal')return d.status==='draft'&&typeof d.text==='string'&&!!d.text.trim()
   if(kind==='plan')return !!d.slots?.length&&d.slots.every(s=>s.title?.trim()&&Date.parse(s.start)<Date.parse(s.end))
   if(kind==='view'){
     const view=t.get(d.viewId)
@@ -99,7 +111,7 @@ export function evaluate(t,w,run,ids,text,can){
   const missing=(need.kinds??[]).filter(kind=>!delivered.has(kind))
   if(need.kind==='reply'||need.reply)if(!reply)missing.push('reply')
   if(need.kind==='result'&&!reply&&!result)missing.push('result')
-  const names={document:'文档',plan:'排期草案',view:'视图',compare:'对照表',timeline:'时间线',wiki:'知识页',
+  const names={note_proposal:'笔记提案',document:'文档',plan:'排期草案',view:'视图',compare:'对照表',timeline:'时间线',wiki:'知识页',
     collection:'集合',skill:'技能',tool:'工具',plugin:'插件',reply:'回复',result:'回复或有效成果'}
   return {reply,artifacts,missing,reason:missing.length?'尚未收到可核验的'+missing.map(k=>names[k]).join('、'):null}
 }

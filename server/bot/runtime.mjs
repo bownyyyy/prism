@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto'
 import {ref,pairKey} from '../app/domain.js'
-import {allowed,reader,memoryScope} from '../core/visibility.mjs'
+import {allowed,reader,memoryScope,externalMaterial} from '../core/visibility.mjs'
 import {check} from '../app/extensions.js'
 import {runnerClient} from './client.mjs'
 import {runKeyedSerializedOperation} from './orca.mjs'
@@ -9,6 +9,7 @@ import {accept,schedule,setState,state,update,waitPatch} from './work.mjs'
 import {union,results,committed} from './receipts.mjs'
 import {deliveryFor,evaluate,mayUpdate} from './delivery.mjs'
 import {advance} from './handoff.mjs'
+import {applyReflection} from './reflection.mjs'
 
 const hash=x=>createHash('sha256').update(JSON.stringify(x,(_,v)=>
   v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v
@@ -20,6 +21,9 @@ const label={chat:'对话',look:'整理手记',tidy:'整理记忆',automation:'�
 const maintenance=['relation','claim','memory','wiki']
 const isWrite=(name,args)=>['apply_change','record_decision'].includes(name)||name==='invoke'&&['prism:extension.rollback','prism:decision'].includes(args?.id)
 const nowIso=ms=>new Date(ms).toISOString()
+// A missing session followed by compaction during its very first handoff
+// has no reliable history. Normal compaction can resync in the live thread.
+const needsRebuild=(run,result,status)=>status==='paused'||!!(run.rebuilt&&result.compacted)
 const validRef=(t,r,purpose,visible)=>{const o=t.get(r.id);return !!o&&(!r.v||o.v===r.v)&&visible(t,o,purpose)}
 function resultRefs(value,refs=[]){
   if(Array.isArray(value)) for(const item of value)resultRefs(item,refs)
@@ -75,6 +79,19 @@ export function createRuntime({
       return !!o&&(!r.v||o.v===r.v)&&can(o)
     })
   }
+  // A live turn always pins exact revisions in guard(). Between turns only
+  // context projections may advance, and only while still readable. A
+  // withdrawal, permission loss or changed evidence forces a cold handoff.
+  function threadRefs(t,prior){
+    if(!Array.isArray(prior.refs))return
+    const context=new Set(prior.contextIds),can=reader(t,'chat',visible),refs=[]
+    for(const r of prior.refs){
+      const o=t.get(r.id)
+      if(!can(o)||r.v&&r.v!==o.v&&!context.has(r.id))return
+      refs.push(r.v&&r.v!==o.v?ref(o):r)
+    }
+    return refs
+  }
   function progressed(run,key){
     if(key){
       if(run.seen.has(key))return
@@ -116,10 +133,11 @@ export function createRuntime({
     const work=update(t,w,{status:'running',runId:id,attempts:(d.attempts??0)+1,reason:null,delivery})
     const key=d.kind==='chat'?threadKey(d.conversationId):runKey(id)
     const prior=d.kind==='chat'?state(t,key)?.data:null
-    const reuse=!!(prior?.sessionId&&prior.policy===generation&&prior.turns<rotateAfter&&valid(t,prior.refs,purpose)&&
-      !prior.compacted&&!prior.inFlight&&!(prior.sequence>d.sequence))
+    const warm=prior?.sessionId&&prior.policy===generation&&prior.turns<rotateAfter&&
+      !(prior.needsRebuild??prior.compacted)&&!prior.inFlight&&!(prior.sequence>d.sequence)&&threadRefs(t,prior)
+    const reuse=!!warm
     const input=assemble(t,work,prior,{visible,now,fresh:!reuse})
-    const refs=dedupe([...reuse?prior.refs:[],...d.refs,...input.refs])
+    const refs=dedupe([...warm||[],...d.refs,...input.refs])
     const run={id,kind:d.kind,workId:w.id,version:work.v,conversationId:d.conversationId,messageId:d.messageId,
       automationId:d.automationId,occurrence:d.occurrence,purpose,policy:generation,refs,untrusted:input.untrusted,delivery,
       sessionId:reuse?prior.sessionId:randomUUID(),reuse,started:now,key,prior,input,
@@ -212,10 +230,7 @@ export function createRuntime({
       check(!value?.then,'工具网关需要同步事务')
       const refsRead=resultRefs(value).filter(r=>validRef(t,r,run.purpose,visible))
       refs=dedupe([...run.refs,...refsRead])
-      untrusted ||= !!value?.untrusted||refsRead.some(r=>{
-        const o=t.get(r.id)
-        return o.type==='attachment'||o.data.files?.length||o.data.source||o.data.quote
-      })
+      untrusted ||= !!value?.untrusted||refsRead.some(r=>externalMaterial(t.get(r.id)))
     }
     const lease=state(t,runKey(run.id)).data
     let receipt
@@ -297,39 +312,30 @@ export function createRuntime({
       }
     })
   }
-  function tidy(t,run,text){
-    const changes=JSON.parse(text||'[]')
-    check(Array.isArray(changes),'记忆整理格式不符')
-    const snapshot=run.refs.map(r=>t.get(r.id)).filter(o=>o.type==='memory'&&o.author==='bot')
-    const known=new Map(snapshot.map(o=>[o.id,o]))
-    let archived=0
-    const receipts=[]
-    for(const c of changes){
-      const m=known.get(c?.id)
-      if(!m||t.get(m.id)?.v!==m.v||!['merge','retire','demote'].includes(c.op))continue
-      if(c.op==='merge'&&(!known.has(c.keep)||c.keep===c.id||t.get(c.keep)?.v!==known.get(c.keep).v))continue
-      if(c.op!=='demote'&&++archived>Math.max(1,Math.floor(snapshot.length*.2)))continue
-      if(c.op==='demote'&&typeof c.topic!=='string')continue
-      const data={...m.data,status:c.op==='demote'?'topic':'archived',topic:c.op==='demote'?c.topic.slice(0,64):m.data.topic}
-      if(!allowed(t,m,'background',true)||t.get('policy')?.data.disabledTools?.includes('apply_change'))continue
-      const operationId='tidy:'+hash([run.workId,m.id,m.v])
-      t.put('memory',data,m.id,{expected:m.v,author:'bot',workId:run.workId,runId:run.id,trigger:'tidy',refs:m.refs,operationId})
-      receipts.push(operationId)
-    }
-    return receipts
-  }
   function finish(t,run,result){
     const w=guard(t,run)
     const refs=run.refs
-    const maintenance=run.kind==='tidy'?tidy(t,run,result.text):[]
+    const maintenance=run.kind==='tidy'?applyReflection(t,run,result.text,clock(),hash):[]
     const receipts=union(w.data.receipts,state(t,runKey(run.id)).data.receipts,run.receipts,maintenance)
     const outcome=evaluate(t,w,run,receipts,result.text,o=>visible(t,o,run.purpose))
     const status=run.wait?'waiting':outcome.missing.length?'paused':'completed'
     if(run.kind==='chat'){
       const pins=run.pins.filter(id=>refs.some(r=>r.id===id)).slice(-16)
       const anchors=advance(run.input.anchors,w,t.get(run.messageId))
-      setState(t,run.key,{sessionId:run.sessionId,refs,anchors,sequence:w.data.sequence,delivered:result.compacted?{}:run.input.delivered,
-        turns:run.reuse?run.prior.turns+1:1,policy:run.policy,untrusted:run.untrusted,pins,compacted:!!result.compacted||status==='paused'})
+      const {contextKeys,coreRefs}=run.input
+      const contextIds=new Set(run.input.contextIds)
+      if(run.reuse){
+        // Never turn explicit evidence from an earlier turn into an editable
+        // projection merely because it also appeared in this turn's prefix.
+        const earlier=new Set(run.prior.contextIds)
+        for(const r of run.prior.refs)if(!earlier.has(r.id))contextIds.delete(r.id)
+      }
+      const compactionGeneration=(run.prior?.compactionGeneration??0)+Number(result.compacted===true)
+      setState(t,run.key,{sessionId:run.sessionId,refs,anchors,sequence:w.data.sequence,
+        contextKeys:result.compacted?{page:contextKeys.page}:contextKeys,compactionGeneration,coreRefs,
+        contextIds:[...contextIds].filter(id=>!run.read.has(id)&&!pins.includes(id)),
+        turns:run.reuse?run.prior.turns+1:1,policy:run.policy,untrusted:run.untrusted,pins,
+        compacted:!!result.compacted,needsRebuild:needsRebuild(run,result,status)})
     }
     if(status!=='paused'&&outcome.reply&&!run.wait?.question){
       const citations=refs.filter(r=>run.read.has(r.id)&&['record','wiki','claim','topic','question','answer','experience'].includes(t.get(r.id)?.type))
@@ -379,6 +385,7 @@ export function createRuntime({
           }}),abort.signal)
         if(output.missing&&run.reuse){
           run.reuse=false
+          run.rebuilt=true
           sessions.delete(run.sessionId)
           run.sessionId=randomUUID()
           run.input=await tx(t=>{
@@ -395,8 +402,8 @@ export function createRuntime({
         check(!output.missing,'会话不可用')
         if(output.text?.trim())progressed(run)
         const status=await tx(t=>finish(t,run,output))
-        keep=run.kind==='chat'&&status!=='paused'&&!output.compacted
-        if(keep)sessions.set(run.sessionId,{key:run.key,refs:run.refs,policy:run.policy})
+        keep=run.kind==='chat'&&!needsRebuild(run,output,status)
+        if(keep)sessions.set(run.sessionId,{key:run.key,policy:run.policy})
         break
       }
     }catch(err){
@@ -446,10 +453,13 @@ export function createRuntime({
       }
       for(const [id,s] of sessions){
         if([...live.values()].some(({run})=>run.sessionId===id))continue
-        if(state(t,s.key)?.data.sessionId!==id||policy(t)!==s.policy||!valid(t,s.refs,'chat'))obsolete.push(id)
+        const prior=state(t,s.key)?.data
+        if(prior?.sessionId!==id||policy(t)!==s.policy||!threadRefs(t,prior))obsolete.push(id)
       }
       if(!ready&&!stopped)schedule(t,{now:clock(),visible})
-      return {claims:ready&&!stopped?select(t):[],obsolete}
+      const claims=ready&&!stopped?select(t):[]
+      // A cold replacement already retires its predecessor before opening.
+      return {claims,obsolete:obsolete.filter(id=>!claims.some(run=>run.prior?.sessionId===id))}
     })
     await Promise.all(obsolete.map(forget))
     for(const run of claims){

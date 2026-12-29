@@ -1,7 +1,8 @@
 import {randomUUID} from 'node:crypto'
 import {check,active} from '../app/extensions.js'
 import {ref,conflicts} from '../app/domain.js'
-import {allowed} from '../core/visibility.mjs'
+import {allowed,reader} from '../core/visibility.mjs'
+import {hasReflection} from './reflection.mjs'
 import {dedupe} from './context.mjs'
 import {state,retire,reconcile} from './receipts.mjs'
 import {deliveryFor} from './delivery.mjs'
@@ -187,9 +188,10 @@ export function schedule(t,{visible,now}){
     }
   }
   const date=iso(now).slice(0,10)
-  if(new Date(now).getUTCHours()===3&&!issued('tidy',date)){
-    const hasMemory=t.list('memory').some(o=>o.author==='bot'&&active(o)&&visible(t,o,'background'))
-    if(hasMemory)create(t,{kind:'tidy',occurrence:date,refs:[]})
+  if(new Date(now).getUTCHours()===3&&!issued('tidy',date)&&!t.get('policy')?.data.disabledTools?.includes('apply_change')){
+    const can=reader(t,'background',visible)
+    const hasMemory=t.list('memory').some(o=>o.author==='bot'&&can(o))
+    if(hasMemory||hasReflection(t,can,now))create(t,{kind:'tidy',occurrence:date,refs:[]})
   }
 }
 

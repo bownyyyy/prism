@@ -173,7 +173,8 @@ export function semanticIndex({tx,embed,queryMs=3500,retryMs=30000,paceMs=80}){
     pending.delete(id)
     recent.delete(id)
   }
-  const eligible=(o,can)=>!!o&&kinds.has(o.type)&&can(o)&&!!fields(o).trim()
+  const eligible=(o,can)=>!!o&&kinds.has(o.type)&&!(o.type==='artifact'&&o.data.kind==='note_proposal')&&
+    can(o)&&!!fields(o).trim()
   const permitted=t=>!!embed&&t.get('policy')?.data.background!==false&&
     !t.get('policy')?.data.disabledTools?.includes('search_memory')
   // Include inactive descendants and non-indexed intermediate objects.

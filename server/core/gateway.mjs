@@ -3,6 +3,7 @@ import {getQuickJS,shouldInterruptAfterDeadline} from 'quickjs-emscripten'
 import {createHash} from 'node:crypto'
 import {textRange,ref,newest,uuid,timeline,references,conflicts,pairKey} from '../app/domain.js'
 import {allowed,independent,rejected,searchScope,memoryScope} from './visibility.mjs'
+import {resurrects,transientCore,sensitive} from './memory.mjs'
 import {rank,ranked,resultPassage} from '../bot/recall.mjs'
 import {active,queryCollection,check,extensions} from '../app/extensions.js'
 import {internal} from '../app/workspace.js'
@@ -138,11 +139,29 @@ export function invoke(t,{name,args={},run,operationId,semanticMatches}) {
     permit(!previous || previous.type===type && previous.author==='bot' && expected===previous.v &&
       allowed(t,previous,purpose,true))
     check(data && !Array.isArray(data),'缺少内容')
+    if(type==='memory'){
+      permit(!previous?.data.ownerLocked&&data.ownerLocked!==true)
+      check(typeof data.text==='string'&&data.text.trim(),'记忆需要正文')
+      permit(!transientCore(data)&&![data.title,data.text,data.topic,data.exception].some(sensitive))
+      const now=run.started??Date.now()
+      const owner=run.kind==='chat'&&source?.type==='message'&&source.data.conversationId===run.conversationId&&
+        can(source)&&independent(t,ref(source))
+      if(!previous)permit(!resurrects(t,data.text,now,owner?[{at:now,text:source.data.text}]:[]))
+    }
     if(['entry','topic','experience'].includes(type) && !data.refs?.length && run.messageId && !id)
       data={...data,refs:[ref(read(run.messageId))]}
     let refs=data.refs??[]
-    if(type==='artifact' && !refs.length && run.refs?.length){
-      refs=run.refs.filter(r=>r.id!==id && ['record','message','attachment'].includes(t.get(r.id)?.type)).map(r=>({id:r.id,v:r.v}))
+    check(Array.isArray(refs)&&refs.every(r=>r&&typeof r.id==='string'),'请核对出处')
+    const note=type==='artifact'&&data.kind==='note_proposal'
+    if(note){
+      permit(run.kind==='chat'&&(!previous||previous.data.conversationId===run.conversationId))
+      if(!refs.length&&source?.type==='message')refs=[ref(source)]
+      data={...data,refs}
+    }else if(type==='artifact' && !refs.length && run.refs?.length){
+      refs=run.refs.filter(r=>{
+        const o=t.get(r.id)
+        return r.id!==id&&(o?.type==='message'?o.data.conversationId===run.conversationId:['record','attachment'].includes(o?.type))
+      }).map(r=>({id:r.id,v:r.v}))
       data={...data,refs}
     }
     if(autonomous.includes(type)){
@@ -153,6 +172,7 @@ export function invoke(t,{name,args={},run,operationId,semanticMatches}) {
     for(const r of refs) {
       const o=read(r.id)
       check(o.v===r.v,'请重新读取当前原件','conflict')
+      if(note&&o.type==='message')permit(o.data.conversationId===run.conversationId)
       if(autonomous.includes(type))permit(!['memory','claim','wiki','artifact'].includes(o.type))
       if(['wiki','claim','memory'].includes(type)){
         const anchor={...ref(o),author:o.author,role:o.data.role}
@@ -170,8 +190,9 @@ export function invoke(t,{name,args={},run,operationId,semanticMatches}) {
       data={...data,status:'candidate'}
     }
     if(type==='artifact'){
-      permit(previous?.data.status!=='adopted')
-      check(['plan','document','view','compare','timeline'].includes(data.kind??'document'),'请核对成果类型')
+      permit(previous?.data.status!=='adopted'&&
+        !(previous?.data.kind==='note_proposal'&&previous.data.status==='dismissed'))
+      check(['plan','document','view','compare','timeline','note_proposal'].includes(data.kind??'document'),'请核对成果类型')
       if(data.kind==='plan')check(Array.isArray(data.slots)&&data.slots.every(s=>s && typeof s.title==='string'&&Number.isFinite(Date.parse(s.start))&&Date.parse(s.end)>Date.parse(s.start)),'请核对每个草案时段')
       data={...data,status:'draft',conversationId:run.conversationId,workId:run.workId}
     }

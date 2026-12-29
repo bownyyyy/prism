@@ -7,6 +7,8 @@ import {extensions} from '../app/extensions.js'
 function usable(t,o){
   if(!o)return false
   const d=o.data
+  if(o.type==='record'&&d.archived===true)return false
+  if(o.type==='artifact'&&d.kind==='note_proposal'&&d.status==='dismissed')return false
   if(o.type==='memory'&&(![undefined,'active','topic'].includes(d.status)||d.enabled===false))return false
   if(['claim','wiki'].includes(o.type)&&(['rejected','archived','disabled','revoked'].includes(d.status)||d.enabled===false))return false
   if(o.type==='relation'&&(['rejected','archived','disabled','revoked'].includes(d.status)||
@@ -80,23 +82,36 @@ export function records(t,purpose='chat'){
   return t.recordSnapshot?t.recordSnapshot(purpose,compute):compute()
 }
 export function memoryScope(t,run,type){
-  const rows=searchScope(t,run,type)
-  return type==='record'?rows:rows.filter(o=>!extensions.includes(o.type))
+  // Skip chat history before traversing its potentially long reference chains.
+  return searchScope(t,run,type,o=>{
+    if(extensions.includes(o.type))return false
+    if(type)return true
+    if(['message','conversation','work'].includes(o.type))return false
+    return o.type!=='artifact'||o.data.kind!=='note_proposal'||o.data.status==='adopted'
+  })
 }
-export function searchScope(t,run,type){
+export function searchScope(t,run,type,include){
   const focus=run.kind==='look'&&t.get(run.workId)?.data.sourceId
   const excluded=id=>id&&id!==focus&&t.read('reject/'+pairKey(focus,id))
   const purpose=run.kind==='chat'?'chat':'background'
   if(type==='record'&&!focus)return records(t,purpose).filter(o=>o.id!==run.workId)
   const see=reader(t,purpose)
-  return t.list(type).filter(o=>o.id!==run.workId&&!internal(o)&&see(o)&&
+  return t.list(type).filter(o=>o.id!==run.workId&&!internal(o)&&(!include||include(o))&&see(o)&&
     (!focus||!excluded(o.id)&&!references(o,{includeMembers:o.type!=='collection'}).some(r=>excluded(r.id))))
+}
+
+export function externalMaterial(o){
+  const d=o.data
+  return !!(o.type==='attachment'||d.quote||d.source||d.imported||d.untrusted||
+    ['quote','ai_saved'].includes(d.origin)||d.originalAuthor&&d.originalAuthor!=='user'||
+    d.photo||d.photos?.length||d.files?.length||d.attachments?.length)
 }
 
 export function original(o){
   if(o?.author!=='user')return false
   const d=o.data
-  if(d.quote||d.source||d.imported||d.hypothetical||d.sample||d.originalAuthor&&d.originalAuthor!=='user')return false
+  if(d.quote||d.source||d.imported||d.hypothetical||d.sample||d.untrusted||['quote','ai_saved'].includes(d.origin)||
+    d.originalAuthor&&d.originalAuthor!=='user')return false
   if(/^\s*(?:假设|假如|例如|举例|转述|试写|代写|示例|以下是引文|“[^”]*”\s*$|「[^」]*」\s*$)/u.test(d.text??''))return false
   return o.type==='message'?d.role==='user'&&!!d.text?.trim():
     ['record','question','answer','understanding','method','direction','stage','entry','experience'].includes(o.type)

@@ -10,7 +10,7 @@ export function setState(t,key,data){
   const o=t.put('botstate',{...data,key},previous?.id,{author:'system',expected:previous?.v??0})
   // Heartbeats and model-cache pointers are replaceable private projections.
   // Keep the current version number, domain history and effect ledger intact.
-  if(previous&&(key.startsWith('run/')||key.startsWith('thread/')))t.drop(revKey(previous))
+  if(previous&&(key.startsWith('run/')||key.startsWith('thread/')||key==='tidy/reflection_cursor'))t.drop(revKey(previous))
   return o
 }
 export const union=(...groups)=>[...new Set(groups.flatMap(items=>items??[]))]

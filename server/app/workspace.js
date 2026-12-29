@@ -1,10 +1,9 @@
-import {validate,uuid,now,ref,references,newest,protectedTypes,userTypes,pairKey} from './domain.js'
+import {validate,uuid,now,ref,references,newest,protectedTypes,userTypes,pairKey,memoryTier} from './domain.js'
 import {check,isId} from './extensions.js'
 
 export const revKey=o=>'rev/'+o.id+'/'+o.v
 export const logKey=e=>'log/'+e.id
-// One durable conversation per personal vault. Its identity survives Codex
-// session changes, new topics and two devices composing independently.
+// The legacy shared conversation remains a reserved, durable entry point.
 export const MAIN_CHAT='prism:main'
 export const MAIN_CHAT_TITLE='主对话'
 // A user revision can contain both an independently written paragraph and
@@ -15,7 +14,7 @@ function detach(o,missing,inherited) {
   if(data.refs)data.refs=data.refs.filter(r=>!missing(r))
   if(data.members)data.members=data.members.filter(id=>!missing({id}))
   if(missing({id:data.sourceId}))delete data.sourceClause
-  for(const k of ['sourceId','topicId','questionId','directionId','preparationFor','replyTo','viewId','targetId']){
+  for(const k of ['sourceId','sourceConversationId','contextId','topicId','questionId','directionId','preparationFor','replyTo','viewId','targetId']){
     if(missing({id:data[k]}))delete data[k]
   }
   if(inherited)for(const k of ['title','text','exception','reason','slots','photo','photos','files','quote','source']){
@@ -83,6 +82,8 @@ export class Transaction {
     check(!prev || prev.type===type,'资料编号已使用','conflict')
     check(opts.expected==null || opts.expected===v-1,'两端都改过这份资料','conflict')
     const at=opts.at??now(), author=opts.author??'system'
+    if(type==='memory'&&!opts.deleted&&data&&typeof data==='object'&&!Array.isArray(data)&&data.tier===undefined)
+      data={...data,tier:memoryTier(data)}
     const o={id,type,data:opts.deleted?{}:data,v,created:prev?.created??at,updated:at,author,
       ...((opts.local??prev?.local)?{local:true}:{}),...(opts.deleted?{deleted:true}:{}),
       ...(opts.refs?.length && !opts.deleted?{refs:opts.refs}:{})}
@@ -141,6 +142,7 @@ export class Transaction {
     for(const id of queue)for(const {o,r} of related.get(id)??[]){
       if(!missing(r)||blocked.has(revKey(o)))continue
       const derived=o.author!=='user' || ['relation','work','botstate'].includes(o.type) || (o.type==='message' && o.data.conversationId===root) ||
+        (o.type==='artifact'&&o.data.kind==='note_proposal'&&o.data.conversationId===root) ||
         (o.type==='action' && o.data.sourceClause && !o.data.manual)
       if(!derived)continue
       blocked.add(revKey(o))
@@ -190,7 +192,18 @@ export function ownerChange(t,c,deviceId) {
     const original=t.read('log/'+compensates)
     check(original?.targetId===id && canUndo(original,t.get),'原有内容已变化，不能直接撤销','conflict')
   }
-  const o=t.put(type,c.data,id,{expected,operationId,compensates,deleted:c.deleted,author:'user',local:c.local,
+  let data=c.data
+  if(!c.deleted&&type==='memory'&&data&&typeof data==='object'&&!Array.isArray(data)){
+    if(prev&&!Object.hasOwn(data,'text'))data={...prev.data,...data}
+    if(data.ownerLocked===undefined){
+      if(!prev||data.text!==prev.data.text)data={...data,ownerLocked:true}
+      else if(prev.data.ownerLocked!==undefined)data={...data,ownerLocked:prev.data.ownerLocked}
+    }
+  }
+  if(!c.deleted&&type==='artifact'&&prev?.data.kind==='note_proposal'&&data?.status){
+    data={...prev.data,...data,kind:'note_proposal',conversationId:prev.data.conversationId,workId:prev.data.workId}
+  }
+  const o=t.put(type,data,id,{expected,operationId,compensates,deleted:c.deleted,author:'user',local:c.local,
     refs:c.refs,at:c.at,basis:'owner',migration:c.migration})
   return o
 }

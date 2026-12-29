@@ -5,6 +5,8 @@ export const zone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone
 export const userTypes=['record','action','direction','stage','reminder','topic','relation','claim','memory','experience','answer','question','method','understanding','wiki','entry','artifact','message','conversation','policy','soul','attachment','delegation','preparation',...extensions]
 export const protectedTypes=['policy','reminder','message','automation']
 export const ref=o=>({id:o.id,v:o.v})
+// Read legacy heads without migrating immutable revisions.
+export const memoryTier=d=>d.tier??(d.title==='线索'||d.kind==='clue'?'clue':d.status==='topic'?'topic':'core')
 export const pairKey=(a,b)=>JSON.stringify([a,b].sort())
 export const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 // Built-in catalog tools have no revision timestamps.
@@ -48,13 +50,16 @@ export function fragment(text,{start=0,end}={}) {
   check(part.start===start&&(end==null||part.end===end),'原文的这一段已经变化')
   return part.text
 }
-export function references(o,{includeMembers=true}={}) {
+export function references(o,{includeMembers=true,includeOrigin=true}={}) {
   const d=o.data
   const refs=[...(o.refs??[]),...(d.refs??[])]
   const extra = [d.from && o.type==='relation'?d.from:null,o.type==='relation'?d.to:null,d.questionId,d.topicId,d.schemaId,d.collectionId,d.viewId,d.directionId,d.preparationFor,d.conversationId,d.replyTo,d.targetId,d.sourceId]
   const known=new Set(refs.map(r=>r.id))
   function add(id){if(id && !known.has(id)){refs.push({id});known.add(id)}}
   for(const id of extra)add(id)
+  if(o.type==='conversation')add(d.contextId)
+  // Keep the link for erasure, but the owner's saved copy is independent of chat access.
+  if(includeOrigin&&o.type==='record')add(d.sourceConversationId)
   if(extensions.includes(o.type)&&Array.isArray(d.dependencies))for(const id of d.dependencies)add(id)
   if(includeMembers)for(const id of d.members??[])add(id)
   return refs
@@ -87,7 +92,7 @@ export function allowed(t,o,purpose='chat',write=false,seen=new Set()) {
   }
   // The gateway filters each collection member before projection or counting.
   // Explicit provenance still applies even when the source is also a member.
-  return references(o,{includeMembers:o.type!=='collection'}).every(r=>{
+  return references(o,{includeMembers:o.type!=='collection',includeOrigin:false}).every(r=>{
     const source=t.get(r.id)
     return (!r.v || source?.v===r.v) && allowed(t,source,purpose,false,seen)
   })
@@ -107,7 +112,30 @@ export function validate(t,o,prev,migration=false) {
   if(type==='policy') {
     check((d.rules??[]).every(r=>['denied','read_only','no_analysis'].includes(r.mode)) && Array.isArray(d.disabledTools??[]),'请核对访问例外')
   }
-  if(type==='record') check(typeof d.text==='string' && (d.text.trim() || d.photo || d.photos?.length || d.files?.length),'还没有写下内容')
+  if(type==='record'){
+    check(typeof d.text==='string' && (d.text.trim() || d.photo || d.photos?.length || d.files?.length),'还没有写下内容')
+    if(d.origin!=null)check(['personal','conversation_distilled','ai_saved','quote'].includes(d.origin),'请核对手记来源')
+    if(d.sourceConversationId!=null)check(isId(d.sourceConversationId)&&(!t.get(d.sourceConversationId)||t.get(d.sourceConversationId).type==='conversation'),'请核对来源话题')
+    if(d.archived!=null)check(typeof d.archived==='boolean','请核对手记归档状态')
+  }
+  if(type==='conversation'){
+    if(d.status!=null)check(['active','archived'].includes(d.status),'请核对话题状态')
+    if(d.pinned!=null)check(typeof d.pinned==='boolean','请核对置顶状态')
+    if(d.contextId!=null)check(isId(d.contextId)&&['record','topic'].includes(t.get(d.contextId)?.type),'找不到话题对应的手记或主题')
+  }
+  if(type==='memory'){
+    if(d.tier!==undefined)check(['core','topic','clue'].includes(d.tier),'请核对记忆层级')
+    if(d.ownerLocked!==undefined)check(typeof d.ownerLocked==='boolean','请核对记忆锁定状态')
+    if(d.topic!=null)check(typeof d.topic==='string','请核对记忆专题')
+  }
+  if(type==='artifact'&&d.kind==='note_proposal'){
+    check(typeof d.text==='string'&&d.text.trim(),'笔记提案需要正文')
+    check(['draft','adopted','dismissed'].includes(d.status),'请核对笔记提案状态')
+    if(d.origin!=null)check(['conversation_distilled','personal_polish'].includes(d.origin),'请核对笔记提案来源')
+    if(d.occurred!=null)check(typeof d.occurred==='string'&&Number.isFinite(Date.parse(d.occurred)),'请核对发生时间')
+    check(isId(d.conversationId)&&t.get(d.conversationId)?.type==='conversation'&&isId(d.workId),'请核对笔记提案所属话题和工作')
+    check(Array.isArray(d.refs)&&d.refs.every(r=>isId(r?.id)&&Number.isSafeInteger(r.v)&&r.v>0),'请核对笔记提案出处')
+  }
   if(type==='conversation' || type==='topic' || type==='direction' || type==='artifact')check(!d.title || typeof d.title==='string','请核对题目')
   if(d.members!=null)check(Array.isArray(d.members)&&d.members.every(isId),'请核对成员')
   if(d.files!=null)check(Array.isArray(d.files)&&d.files.every(f=>typeof f?.url==='string'&&/^data:[a-zA-Z0-9./+_-]*;base64,/.test(f.url)),'请核对附件')

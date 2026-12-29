@@ -1,12 +1,12 @@
 // Retrieval works on authorized heads only. The domain gateway rechecks
 // access before every read and write. Semantic matches are optional, local
 // candidates and must be intersected with the authorized revisions.
-import {literalPassage,newest} from '../app/domain.js'
+import {literalPassage,newest,memoryTier} from '../app/domain.js'
 
 const segmenter=new Intl.Segmenter('zh',{granularity:'word'})
 const normalize=s=>String(s??'').normalize('NFKC').toLowerCase().trim()
 const stop=new Set('一个 一些 什么 如何 怎么 这个 那个 还有 有没有 我们 可以 还是 不是 没有 这次 最近 之前 帮我 查找 找到 工作日 and for the with was you'.split(' '))
-const fields=o=>[o.data.title,o.data.text,o.data.exception,o.data.reason,...Object.values(o.data.values??{})]
+const fields=o=>[o.data.title,o.data.text,o.data.exception,o.data.reason,o.type==='memory'&&o.data.topic,...Object.values(o.data.values??{})]
   .filter(x=>typeof x==='string'&&!x.startsWith('data:')).join('\n')
 const between=(a,b)=>newest(a.obj,b.obj)
 // Keys are immutable authorized revisions. New revisions cannot reuse old
@@ -92,7 +92,7 @@ function scored(objects,query){
   return scan.finish().sort((a,b)=>b.score-a.score||between(a,b))
 }
 
-const clue=o=>o.type==='memory'&&(o.data.title==='线索'||o.data.kind==='clue')&&
+const clue=o=>o.type==='memory'&&memoryTier(o.data)==='clue'&&
   [undefined,'active','topic'].includes(o.data.status)||o.type==='relation'&&o.data.status==='accepted'
 function clueHits(objects,query,hints){
   const available=new Map(objects.map(o=>[o.id,o])),results=new Map()
