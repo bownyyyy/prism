@@ -1,8 +1,8 @@
 /// Shared protocol limits. UI breakpoints and dimensions live in design_system.
 abstract final class PrismConstants {
   static const String appName = 'Prism';
-  static const String version = '2.1.0';
-  static const int build = 20100;
+  static const String version = '2.1.1';
+  static const int build = 20101;
   static const String mainConversationId = 'prism:main';
   static const Duration connectionTimeout = Duration(seconds: 15);
   static const int desktopPageSize = 150;

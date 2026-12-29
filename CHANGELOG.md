@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-29
+
 ### Fixed
 - Fixed hosted GitHub Actions CI & release compatibility for Visual Studio 18 / MSVC 14.52 (`<experimental/coroutine>`), Android `sdkmanager` path and license acceptance, CRT/build-tools selection, and Windows SQLCipher/golden test execution.
 - First automated GitHub Release carrying the complete Prism 2.1 Windows motion polish, Android gesture navigation, and verified cross-platform OTA updater.
