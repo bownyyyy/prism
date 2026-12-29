@@ -435,7 +435,7 @@ class _SoulEditorState extends ConsumerState<_SoulEditor> {
                           final prefix = _text.text.trimRight();
                           _text.text = '${prefix.isEmpty ? '' : '$prefix\n'}$phrase。';
                           _text.selection = TextSelection.collapsed(offset: _text.text.length);
-                          _focus.requestFocus();
+                          focusEditor(_focus);
                           _change('');
                         },
                   child: label('+ $phrase', color: t.ink2, size: 11),

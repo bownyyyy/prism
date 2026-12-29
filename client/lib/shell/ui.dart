@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show FlexParentData, RenderFlex;
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/services.dart' show HapticFeedback, SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/design_system/components/prism_buttons.dart';
 import 'package:prism_client/design_system/components/prism_pane.dart';
@@ -33,7 +33,10 @@ extension ScreenLayout on BuildContext {
           screenWidth < 470);
   bool get narrow => screenWidth < 840;
   bool get wide => screenWidth >= 1180;
-  bool get ime => MediaQuery.viewInsetsOf(this).bottom > 0;
+  // Android reports partial IME insets during the gesture-bar animation.
+  // Layout follows every pixel, but only a real keyboard should hide controls.
+  bool get ime =>
+      MediaQuery.viewInsetsOf(this).bottom > math.max(48.0, MediaQuery.viewPaddingOf(this).bottom);
   bool get windows => Theme.of(this).platform == TargetPlatform.windows;
   BorderSide get edge => BorderSide(color: prism.line, width: hairline);
   BoxDecoration surface({
@@ -179,6 +182,45 @@ class HoverTile extends StatelessWidget {
   }
 }
 
+/// Android Back can hide the IME while the editor still owns primary focus.
+/// Let EditableText reattach its client if a read-only interval closed it.
+void focusEditor(FocusNode focus) {
+  if (!focus.canRequestFocus) return;
+  if (!focus.hasFocus) {
+    focus.requestFocus();
+    return;
+  }
+  final editor = focus.context?.findAncestorStateOfType<EditableTextState>();
+  if (editor != null) {
+    editor.requestKeyboard();
+  } else if (focus.hasPrimaryFocus && focus.context != null) {
+    unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
+  }
+}
+
+/// Extend the field into its surrounding padding. Text selection and buttons
+/// inside still win their own taps, and the wrapper never claims a drag.
+class EditorTarget extends StatelessWidget {
+  const EditorTarget({super.key, required this.focus, required this.child, this.enabled = true});
+  final FocusNode focus;
+  final Widget child;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.handset) return child;
+    return TextFieldTapRegion(
+      enabled: enabled,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: enabled ? () => focusEditor(focus) : null,
+        child: child,
+      ),
+    );
+  }
+}
+
 class Field extends StatelessWidget {
   const Field({
     super.key,
@@ -228,6 +270,7 @@ class Field extends StatelessWidget {
       focusNode: focus,
       autofocus: autofocus,
       readOnly: !active,
+      canRequestFocus: active,
       obscureText: hide,
       autocorrect: false,
       enableSuggestions: !hide,
@@ -505,7 +548,9 @@ class WorkspacePane extends StatelessWidget {
         Expanded(child: child),
       ],
     );
-    return context.handset ? content : PrismPane(expand: true, child: content);
+    return context.handset
+        ? ColoredBox(color: context.prism.pane, child: content)
+        : PrismPane(expand: true, child: content);
   }
 }
 
@@ -724,24 +769,31 @@ Future<T?> sheetDialog<T>(BuildContext context, Widget child, {double width = 43
       transitionDuration: PrismMotion.duration(context, PrismMotion.dialog),
       transitionBuilder: (context, animation, _, child) =>
           PrismMotion.dialogTransition(context, animation, child),
-      pageBuilder: (context, _, _) => Dialog(
-        insetPadding: const EdgeInsets.all(16),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: width),
-          child: CustomPaint(
-            foregroundPainter: context.topLight(15, elevated: true),
-            child: Container(
-              decoration: context.surface(
-                radius: 15,
-                stroke: context.prism.line2,
-                shadow: context.prism.floatShadow,
-              ),
-              child: SingleChildScrollView(
-                primary: false,
-                padding: const EdgeInsets.all(20),
-                child: child,
+      pageBuilder: (context, _, _) => SafeArea(
+        child: Dialog(
+          // The shell already follows each frame of the Android IME animation.
+          // Dialog consumes its own viewInsets above the shell; don't lag behind.
+          insetAnimationDuration: context.handset
+              ? Duration.zero
+              : PrismMotion.duration(context, const Duration(milliseconds: 100)),
+          insetPadding: const EdgeInsets.all(16),
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width),
+            child: CustomPaint(
+              foregroundPainter: context.topLight(15, elevated: true),
+              child: Container(
+                decoration: context.surface(
+                  radius: 15,
+                  stroke: context.prism.line2,
+                  shadow: context.prism.floatShadow,
+                ),
+                child: SingleChildScrollView(
+                  primary: false,
+                  padding: const EdgeInsets.all(20),
+                  child: child,
+                ),
               ),
             ),
           ),

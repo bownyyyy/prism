@@ -1,4 +1,7 @@
 <resources>
+    <color name="prism_pane_light">#FFFFFF</color>
+    <color name="prism_pane_dark">#131316</color>
+    <color name="prism_pane">@color/prism_pane_light</color>
     <color name="agenda_pane">#FFFFFF</color>
     <color name="agenda_subtle">#F7F7F5</color>
     <color name="agenda_ink">#141413</color>

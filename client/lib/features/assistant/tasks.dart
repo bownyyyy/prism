@@ -9,7 +9,8 @@ import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
 
-final mobileTaskSearch = StateProvider.autoDispose<bool>((ref) => false);
+// Each press requests the keyboard, including when search is already open.
+final mobileTaskSearch = StateProvider.autoDispose<int>((ref) => 0);
 
 class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key, this.workId, this.focusReply = false});
@@ -21,12 +22,16 @@ class TasksScreen extends ConsumerStatefulWidget {
 
 class _TasksScreenState extends ConsumerState<TasksScreen> {
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  final _scroll = ScrollController();
   bool _history = false;
   int _limit = 30;
   String? _selected, _inline, _previousInline;
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -46,7 +51,16 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     final t = context.prism;
     final mobile = context.handset;
     final split = !context.narrow && context.scale < 1.65;
-    final searchVisible = !mobile || ref.watch(mobileTaskSearch);
+    final searchVisible = !mobile || ref.watch(mobileTaskSearch) > 0;
+    if (mobile) {
+      ref.listen(mobileTaskSearch, (_, request) {
+        if (request == 0) return;
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _searchFocus.context != null) focusEditor(_searchFocus);
+        });
+      });
+    }
     final query = _search.text.trim();
     final state = ref.watch(queueProvider((query: query, limit: _limit)));
     final groups = state.valueOrNull;
@@ -175,6 +189,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
         border: split ? Border(right: context.edge) : null,
       ),
       child: CustomScrollView(
+        controller: _scroll,
         primary: false,
         slivers: [
           SliverPadding(
@@ -183,7 +198,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
               children: [
                 if (searchVisible || query.isNotEmpty) ...[
                   Field(
-                    autofocus: mobile,
+                    focus: _searchFocus,
                     key: const ValueKey('task-search'),
                     controller: _search,
                     leading: PrismIcon(PrismIcons.search, color: t.ink3, size: 13.5),
@@ -201,7 +216,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                             label: '清空搜索',
                             onPressed: () => setState(() {
                               _search.clear();
-                              if (mobile) ref.read(mobileTaskSearch.notifier).state = false;
+                              if (mobile) ref.read(mobileTaskSearch.notifier).state = 0;
                               _selected = null;
                             }),
                           ),

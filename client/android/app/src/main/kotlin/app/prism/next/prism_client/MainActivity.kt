@@ -1,8 +1,12 @@
 package app.prism.next.prism_client
 
 import android.Manifest
+import android.app.ActivityManager.TaskDescription
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +15,7 @@ import androidx.core.view.WindowCompat
 import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs
+import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterShellArgs
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -23,6 +28,13 @@ import java.util.concurrent.Executors
 internal fun microphoneGranted(permissions: Array<out String>, results: IntArray) =
     permissions.firstOrNull() == Manifest.permission.RECORD_AUDIO &&
         results.firstOrNull() == PackageManager.PERMISSION_GRANTED
+
+internal class CapturePolicy(val flagSecure: Boolean) {
+    val recentsScreenshotEnabled = !flagSecure
+}
+
+internal fun taskPane(dark: Boolean) =
+    if (dark) R.color.prism_pane_dark else R.color.prism_pane_light
 
 class MainActivity : FlutterActivity() {
     private val audio by lazy { AudioCaptureBridge(this) }
@@ -52,6 +64,48 @@ class MainActivity : FlutterActivity() {
         stamp("resume")
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // A system picker or permission dialog can return focus to DecorView.
+        // Leave any focused platform view or accessibility control alone.
+        if (hasFocus && (currentFocus == null || currentFocus === window.decorView)) {
+            findViewById<FlutterView>(FLUTTER_VIEW_ID)?.requestFocus()
+        }
+    }
+
+    private fun applyCapturePolicy(secure: Boolean) {
+        val policy = CapturePolicy(secure)
+        if (policy.flagSecure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= 33) {
+            setRecentsScreenshotEnabled(policy.recentsScreenshotEnabled)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyWindowTheme(dark: Boolean) {
+        val pane = getColor(taskPane(dark))
+        window.setBackgroundDrawable(ColorDrawable(pane))
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+        val task = when {
+            Build.VERSION.SDK_INT >= 33 -> TaskDescription.Builder()
+                .setLabel("Prism")
+                .setPrimaryColor(pane)
+                .setBackgroundColor(pane)
+                .setStatusBarColor(Color.TRANSPARENT)
+                .setNavigationBarColor(Color.TRANSPARENT)
+                .build()
+            Build.VERSION.SDK_INT >= 28 -> TaskDescription("Prism", 0, pane)
+            else -> TaskDescription("Prism", null, pane)
+        }
+        setTaskDescription(task)
+    }
+
     override fun onFlutterUiDisplayed() {
         stamp("first_surface")
         super.onFlutterUiDisplayed()
@@ -72,12 +126,12 @@ class MainActivity : FlutterActivity() {
             }
         }
         // Before the first frame, use the last known secure preference.
-        if (getSharedPreferences("prism_privacy", 0).getBoolean("secure", false))
-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        applyCapturePolicy(getSharedPreferences("prism_privacy", 0).getBoolean("secure", false))
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         stamp("engine")
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        applyWindowTheme(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES)
         if (savedInstanceState == null) receive(intent)
     }
 
@@ -178,9 +232,12 @@ class MainActivity : FlutterActivity() {
                 "keystore.unwrapLegacyKey" -> background(reply) { vault.unwrapLegacyKey() }
                 "security.setFlagSecure", "privacy.setFlagSecure" -> {
                     val secure = checkNotNull(call.arguments<Boolean>())
-                    if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    applyCapturePolicy(secure)
                     getSharedPreferences("prism_privacy", 0).edit().putBoolean("secure", secure).apply()
+                    reply.success(null)
+                }
+                "window.setTheme" -> {
+                    applyWindowTheme(checkNotNull(call.arguments<Boolean>()))
                     reply.success(null)
                 }
                 "widget.publish" -> background(reply) {

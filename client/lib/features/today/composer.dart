@@ -21,6 +21,29 @@ class _MainComposerState extends ConsumerState<MainComposer> {
   late final _draft = ref.read(captureProvider(DraftKeys.main));
   late final _text = TextEditingController(text: _draft.text);
   final _focus = FocusNode();
+  bool _hadKeyboard = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = context.ime;
+    if (_hadKeyboard && !visible && context.handset && _focus.hasFocus) {
+      // Back can close just the keyboard. Collapse an empty editor after
+      // layout while keeping the selection in an existing draft.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !_hadKeyboard &&
+            _focus.hasFocus &&
+            _text.text.isEmpty &&
+            !_draft.busy &&
+            !_draft.hasMedia &&
+            !_draft.local) {
+          _focus.unfocus();
+        }
+      });
+    }
+    _hadKeyboard = visible;
+  }
 
   @override
   void initState() {
@@ -49,7 +72,7 @@ class _MainComposerState extends ConsumerState<MainComposer> {
     if (context.handset) {
       _focus.unfocus();
     } else {
-      _focus.requestFocus();
+      focusEditor(_focus);
     }
   }
 
@@ -82,7 +105,7 @@ class _MainComposerState extends ConsumerState<MainComposer> {
               text: _text.text.replaceRange(a, b, text),
               selection: TextSelection.collapsed(offset: a + text.length),
             );
-            _focus.requestFocus();
+            focusEditor(_focus);
           },
         ),
       ),
@@ -99,7 +122,7 @@ class _MainComposerState extends ConsumerState<MainComposer> {
             draft.hasMedia ||
             draft.local ||
             context.ime;
-        return Container(
+        final surface = Container(
           decoration: context.surface(
             fill: t.subtle,
             radius: 14,
@@ -144,8 +167,9 @@ class _MainComposerState extends ConsumerState<MainComposer> {
                         controller: _text,
                         focusNode: _focus,
                         readOnly: draft.busy,
+                        canRequestFocus: !draft.busy,
                         minLines: 1,
-                        maxLines: expanded ? 4 : 1,
+                        maxLines: 4,
                         style: PrismTypography.ui(13.5, color: t.ink1, height: 1.6),
                         keyboardType: TextInputType.multiline,
                         textInputAction: TextInputAction.newline,
@@ -158,7 +182,7 @@ class _MainComposerState extends ConsumerState<MainComposer> {
                   ),
                   if (!expanded)
                     HoverTile(
-                      onTap: _focus.requestFocus,
+                      onTap: draft.busy ? null : () => focusEditor(_focus),
                       padding: const EdgeInsets.all(5),
                       child: label('存笔记', medium: true, color: t.ink2),
                     ),
@@ -206,6 +230,7 @@ class _MainComposerState extends ConsumerState<MainComposer> {
             ],
           ),
         );
+        return EditorTarget(focus: _focus, enabled: !draft.busy, child: surface);
       },
     );
     return CaptureDrop(

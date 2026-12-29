@@ -29,10 +29,12 @@ class ReadingPaper extends ConsumerStatefulWidget {
 
 class _ReadingPaperState extends ConsumerState<ReadingPaper> {
   final _scroll = ScrollController();
+  final _bodyFocus = FocusNode();
   bool _openedHistory = false;
   @override
   void dispose() {
     _scroll.dispose();
+    _bodyFocus.dispose();
     super.dispose();
   }
 
@@ -129,50 +131,60 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
         ),
         children: editing ? const [] : actions,
       ),
-      child: SingleChildScrollView(
-        key: const ValueKey('paper-scroll'),
-        keyboardDismissBehavior: context.handset ? ScrollViewKeyboardDismissBehavior.onDrag : null,
-        controller: _scroll,
-        padding: EdgeInsets.symmetric(horizontal: narrow ? 19 : 32, vertical: 24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: PrismTypography.readingWidth),
-            child: editing
-                ? _Edit(note)
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (date != null)
-                        label(
-                          '${longDate(date)}  ·  ${PrismClock.hhmm(date)}${note.local ? '  ·  仅本机' : ''}',
-                          color: t.ink3,
-                          lines: null,
-                        ),
-                      const SizedBox(height: 6),
-                      if (note.title.trim().isNotEmpty) ...[
+      child: EditorTarget(
+        focus: _bodyFocus,
+        enabled: editing,
+        child: SingleChildScrollView(
+          physics: editing && context.handset ? const AlwaysScrollableScrollPhysics() : null,
+          key: const ValueKey('paper-scroll'),
+          keyboardDismissBehavior: context.handset
+              ? ScrollViewKeyboardDismissBehavior.onDrag
+              : null,
+          controller: _scroll,
+          padding: EdgeInsets.symmetric(horizontal: narrow ? 19 : 32, vertical: 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: PrismTypography.readingWidth),
+              child: editing
+                  ? _Edit(note, _bodyFocus)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (date != null)
+                          label(
+                            '${longDate(date)}  ·  ${PrismClock.hhmm(date)}${note.local ? '  ·  仅本机' : ''}',
+                            color: t.ink3,
+                            lines: null,
+                          ),
+                        const SizedBox(height: 6),
+                        if (note.title.trim().isNotEmpty) ...[
+                          _PassageText(
+                            note.title,
+                            PrismTypography.title,
+                            hit?.inTitle == true ? target : null,
+                            _scroll,
+                          ),
+                          const SizedBox(height: 16),
+                        ] else if (!hasAttachments(note))
+                          const SizedBox(height: 5),
+                        if (hasAttachments(note)) ...[
+                          Attachments(note),
+                          const SizedBox(height: 18),
+                        ],
+                        if (note.data['quote'] case final String quote when quote.isNotEmpty) ...[
+                          QuoteBlock(text: quote, source: note.data['source'] as String?),
+                          const SizedBox(height: 14),
+                        ],
                         _PassageText(
-                          note.title,
-                          PrismTypography.title,
-                          hit?.inTitle == true ? target : null,
+                          note.text,
+                          PrismTypography.body,
+                          hit?.inTitle == true ? null : target,
                           _scroll,
                         ),
-                        const SizedBox(height: 16),
-                      ] else if (!hasAttachments(note))
-                        const SizedBox(height: 5),
-                      if (hasAttachments(note)) ...[Attachments(note), const SizedBox(height: 18)],
-                      if (note.data['quote'] case final String quote when quote.isNotEmpty) ...[
-                        QuoteBlock(text: quote, source: note.data['source'] as String?),
-                        const SizedBox(height: 14),
+                        _Echo(note.id),
                       ],
-                      _PassageText(
-                        note.text,
-                        PrismTypography.body,
-                        hit?.inTitle == true ? null : target,
-                        _scroll,
-                      ),
-                      _Echo(note.id),
-                    ],
-                  ),
+                    ),
+            ),
           ),
         ),
       ),
@@ -331,8 +343,9 @@ class _Echo extends ConsumerWidget {
 }
 
 class _Edit extends ConsumerStatefulWidget {
-  const _Edit(this.note);
+  const _Edit(this.note, this.bodyFocus);
   final RecordObject note;
+  final FocusNode bodyFocus;
   @override
   ConsumerState<_Edit> createState() => _EditState();
 }
@@ -363,12 +376,17 @@ class _EditState extends ConsumerState<_Edit> {
           TextField(
             controller: _title,
             style: PrismTypography.title,
-            decoration: const InputDecoration.collapsed(hintText: '标题'),
+            textInputAction: TextInputAction.next,
+            onSubmitted: (_) => focusEditor(widget.bodyFocus),
+            decoration: const InputDecoration.collapsed(hintText: '标题').copyWith(
+              contentPadding: context.handset ? const EdgeInsets.symmetric(vertical: 8) : null,
+            ),
           )
         else
           label('只修改正文和分析选项，保留原附件。', color: t.ink2, lines: null),
         TextField(
           key: const ValueKey('edit-body'),
+          focusNode: widget.bodyFocus,
           controller: _text,
           style: PrismTypography.body,
           minLines: 5,

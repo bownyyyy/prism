@@ -24,11 +24,13 @@ class _LinkedPaperState extends ConsumerState<LinkedPaper> {
   late final _base = widget.item;
   late final _title = TextEditingController(text: _base.title);
   late final _text = TextEditingController(text: _base.text);
+  final _bodyFocus = FocusNode();
   bool _busy = false;
   @override
   void dispose() {
     _title.dispose();
     _text.dispose();
+    _bodyFocus.dispose();
     super.dispose();
   }
 
@@ -99,52 +101,68 @@ class _LinkedPaperState extends ConsumerState<LinkedPaper> {
           ],
         ],
       ),
-      child: SingleChildScrollView(
-        key: const ValueKey('paper-scroll'),
-        keyboardDismissBehavior: context.handset ? ScrollViewKeyboardDismissBehavior.onDrag : null,
-        primary: false,
-        padding: EdgeInsets.symmetric(horizontal: context.narrow ? 19 : 32, vertical: 24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: PrismTypography.readingWidth),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 15,
-              children: [
-                if (wall(o.updated) case final DateTime updated)
-                  label(longDate(updated), color: t.ink3),
-                if (editing) ...[
-                  Field(controller: _title, hint: '标题', style: PrismTypography.title),
-                  Field(
-                    key: const ValueKey('edit-body'),
-                    controller: _text,
-                    hint: '正文',
-                    minLines: 5,
-                    lines: 30,
-                    style: PrismTypography.body,
-                  ),
-                  if (stale) label('资料已更新，请复制手改内容后重新打开。', lines: null, color: t.sigNeed),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: PrismButton(
-                      label: '取消',
-                      style: PrismButtonStyle.ghost,
-                      onPressed: () => context.go(notePath(o.id)),
+      child: EditorTarget(
+        focus: _bodyFocus,
+        enabled: editing && !_busy,
+        child: SingleChildScrollView(
+          physics: editing && context.handset ? const AlwaysScrollableScrollPhysics() : null,
+          key: const ValueKey('paper-scroll'),
+          keyboardDismissBehavior: context.handset
+              ? ScrollViewKeyboardDismissBehavior.onDrag
+              : null,
+          primary: false,
+          padding: EdgeInsets.symmetric(horizontal: context.narrow ? 19 : 32, vertical: 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: PrismTypography.readingWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 15,
+                children: [
+                  if (wall(o.updated) case final DateTime updated)
+                    label(longDate(updated), color: t.ink3),
+                  if (editing) ...[
+                    Field(
+                      controller: _title,
+                      hint: '标题',
+                      style: PrismTypography.title,
+                      action: TextInputAction.next,
+                      onSubmitted: (_) => focusEditor(_bodyFocus),
+                      active: !_busy,
                     ),
-                  ),
-                ] else ...[
-                  Text(objectTitle(o), style: PrismTypography.title),
-                  if (o.text.isNotEmpty && o.text != objectTitle(o))
-                    SelectableText(o.text, style: PrismTypography.body),
-                  if (o is ArtifactObject && o.kind == 'plan') ...[
-                    for (final slot in o.slots) label(slot.title, lines: null, size: 14),
-                    PrismButton(label: '在今日查看安排', onPressed: () => context.go('/today')),
+                    Field(
+                      key: const ValueKey('edit-body'),
+                      focus: _bodyFocus,
+                      active: !_busy,
+                      controller: _text,
+                      hint: '正文',
+                      minLines: 5,
+                      lines: 30,
+                      style: PrismTypography.body,
+                    ),
+                    if (stale) label('资料已更新，请复制手改内容后重新打开。', lines: null, color: t.sigNeed),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: PrismButton(
+                        label: '取消',
+                        style: PrismButtonStyle.ghost,
+                        onPressed: () => context.go(notePath(o.id)),
+                      ),
+                    ),
+                  ] else ...[
+                    Text(objectTitle(o), style: PrismTypography.title),
+                    if (o.text.isNotEmpty && o.text != objectTitle(o))
+                      SelectableText(o.text, style: PrismTypography.body),
+                    if (o is ArtifactObject && o.kind == 'plan') ...[
+                      for (final slot in o.slots) label(slot.title, lines: null, size: 14),
+                      PrismButton(label: '在今日查看安排', onPressed: () => context.go('/today')),
+                    ],
+                    if (o.data['exception'] case final String text when text.isNotEmpty)
+                      label('反例 · $text', color: t.ink2, lines: null),
+                    for (final r in o.evidence.toSet()) _Source(r),
                   ],
-                  if (o.data['exception'] case final String text when text.isNotEmpty)
-                    label('反例 · $text', color: t.ink2, lines: null),
-                  for (final r in o.evidence.toSet()) _Source(r),
                 ],
-              ],
+              ),
             ),
           ),
         ),

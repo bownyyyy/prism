@@ -49,7 +49,7 @@ class _DraftVoiceState extends ConsumerState<DraftVoice> {
           selection: TextSelection.collapsed(offset: at + words.length),
         );
         widget.changed(target.text);
-        widget.focus.requestFocus();
+        focusEditor(widget.focus);
       },
     );
   }
@@ -146,7 +146,7 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
       _ready = true;
       if (widget.focus) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && !stale) _focus.requestFocus();
+          if (mounted && !stale) focusEditor(_focus);
         });
       }
     }

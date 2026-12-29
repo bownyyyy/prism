@@ -100,6 +100,7 @@ class NoteList extends ConsumerStatefulWidget {
 class _NoteListState extends ConsumerState<NoteList> {
   late final _notes = ref.read(notesProvider);
   late final _input = TextEditingController(text: _notes.query);
+  final _searchFocus = FocusNode();
   late final _scroll = ScrollController(
     initialScrollOffset: _notes.offset,
     keepScrollOffset: false,
@@ -122,6 +123,7 @@ class _NoteListState extends ConsumerState<NoteList> {
     _scroll.dispose();
     _filters.dispose();
     _input.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -226,6 +228,7 @@ class _NoteListState extends ConsumerState<NoteList> {
         children: [
           Field(
             key: const ValueKey('notes-query'),
+            focus: _searchFocus,
             embedded: mobile,
             controller: _input,
             size: 12,
@@ -283,7 +286,7 @@ class _NoteListState extends ConsumerState<NoteList> {
         spacing: 8,
         children: [
           title,
-          search,
+          EditorTarget(focus: _searchFocus, child: search),
           if (!mobile || !state.semantic)
             SingleChildScrollView(
               controller: _filters,

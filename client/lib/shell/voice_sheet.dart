@@ -96,7 +96,7 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
       if (widget.autoDictate) {
         _start();
       } else {
-        _focus.requestFocus();
+        focusEditor(_focus);
       }
     });
   }
@@ -244,7 +244,6 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
         children: [
           Row(
             spacing: 8,
@@ -283,6 +282,7 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
               ),
             ],
           ),
+          const SizedBox(height: 10),
           PrismPressable(
             key: const ValueKey('voice-wave'),
             onPressed: !draft.ready || draft.busy || _phase == VoicePhase.draining
@@ -315,7 +315,8 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
               ),
             ),
           ),
-          if (_issue != null || draft.error != null)
+          if (_issue != null || draft.error != null) ...[
+            const SizedBox(height: 10),
             Semantics(
               liveRegion: true,
               child: Container(
@@ -338,25 +339,39 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                 ),
               ),
             ),
-          TextField(
-            key: const ValueKey('transcript'),
-            focusNode: _focus,
-            controller: _text,
-            minLines: 2,
-            maxLines: 6,
-            readOnly: !draft.ready || draft.busy,
-            keyboardType: TextInputType.multiline,
-            style: PrismTypography.serif(16, weight: FontWeight.w500, height: 1.7, color: t.ink1),
-            decoration: InputDecoration.collapsed(
-              hintText: _active ? '听写后可以在这里修改…' : '直接输入，或点击波形听写…',
-              hintStyle: PrismTypography.serif(16, weight: FontWeight.w500, color: t.ink3),
+          ],
+          EditorTarget(
+            focus: _focus,
+            enabled: draft.ready && !draft.busy,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: TextField(
+                key: const ValueKey('transcript'),
+                focusNode: _focus,
+                controller: _text,
+                minLines: 2,
+                maxLines: 6,
+                readOnly: !draft.ready || draft.busy,
+                canRequestFocus: draft.ready && !draft.busy,
+                keyboardType: TextInputType.multiline,
+                style: PrismTypography.serif(
+                  16,
+                  weight: FontWeight.w500,
+                  height: 1.7,
+                  color: t.ink1,
+                ),
+                decoration: InputDecoration.collapsed(
+                  hintText: _active ? '听写后可以在这里修改…' : '直接输入，或点击波形听写…',
+                  hintStyle: PrismTypography.serif(16, weight: FontWeight.w500, color: t.ink3),
+                ),
+                onChanged: (s) {
+                  _stop();
+                  draft.update({'text': s});
+                },
+              ),
             ),
-            onChanged: (s) {
-              _stop();
-              draft.update({'text': s});
-            },
           ),
-          if (!insert)
+          if (!insert) ...[
             Wrap(
               spacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -382,6 +397,8 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+          ],
           Container(
             padding: const EdgeInsets.only(top: 9),
             decoration: BoxDecoration(border: Border(top: context.edge)),

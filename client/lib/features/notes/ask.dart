@@ -20,6 +20,8 @@ class AskPane extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.prism;
+    final height = MediaQuery.sizeOf(context).height;
+    final available = (height - MediaQuery.viewInsetsOf(context).bottom).clamp(0.0, height);
     final note = ref.watch(objectProvider(id)).valueOrNull;
     final allowed = ref.watch(noteAccessProvider(id)).valueOrNull == true;
     final data = ref.watch(todayProvider).valueOrNull;
@@ -106,7 +108,9 @@ class AskPane extends ConsumerWidget {
                   ),
                 ),
                 ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .32),
+                  constraints: BoxConstraints(
+                    maxHeight: context.handset && context.ime ? available * .42 : height * .32,
+                  ),
                   child: SingleChildScrollView(
                     primary: false,
                     child: _AskBox(key: ValueKey('$id:${note.v}'), id: id, version: note.v),
@@ -128,11 +132,13 @@ class _AskBox extends ConsumerStatefulWidget {
 
 class _AskBoxState extends ConsumerState<_AskBox> {
   final _text = TextEditingController();
+  final _focus = FocusNode();
   late final keyName = 'ask:${widget.id}:v${widget.version}';
   bool _ready = false;
   @override
   void dispose() {
     _text.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -158,22 +164,27 @@ class _AskBoxState extends ConsumerState<_AskBox> {
       _text.text = draft.text;
       _ready = true;
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      child: Field(
-        key: const ValueKey('ask-input'),
-        controller: _text,
-        lines: 5,
-        hint: '针对这一页接着问…',
-        size: 12,
-        active: draft.ready && !draft.busy,
-        action: TextInputAction.send,
-        onChanged: (s) => draft.update({'text': s}),
-        onSubmitted: (_) => unawaited(_send()),
-        end: PrismIconButton(
-          icon: PrismIcons.arrowUp,
-          label: '发送问题',
-          onPressed: draft.canSend ? _send : null,
+    return EditorTarget(
+      focus: _focus,
+      enabled: draft.ready && !draft.busy,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        child: Field(
+          key: const ValueKey('ask-input'),
+          focus: _focus,
+          controller: _text,
+          lines: 5,
+          hint: '针对这一页接着问…',
+          size: 12,
+          active: draft.ready && !draft.busy,
+          action: TextInputAction.send,
+          onChanged: (s) => draft.update({'text': s}),
+          onSubmitted: (_) => unawaited(_send()),
+          end: PrismIconButton(
+            icon: PrismIcons.arrowUp,
+            label: '发送问题',
+            onPressed: draft.canSend ? _send : null,
+          ),
         ),
       ),
     );

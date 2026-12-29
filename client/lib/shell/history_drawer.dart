@@ -10,18 +10,22 @@ import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/shell/interactive_sheet.dart';
+import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
 
-Future<void> openHistory(BuildContext context) => Navigator.of(context, rootNavigator: true).push(
-  PrismSheetRoute<void>(
-    context: context,
-    label: '关闭历史会话',
-    axis: Axis.horizontal,
-    scrim: context.prism.ink1.withValues(alpha: .1),
-    child: const HistoryDrawer(),
-  ),
-);
+Future<void> openHistory(BuildContext context) {
+  if (context.handset) dismissEditor();
+  return Navigator.of(context, rootNavigator: true).push(
+    PrismSheetRoute<void>(
+      context: context,
+      label: '关闭历史会话',
+      axis: Axis.horizontal,
+      scrim: context.prism.ink1.withValues(alpha: .1),
+      child: const HistoryDrawer(),
+    ),
+  );
+}
 
 class HistoryDrawer extends ConsumerStatefulWidget {
   const HistoryDrawer({super.key});

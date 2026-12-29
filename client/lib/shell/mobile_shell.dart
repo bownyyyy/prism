@@ -18,7 +18,8 @@ class MobileShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final hide = context.ime || uri.path == '/notes/write';
     return SafeArea(
-      bottom: !context.ime,
+      // SafeArea adds only the gesture-bar clearance left after viewInsets.
+      bottom: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

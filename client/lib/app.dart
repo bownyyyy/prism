@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -26,7 +27,9 @@ import 'package:prism_client/features/today/today.dart';
 import 'package:prism_client/platform/client_host.dart';
 import 'package:prism_client/platform/window_bridge.dart';
 import 'package:prism_client/shell/adaptive_shell.dart';
+import 'package:prism_client/shell/navigation.dart' show dismissEditor;
 import 'package:prism_client/shell/page_motion.dart';
+import 'package:prism_client/shell/ui.dart' show ScreenLayout;
 import 'package:prism_client/state/session.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -131,35 +134,69 @@ class PrismApp extends ConsumerWidget {
     }
     final accent = ref.watch(preferencesProvider.select((p) => p.accent));
     final mode = ref.watch(preferencesProvider.select((p) => p.mode));
-    return _Foreground(
-      child: MaterialApp.router(
-        title: PrismConstants.appName,
-        debugShowCheckedModeBanner: false,
-        routerConfig: ref.watch(routerProvider),
-        theme: PrismTokens.light(accents: accent).themeData(),
-        darkTheme: PrismTokens.dark(accents: accent).themeData(),
-        themeMode: mode,
-        themeAnimationDuration: Duration.zero,
-        locale: const Locale('zh', 'CN'),
-        supportedLocales: const [Locale('zh', 'CN')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        scrollBehavior: const _PrismScrollBehavior(),
-        builder: (context, child) {
-          final dark = context.prism.isDark;
-          final foreground = dark ? Brightness.light : Brightness.dark;
-          return AnnotatedRegion<SystemUiOverlayStyle>(
-            value: SystemUiOverlayStyle(
-              statusBarColor: Colors.transparent,
-              systemNavigationBarColor: Colors.transparent,
-              systemNavigationBarDividerColor: Colors.transparent,
-              statusBarIconBrightness: foreground,
-              systemNavigationBarIconBrightness: foreground,
-              systemNavigationBarContrastEnforced: false,
+    final light = PrismTokens.light(accents: accent);
+    final dark = PrismTokens.dark(accents: accent);
+    final night =
+        mode == ThemeMode.dark ||
+        mode == ThemeMode.system && MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    return MaterialApp.router(
+      title: PrismConstants.appName,
+      color: defaultTargetPlatform == TargetPlatform.android ? (night ? dark : light).pane : null,
+      debugShowCheckedModeBanner: false,
+      routerConfig: ref.watch(routerProvider),
+      theme: light.themeData(),
+      darkTheme: dark.themeData(),
+      themeMode: mode,
+      themeAnimationDuration: Duration.zero,
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: const [Locale('zh', 'CN')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      scrollBehavior: const _PrismScrollBehavior(),
+      builder: (context, child) {
+        final foreground = context.prism.isDark ? Brightness.light : Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarDividerColor: Colors.transparent,
+            statusBarIconBrightness: foreground,
+            systemNavigationBarIconBrightness: foreground,
+            systemNavigationBarContrastEnforced: false,
+          ),
+          child: _Foreground(
+            child: Actions(
+              actions: {
+                // TextFieldTapRegion excludes the editor, its padding and
+                // selection handles. This also covers short, non-scrolling
+                // conversations and root dialogs without a drag recognizer.
+                if (context.handset)
+                  EditableTextTapOutsideIntent: CallbackAction<EditableTextTapOutsideIntent>(
+                    onInvoke: (intent) {
+                      intent.focusNode.unfocus();
+                      return null;
+                    },
+                  ),
+              },
+              child: NotificationListener<ScrollStartNotification>(
+                onNotification: (event) {
+                  // A short sheet of paper can start a drag but never emit
+                  // ScrollUpdateNotification because its offset stays zero.
+                  if (context.handset &&
+                      event.dragDetails != null &&
+                      event.metrics.axis == Axis.vertical &&
+                      FocusManager.instance.primaryFocus?.context
+                              ?.findAncestorStateOfType<EditableTextState>() !=
+                          null) {
+                    dismissEditor();
+                  }
+                  return false;
+                },
+                child: child!,
+              ),
             ),
-            child: child!,
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -179,6 +216,8 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
   late final WidgetPublisher _publisher;
   Timer? _receiptTimer;
   bool _closing = false, _locked = false;
+  bool _obscured = false;
+  bool? _windowDark;
   String? _issue;
   Future<void> _sharing = Future.value();
 
@@ -187,6 +226,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final host = ref.read(platformProvider);
+    _obscured = _shouldObscure(WidgetsBinding.instance.lifecycleState);
     _publisher = WidgetPublisher(ref.read(libraryProvider), host.widget, ref.read(clockProvider));
     _events = host.window?.intents.listen((event) {
       if (!mounted) return;
@@ -313,6 +353,30 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
   @override
   void didChangePlatformBrightness() => _publish();
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final host = ref.read(platformProvider);
+    if (host is! AndroidHost) return;
+    final dark = context.prism.isDark;
+    if (_windowDark == dark) return;
+    _windowDark = dark;
+    // Run after MaterialApp's Title has updated the platform task label.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _windowDark == dark) unawaited(host.setWindowTheme(dark: dark));
+    });
+  }
+
+  bool _shouldObscure(AppLifecycleState? state) {
+    // Inactive is the last state in which Flutter can still draw a frame.
+    // An in-app permission prompt also briefly takes window focus.
+    if (state == AppLifecycleState.inactive) {
+      final host = ref.read(platformProvider);
+      return host is! AndroidHost || !host.requestingPermission;
+    }
+    return state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+  }
+
   void _setForeground(bool active) {
     if (_closing || active && _locked) return;
     _receiptTimer?.cancel();
@@ -332,6 +396,8 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final obscure = _shouldObscure(state);
+    if (_obscured != obscure) setState(() => _obscured = obscure);
     if (state == AppLifecycleState.resumed) {
       _setForeground(true);
       if (!_closing) unawaited(ref.read(todayProvider.notifier).refresh());
@@ -401,13 +467,39 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
 
   @override
   Widget build(BuildContext context) {
-    final t = PrismTokens.forBrightness(MediaQuery.platformBrightnessOf(context));
+    final t = context.prism;
+    final shield =
+        Theme.of(context).platform == TargetPlatform.android &&
+        ref.watch(preferencesProvider.select((p) => p.secure)) &&
+        _obscured;
     return Stack(
       textDirection: TextDirection.ltr,
       fit: StackFit.expand,
       children: [
-        widget.child,
-        if (_locked)
+        Offstage(offstage: shield, child: widget.child),
+        if (shield)
+          ColoredBox(
+            key: const ValueKey('privacy-shield'),
+            color: t.pane,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 12,
+                children: [
+                  const PrismWordmark(),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 5,
+                    children: [
+                      PrismIcon(PrismIcons.lock, size: 13, color: t.ink3),
+                      Text('隐私保护已开启', style: PrismTypography.ui(12, color: t.ink2)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          )
+        else if (_locked)
           ColoredBox(color: t.pane)
         else if (_issue != null)
           Directionality(

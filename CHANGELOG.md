@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- Mobile input boxes and blank writing paper now reopen the keyboard after dismissal. Tapping outside or dragging a conversation dismisses it, and the composer stays clear of Android's gesture bar.
+- Rapid tab changes and dock scrubbing now keep one page visible throughout the switch, without blank frames or overlapping content. Swiping back from a detail still reveals the retained parent.
+- Android Recents now shows the current screen when screenshot protection is off. Protected sessions block screenshots and task snapshots and cover private content when leaving the app.
+
 ## [2.1.1] - 2026-12-29
 
 ### Fixed

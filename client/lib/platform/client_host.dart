@@ -41,9 +41,10 @@ sealed class ClientHost implements UpdatablePlatform {
   @override
   late final VaultKeyBridge vault = _ProfileKey(this);
   @override
-  late final AudioCapture audio = NativeAudioCapture(channel);
+  late final NativeAudioCapture audio = NativeAudioCapture(channel);
+  late final _reminders = _Reminders(channel);
   @override
-  late final ReminderBridge reminders = _Reminders(channel);
+  ReminderBridge get reminders => _reminders;
   @override
   late final WidgetBridge widget = _WidgetHost(channel, captures);
   Stream<void> get captures => const Stream.empty();
@@ -129,6 +130,18 @@ final class AndroidHost extends ClientHost {
   @override
   Future<void> setFlagSecure(bool enabled) =>
       channel.invokeMethod<void>('security.setFlagSecure', enabled);
+  bool get requestingPermission => audio.starting || _reminders.requesting;
+
+  Future<void> setWindowTheme({required bool dark}) async {
+    try {
+      await channel.invokeMethod<void>('window.setTheme', dark);
+    } on MissingPluginException {
+      // Older hosts still receive MaterialApp's application switcher color.
+    } on PlatformException {
+      // A window may be detached while the activity is being recreated.
+    }
+  }
+
   Future<void> consumeFiles(List<Uri> files) =>
       channel.invokeMethod<void>('storage.consumeShare', files.map((u) => u.toFilePath()).toList());
 }
@@ -223,6 +236,7 @@ final class ClientWindow implements WindowBridge {
 
 final class NativeAudioCapture implements AudioCapture {
   NativeAudioCapture(this.channel);
+  bool starting = false;
   final MethodChannel channel;
   late final _events = EventChannel('${channel.name}/audio');
 
@@ -248,10 +262,13 @@ final class NativeAudioCapture implements AudioCapture {
 
   @override
   Future<void> start() async {
+    starting = true;
     try {
       await channel.invokeMethod<void>('audio.start');
     } catch (e) {
       throw _map(e);
+    } finally {
+      starting = false;
     }
   }
 
@@ -260,14 +277,24 @@ final class NativeAudioCapture implements AudioCapture {
 }
 
 final class _Reminders implements ReminderBridge {
-  const _Reminders(this.channel);
+  _Reminders(this.channel);
+  bool requesting = false;
   final MethodChannel channel;
   ReminderPrecision _precision(String? raw) =>
       ReminderPrecision.values.where((v) => v.name == raw).firstOrNull ??
       ReminderPrecision.unavailable;
   @override
-  Future<ReminderPrecision> precision({bool requestPermission = false}) async =>
-      _precision(await channel.invokeMethod<String>('reminders.precision', requestPermission));
+  Future<ReminderPrecision> precision({bool requestPermission = false}) async {
+    if (requestPermission) requesting = true;
+    try {
+      return _precision(
+        await channel.invokeMethod<String>('reminders.precision', requestPermission),
+      );
+    } finally {
+      if (requestPermission) requesting = false;
+    }
+  }
+
   @override
   Future<ReminderPrecision> schedule(String id, String token, int epochMs) async => _precision(
     await channel.invokeMethod<String>('reminders.schedule', {

@@ -95,7 +95,7 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
             selection: TextSelection.collapsed(offset: i + s.length),
           );
           _draft.update({'text': _body.text});
-          _focus.requestFocus();
+          focusEditor(_focus);
         },
       ),
     );
@@ -225,82 +225,101 @@ class _WritingScreenState extends ConsumerState<WritingScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: SingleChildScrollView(
-                  primary: false,
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 620),
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          mobile ? 19 : 28,
-                          mobile ? 20 : 36,
-                          mobile ? 19 : 28,
-                          32,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 15,
-                          children: [
-                            TextField(
-                              key: const ValueKey('write-title'),
-                              controller: _title,
-                              readOnly: !ready,
-                              style: PrismTypography.writingTitle.copyWith(color: t.ink1),
-                              cursorColor: t.accent,
-                              maxLines: 3,
-                              minLines: 1,
-                              textInputAction: TextInputAction.next,
-                              onSubmitted: (_) => _focus.requestFocus(),
-                              onChanged: (s) => draft.update({'title': s}),
-                              decoration: InputDecoration.collapsed(
-                                hintText: '标题',
-                                hintStyle: PrismTypography.writingTitle.copyWith(color: t.ink3),
-                              ),
-                            ),
-                            if (quote != null)
-                              HoverTile(
-                                onTap: _quote,
-                                fill: t.warm,
-                                radius: 10,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                                  decoration: BoxDecoration(
-                                    border: Border(left: BorderSide(color: t.sigQuote, width: 2.5)),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    spacing: 5,
-                                    children: [
-                                      label(
-                                        source == null ? '摘录' : '摘录 · $source',
-                                        size: 11,
-                                        color: t.ink2,
+                child: EditorTarget(
+                  focus: _focus,
+                  enabled: !draft.busy,
+                  child: SingleChildScrollView(
+                    physics: mobile ? const AlwaysScrollableScrollPhysics() : null,
+                    primary: false,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 620),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            mobile ? 19 : 28,
+                            mobile ? 12 : 36,
+                            mobile ? 19 : 28,
+                            32,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 15,
+                            children: [
+                              TextField(
+                                key: const ValueKey('write-title'),
+                                controller: _title,
+                                readOnly: !ready,
+                                canRequestFocus: !draft.busy,
+                                style: PrismTypography.writingTitle.copyWith(color: t.ink1),
+                                cursorColor: t.accent,
+                                maxLines: 3,
+                                minLines: 1,
+                                textInputAction: TextInputAction.next,
+                                onSubmitted: (_) => focusEditor(_focus),
+                                onChanged: (s) => draft.update({'title': s}),
+                                decoration:
+                                    InputDecoration.collapsed(
+                                      hintText: '标题',
+                                      hintStyle: PrismTypography.writingTitle.copyWith(
+                                        color: t.ink3,
                                       ),
-                                      Text(quote, style: PrismTypography.quote),
-                                    ],
+                                    ).copyWith(
+                                      contentPadding: mobile
+                                          ? const EdgeInsets.symmetric(vertical: 8)
+                                          : null,
+                                    ),
+                              ),
+                              if (quote != null)
+                                HoverTile(
+                                  onTap: _quote,
+                                  fill: t.warm,
+                                  radius: 10,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 13,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      border: Border(
+                                        left: BorderSide(color: t.sigQuote, width: 2.5),
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      spacing: 5,
+                                      children: [
+                                        label(
+                                          source == null ? '摘录' : '摘录 · $source',
+                                          size: 11,
+                                          color: t.ink2,
+                                        ),
+                                        Text(quote, style: PrismTypography.quote),
+                                      ],
+                                    ),
                                   ),
                                 ),
+                              TextField(
+                                key: const ValueKey('write-body'),
+                                controller: _body,
+                                focusNode: _focus,
+                                readOnly: !ready,
+                                canRequestFocus: !draft.busy,
+                                autofocus: !mobile && ready,
+                                style: PrismTypography.writing.copyWith(color: t.ink1),
+                                keyboardType: TextInputType.multiline,
+                                textInputAction: TextInputAction.newline,
+                                maxLines: null,
+                                minLines: 8,
+                                cursorColor: t.accent,
+                                cursorWidth: 2,
+                                onChanged: (s) => draft.update({'text': s}),
+                                decoration: InputDecoration.collapsed(
+                                  hintText: '写下想记的事…',
+                                  hintStyle: PrismTypography.writing.copyWith(color: t.ink3),
+                                ),
                               ),
-                            TextField(
-                              key: const ValueKey('write-body'),
-                              controller: _body,
-                              focusNode: _focus,
-                              readOnly: !ready,
-                              autofocus: !mobile && ready,
-                              style: PrismTypography.writing.copyWith(color: t.ink1),
-                              keyboardType: TextInputType.multiline,
-                              textInputAction: TextInputAction.newline,
-                              maxLines: null,
-                              minLines: 8,
-                              cursorColor: t.accent,
-                              cursorWidth: 2,
-                              onChanged: (s) => draft.update({'text': s}),
-                              decoration: InputDecoration.collapsed(
-                                hintText: '写下想记的事…',
-                                hintStyle: PrismTypography.writing.copyWith(color: t.ink3),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),

@@ -800,7 +800,7 @@ class _InlineValueState extends ConsumerState<_InlineValue> {
         FieldKind.date => '请填写有效日期，例如 2026-12-28。',
         _ => '请填写「${field.label}」。',
       });
-      focus.requestFocus();
+      focusEditor(focus);
       return;
     }
     if (value == original) return widget.close();
@@ -812,7 +812,9 @@ class _InlineValueState extends ConsumerState<_InlineValue> {
       if (!mounted) return;
       setState(() => busy = false);
       notice(context, failureText(e));
-      focus.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !busy) focusEditor(focus);
+      });
     }
   }
 

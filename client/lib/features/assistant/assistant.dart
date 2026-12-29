@@ -39,7 +39,7 @@ class AssistantScreen extends ConsumerWidget {
                     PrismIconButton(
                       icon: PrismIcons.search,
                       label: '搜索任务',
-                      onPressed: () => ref.read(mobileTaskSearch.notifier).state = true,
+                      onPressed: () => ref.read(mobileTaskSearch.notifier).state++,
                     ),
                   PrismButton(
                     label: '设置 ›',
