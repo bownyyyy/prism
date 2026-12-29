@@ -9,13 +9,23 @@ import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
 
+const _topFraction = .14;
+
 Future<void> openPalette(BuildContext context) async {
   final result = await showGeneralDialog<String>(
     context: context,
     barrierDismissible: true,
     barrierLabel: '关闭搜索',
     barrierColor: context.prism.ink1.withValues(alpha: .14),
-    transitionDuration: PrismMotion.duration(context, PrismMotion.hover),
+    transitionDuration: PrismMotion.duration(context, PrismMotion.dialog),
+    transitionBuilder: (context, animation, _, child) => PrismMotion.dialogTransition(
+      context,
+      animation,
+      child,
+      scale: .975,
+      drop: 6,
+      alignment: const Alignment(0, 2 * _topFraction - 1),
+    ),
     pageBuilder: (_, _, _) => const CommandPalette(),
   );
   if (context.mounted && result != null) context.go(result);
@@ -141,6 +151,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     final t = context.prism;
     final choices = _choices;
     final size = MediaQuery.sizeOf(context);
+    final extent = 40.0 * context.scale.clamp(1, 1.7);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true, includeRepeats: false): () =>
@@ -154,7 +165,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             16,
-            size.height * .14,
+            size.height * _topFraction,
             16,
             16 + MediaQuery.viewInsetsOf(context).bottom,
           ),
@@ -187,27 +198,63 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                       child: label(_loading ? '正在查找…' : '没有匹配的本机内容', color: t.ink2),
                     ),
                   Flexible(
-                    child: ListView.builder(
-                      controller: _scroll,
-                      itemCount: choices.length,
-                      shrinkWrap: true,
-                      itemExtent: 40 * context.scale.clamp(1, 1.7),
-                      itemBuilder: (context, i) {
-                        final item = choices[i];
-                        return HoverTile(
-                          active: i == _selected,
-                          onTap: () => Navigator.pop(context, item.path),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Row(
-                            spacing: 10,
-                            children: [
-                              item.icon == null ? const PrismLogo() : PrismIcon(item.icon!),
-                              Expanded(child: label(item.title, size: 13, medium: true)),
-                              label(item.meta, size: 11, color: t.ink3),
-                            ],
+                    child: Stack(
+                      children: [
+                        if (choices.isNotEmpty)
+                          Positioned.fill(
+                            child: ClipRect(
+                              child: TweenAnimationBuilder<double>(
+                                duration: PrismMotion.duration(context, PrismMotion.hover),
+                                curve: PrismMotion.ease,
+                                tween: Tween(end: _selected * extent),
+                                builder: (context, y, child) => AnimatedBuilder(
+                                  animation: _scroll,
+                                  builder: (context, child) => Transform.translate(
+                                    offset: Offset(
+                                      0,
+                                      y - (_scroll.hasClients ? _scroll.offset : 0),
+                                    ),
+                                    child: child,
+                                  ),
+                                  child: child,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.topCenter,
+                                  child: Container(
+                                    key: const ValueKey('palette-selection'),
+                                    height: extent,
+                                    decoration: context.surface(fill: t.subtle, radius: 9),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                        );
-                      },
+                        ListView.builder(
+                          controller: _scroll,
+                          itemCount: choices.length,
+                          shrinkWrap: true,
+                          padding: EdgeInsets.zero,
+                          itemExtent: extent,
+                          itemBuilder: (context, i) {
+                            final item = choices[i];
+                            return HoverTile(
+                              active: i == _selected,
+                              fill: Colors.transparent,
+                              stroke: Colors.transparent,
+                              onTap: () => Navigator.pop(context, item.path),
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              child: Row(
+                                spacing: 10,
+                                children: [
+                                  item.icon == null ? const PrismLogo() : PrismIcon(item.icon!),
+                                  Expanded(child: label(item.title, size: 13, medium: true)),
+                                  label(item.meta, size: 11, color: t.ink3),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
                   ),
                 ],

@@ -49,7 +49,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     }
     _editing = id;
     if (context.narrow && uri.schedule) return const SchedulePane();
-    if (context.narrow || uri.focused) return const AssistantPane();
+    if (context.narrow) return const AssistantPane();
     final saved = ref.watch<double>(preferencesProvider.select((p) => p.dayWidth));
     final width = _width ?? saved;
     return LayoutBuilder(
@@ -66,23 +66,33 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              width: visible,
-              child: const RepaintBoundary(child: SchedulePane()),
-            ),
-            MouseRegion(
-              cursor: SystemMouseCursors.resizeColumn,
-              child: GestureDetector(
-                key: const ValueKey('schedule-splitter'),
-                behavior: HitTestBehavior.opaque,
-                onDoubleTap: () => resize(346),
-                onHorizontalDragStart: (_) => setState(() => _width = visible),
-                onHorizontalDragUpdate: (d) => setState(
-                  () => _width = ((_width ?? visible) + d.delta.dx).clamp(280.0, maximum),
-                ),
-                onHorizontalDragEnd: (_) => resize(_width ?? visible),
-                onHorizontalDragCancel: () => setState(() => _width = null),
-                child: const SizedBox(width: 7),
+            PaneReveal(
+              visible: !uri.focused,
+              leading: true,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: visible,
+                    child: const RepaintBoundary(child: SchedulePane()),
+                  ),
+                  MouseRegion(
+                    cursor: SystemMouseCursors.resizeColumn,
+                    child: GestureDetector(
+                      key: const ValueKey('schedule-splitter'),
+                      behavior: HitTestBehavior.opaque,
+                      onDoubleTap: () => resize(346),
+                      onHorizontalDragStart: (_) => setState(() => _width = visible),
+                      onHorizontalDragUpdate: (d) => setState(
+                        () => _width = ((_width ?? visible) + d.delta.dx).clamp(280.0, maximum),
+                      ),
+                      onHorizontalDragEnd: (_) => resize(_width ?? visible),
+                      onHorizontalDragCancel: () => setState(() => _width = null),
+                      child: const SizedBox(width: 7),
+                    ),
+                  ),
+                ],
               ),
             ),
             const Expanded(child: AssistantPane()),

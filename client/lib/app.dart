@@ -25,14 +25,32 @@ import 'package:prism_client/features/today/today.dart';
 import 'package:prism_client/platform/client_host.dart';
 import 'package:prism_client/platform/window_bridge.dart';
 import 'package:prism_client/shell/adaptive_shell.dart';
+import 'package:prism_client/shell/ui.dart' show PrismMotion, ScreenLayout;
 import 'package:prism_client/state/session.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final path = ref.watch(initialPathProvider);
   GoRoute route(String path, Widget Function(GoRouterState state) build, {String? key}) => GoRoute(
     path: path,
-    pageBuilder: (context, state) =>
-        NoTransitionPage<void>(key: ValueKey(key ?? path), child: build(state)),
+    pageBuilder: (context, state) {
+      final duration = context.handset
+          ? Duration.zero
+          : PrismMotion.duration(context, PrismMotion.desktopPage);
+      return CustomTransitionPage<void>(
+        key: ValueKey(key ?? path),
+        child: build(state),
+        transitionDuration: duration,
+        reverseTransitionDuration: duration,
+        transitionsBuilder: (context, animation, _, child) => duration == Duration.zero
+            ? child
+            : FadeTransition(
+                opacity: animation
+                    .drive(CurveTween(curve: PrismMotion.ease))
+                    .drive(Tween(begin: .92, end: 1.0)),
+                child: child,
+              ),
+      );
+    },
   );
   final router = GoRouter(
     initialLocation: path,

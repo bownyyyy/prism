@@ -34,12 +34,7 @@ class DesktopShell extends ConsumerWidget {
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final compact = box.maxWidth < 130;
-                    return OverflowBox(
-                      alignment: Alignment.centerLeft,
-                      minWidth: compact ? 58 : 216,
-                      maxWidth: compact ? 58 : 216,
-                      child: _Sidebar(uri: uri, compact: compact, toggle: toggle),
-                    );
+                    return _Sidebar(uri: uri, compact: compact, toggle: toggle);
                   },
                 ),
               ),
@@ -49,24 +44,20 @@ class DesktopShell extends ConsumerWidget {
             ),
           ],
         ),
-        if (drawer) ...[
+        if (!context.wide)
           Positioned.fill(
-            child: GestureDetector(
-              onTap: toggle,
-              child: ColoredBox(color: t.ink1.withValues(alpha: .1)),
+            child: OverlayPane(
+              open: drawer,
+              onDismiss: toggle,
+              leading: true,
+              width: PrismGeometry.sidebar,
+              child: DecoratedBox(
+                key: const ValueKey('sidebar-drawer'),
+                decoration: BoxDecoration(color: t.shell, boxShadow: t.floatShadow),
+                child: _Sidebar(uri: uri, compact: false, toggle: toggle),
+              ),
             ),
           ),
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: 216,
-            child: DecoratedBox(
-              decoration: BoxDecoration(color: t.shell, boxShadow: t.floatShadow),
-              child: _Sidebar(uri: uri, compact: false, toggle: toggle),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -87,6 +78,7 @@ class _Sidebar extends ConsumerWidget {
     final bridge = ref.read(platformProvider).window;
     final large = context.scale > 1.45;
     Widget item(Destination d) => _NavTile(
+      key: ValueKey('nav-${d.path}'),
       destination: d,
       compact: compact,
       current: uri,
@@ -140,7 +132,10 @@ class _Sidebar extends ConsumerWidget {
                 children: [
                   if (!compact)
                     const Expanded(
-                      child: Align(alignment: Alignment.centerLeft, child: PrismWordmark()),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(fit: BoxFit.scaleDown, child: PrismWordmark()),
+                      ),
                     ),
                   SizedBox(
                     width: 28,
@@ -200,6 +195,7 @@ class _Sidebar extends ConsumerWidget {
                   if (favorites != null)
                     for (final (i, group) in favorites.indexed)
                       _NavTile(
+                        key: ValueKey(group.id),
                         destination: (
                           path: collectionPath(group.id),
                           label: group.title,
@@ -235,6 +231,7 @@ class _Sidebar extends ConsumerWidget {
 
 class _NavTile extends StatelessWidget {
   const _NavTile({
+    super.key,
     required this.destination,
     required this.compact,
     required this.current,
@@ -252,13 +249,9 @@ class _NavTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.prism;
     final active = current.selected(destination.path);
-    final fg = active ? t.ink1 : t.ink2;
+    final duration = PrismMotion.duration(context, PrismMotion.selection);
     final height = !compact && context.scale > 1.35 ? 46.0 : 36.0;
-    final icon = marker != null
-        ? dot(marker!, size: 7)
-        : destination.icon == null
-        ? const PrismLogo(width: 16)
-        : PrismIcon(destination.icon!, color: fg);
+    final path = destination.path;
     return PrismPressable(
       touchTarget: false,
       onPressed: onTap,
@@ -266,84 +259,106 @@ class _NavTile extends StatelessWidget {
       radius: 9,
       label: compact ? destination.label : null,
       builder: (context, state) {
-        final tile = AnimatedContainer(
-          duration: PrismMotion.duration(context, PrismMotion.hover),
-          curve: PrismMotion.hoverCurve,
+        final hover = state == PrismInteraction.hovered || state == PrismInteraction.pressed;
+        // Interpolate the visible colors. A straight RGBA tween from translucent
+        // ink (hover) to opaque paper crosses a dark grey halfway through.
+        final idle = hover ? Color.alphaBlend(t.hover, t.shell) : t.shell;
+        return AnimatedContainer(
+          duration: duration,
+          curve: PrismMotion.ease,
           height: height,
           decoration: context.surface(
             radius: 9,
-            fill: active
-                ? t.pane
-                : state == PrismInteraction.hovered
-                ? t.hover
-                : state == PrismInteraction.pressed
-                ? t.line
-                : Colors.transparent,
-            stroke: active ? t.line : Colors.transparent,
+            fill: active ? t.pane : idle,
+            stroke: active ? t.line : t.line.withValues(alpha: 0),
             shadow: active ? t.paneShadow : null,
           ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (active)
-                Positioned(
-                  left: compact ? 2 : 3,
-                  width: 2.5,
-                  height: compact ? 15 : 17,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: t.accent,
-                      borderRadius: BorderRadius.circular(999),
+          child: TweenAnimationBuilder<double>(
+            duration: duration,
+            curve: PrismMotion.ease,
+            tween: Tween(end: active ? 1.0 : 0.0),
+            builder: (context, progress, _) {
+              final ink = Color.lerp(t.ink2, t.ink1, progress)!;
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned(
+                    left: compact ? 2 : 3,
+                    width: 2.5,
+                    height: (compact ? 15 : 17) * (.55 + .45 * progress),
+                    child: DecoratedBox(
+                      key: ValueKey('accent-$path'),
+                      decoration: BoxDecoration(
+                        color: t.accent.withValues(alpha: progress),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                     ),
                   ),
-                ),
-              if (compact)
-                icon
-              else
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Row(
-                    spacing: 10,
-                    children: [
-                      icon,
-                      Expanded(
-                        child: label(
-                          destination.label,
-                          size: 13.5,
-                          strong: active,
-                          color: fg,
-                          height: 1.15,
-                        ),
-                      ),
-                      if (need > 0)
-                        Container(
-                          padding: const EdgeInsets.symmetric(vertical: 1.5, horizontal: 6),
-                          decoration: context.surface(
-                            radius: 999,
-                            fill: t.sigNeedBg,
-                            stroke: t.sigNeedBd,
-                          ),
-                          child: label(
-                            need > 99 ? '99+' : '$need',
-                            size: 10.5,
-                            strong: true,
-                            color: t.sigNeed,
-                            height: 1.1,
+                  Padding(
+                    key: ValueKey('content-$path'),
+                    padding: compact
+                        ? EdgeInsets.only(left: (marker == null ? 11 : 15.5) - context.hairline)
+                        : const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(
+                      spacing: compact ? 0 : 10,
+                      children: [
+                        if (marker != null)
+                          dot(marker!, size: 7)
+                        else if (destination.icon == null)
+                          const PrismLogo(width: 16)
+                        else
+                          PrismIcon(destination.icon!, key: ValueKey('icon-$path'), color: ink),
+                        Expanded(
+                          child: Offstage(
+                            offstage: compact,
+                            child: Text(
+                              destination.label,
+                              key: ValueKey('label-$path'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: PrismTypography.ui(13.5, color: ink, height: 1.15).copyWith(
+                                fontWeight: FontWeight.lerp(
+                                  FontWeight.w400,
+                                  FontWeight.w600,
+                                  progress,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                    ],
+                        if (need > 0 && !compact)
+                          Container(
+                            padding: const EdgeInsets.symmetric(vertical: 1.5, horizontal: 6),
+                            decoration: context.surface(
+                              radius: 999,
+                              fill: t.sigNeedBg,
+                              stroke: t.sigNeedBd,
+                            ),
+                            child: label(
+                              need > 99 ? '99+' : '$need',
+                              size: 10.5,
+                              strong: true,
+                              color: t.sigNeed,
+                              height: 1.1,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              if (compact && need > 0) Positioned(top: 6, right: 6, child: dot(t.sigNeed)),
-            ],
+                  if (compact && need > 0) Positioned(top: 6, right: 6, child: dot(t.sigNeed)),
+                  if (compact)
+                    Positioned.fill(
+                      child: Tooltip(
+                        excludeFromSemantics: true,
+                        message: need > 0 ? '${destination.label} · $need 待答' : destination.label,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         );
-        return compact
-            ? Tooltip(
-                message: need > 0 ? '${destination.label} · $need 待答' : destination.label,
-                child: tile,
-              )
-            : tile;
       },
     );
   }
