@@ -18,6 +18,7 @@ import time
 import zipfile
 
 import check_sqlcipher as cipher
+from build_manifest import APP_ID, build_manifest, expected_signer, verify_delta, version_info
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = ROOT / 'build/windows/x64/runner/Release'
@@ -27,16 +28,14 @@ STAGE = WORK / 'stage'
 OUT = ROOT / 'verification/phase6'
 ISS = ROOT / 'packaging/windows/setup.iss'
 MANIFEST = OUT / 'windows-files.iss'
-ISCC = Path(os.environ.get('PRISM_ISCC', r'D:\TOOL\Inno Setup 6\ISCC.exe'))
-CRT = Path(os.environ.get('PRISM_REDIST',
-    r'D:\TOOL\VisualStudio\VisualStudio\VC\Redist\MSVC\14.44.35112\x64\Microsoft.VC143.CRT'))
-SDK = Path(os.environ.get('ANDROID_HOME', r'D:\PC\ENV\Android\SDK')) / 'build-tools/36.1.0'
-APP_ID = 'app.prism.generation.nativeapp'
+VERSION_NAME, VERSION_CODE = version_info()
+PROGRAM_FILES = Path(os.environ.get('ProgramFiles(x86)', '.'))
+ISCC = Path(os.environ.get('PRISM_ISCC') or shutil.which('ISCC') or PROGRAM_FILES / 'Inno Setup 6/ISCC.exe')
 WIN = DIST / 'Prism-Windows-x64.zip'
 SETUP = DIST / 'Prism-Setup-x64.exe'
 APK = DIST / 'Prism-Android.apk'
 SUMS = DIST / 'SHA256SUMS'
-PREVIOUS = ROOT.parent / 'dist/native/Prism-Android.apk'
+PREVIOUS = Path(os.environ.get('PRISM_PREVIOUS_APK') or ROOT.parent / 'dist/native/Prism-Android.apk')
 TTFS = (
     'Gelasio-Italic.ttf',
     'NotoSerifSC-Medium.ttf', 'NotoSerifSC-SemiBold.ttf',
@@ -87,7 +86,45 @@ def safe(path, root):
 
 
 def source_map():
-    return {name: (CRT if name in RUNTIME else RELEASE) / name for name in WIN_FILES}
+    if os.environ.get('PRISM_REDIST'):
+        crt = Path(os.environ['PRISM_REDIST'])
+    else:
+        vswhere = PROGRAM_FILES / 'Microsoft Visual Studio/Installer/vswhere.exe'
+        home = run([vswhere, '-latest', '-products', '*', '-requires',
+                    'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath']).strip()
+        require(home, 'Visual Studio C++ tools missing. Set PRISM_REDIST.')
+        candidates = [p for p in (Path(home) / 'VC/Redist/MSVC').glob('*/x64/Microsoft.VC*.CRT')
+                      if all((p / name).is_file() for name in RUNTIME)]
+        require(candidates, 'Missing x64 CRT. Set PRISM_REDIST.')
+        crt = max(candidates, key=lambda path: tuple(map(int, path.parents[1].name.split('.'))))
+    return {name: (crt if name in RUNTIME else RELEASE) / name for name in WIN_FILES}
+
+
+def android_tools():
+    sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT')
+    require(sdk, 'Set ANDROID_HOME or ANDROID_SDK_ROOT')
+    candidates = [p for p in (Path(sdk) / 'build-tools').glob('*')
+                  if re.fullmatch(r'\d+\.\d+\.\d+', p.name) and (p / 'lib/apksigner.jar').is_file()]
+    require(candidates, 'Missing Android build tools')
+    return max(candidates, key=lambda path: tuple(map(int, path.name.split('.'))))
+
+
+def executable(name):
+    return name + ('.exe' if os.name == 'nt' else '')
+
+
+def apksigner():
+    java = (Path(os.environ['JAVA_HOME']) / 'bin' / executable('java')
+            if os.environ.get('JAVA_HOME') else 'java')
+    return [java, '-jar', android_tools() / 'lib/apksigner.jar']
+
+
+def check_signer(apk):
+    certificate = signer(apk)
+    require(certificate == expected_signer(), 'APK signing certificate mismatch')
+    if PREVIOUS.is_file():
+        require(certificate == signer(PREVIOUS), 'Signer differs from installed generation')
+    return certificate
 
 
 def check_files(files):
@@ -138,8 +175,21 @@ def build_windows():
     with zipfile.ZipFile(WORK / WIN.name, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for name in source:
             archive.write(stage / name, name)
+    # Generate the versioned Inno input in the build directory, leaving the
+    # checked-in installer template and the closed file list untouched.
+    template = ISS.read_text(encoding='utf-8-sig')
+    for key, value in [('AppVersion', VERSION_NAME), ('VersionInfoVersion', VERSION_NAME + '.0'),
+                       ('SetupIconFile', str(ROOT / 'windows/runner/resources/app_icon.ico'))]:
+        template, count = re.subn('(?m)^' + key + '=.*$', lambda _: key + '=' + value, template)
+        require(count == 1, 'Missing Inno field ' + key)
+    template = template.replace('[Run]', '[Run]\nFilename: "{app}\\prism_client.exe"; '
+                                'Flags: nowait skipifnotsilent; Check: IsUpdate')
+    template += "\nfunction IsUpdate: Boolean;\nbegin\n  Result := not IsQa and " \
+                "(ExpandConstant('{param:PRISMUPDATE|0}') = '1');\nend;\n"
+    generated = WORK / 'setup.iss'
+    generated.write_text(template, encoding='utf-8-sig')
     subprocess.run([str(ISCC), '/Qp', '/DStage=' + str(stage), '/DManifest=' + str(MANIFEST),
-                    '/DOutput=' + str(WORK), str(ISS)], check=True, cwd=ROOT)
+                    '/DOutput=' + str(WORK), str(generated)], check=True, cwd=ROOT)
     for path in (WIN, SETUP):
         (WORK / path.name).replace(path)
 
@@ -154,7 +204,7 @@ def run(args, env=None):
 
 
 def signer(apk):
-    info = run([SDK / 'apksigner.bat', 'verify', '--verbose', '--print-certs', apk])
+    info = run([*apksigner(), 'verify', '--verbose', '--print-certs', apk])
     fingerprints = re.findall(r'certificate SHA-256 digest: ([0-9a-f]{64})', info)
     require(len(fingerprints) == 1, 'Invalid or ambiguous package signing identity')
     require(re.search(r'Verified using v[23] scheme .*: true', info), 'Missing modern APK signature')
@@ -166,12 +216,14 @@ def sign_android(overrides):
     meta = json.loads((folder / 'output-metadata.json').read_text(encoding='utf8'))
     require(meta['applicationId'] == APP_ID and meta['variantName'] == 'prodRelease', 'Not a production APK')
     element, = meta['elements']
-    require(element['versionCode'] == 20000, 'Invalid release version')
+    require(element['versionCode'] == VERSION_CODE and element['versionName'] == VERSION_NAME,
+            'Invalid release version')
     unsigned = safe(folder / element['outputFile'], folder)
     signed = WORK / APK.name
     env = {**os.environ, **overrides}
     if not (env.get('PRISM_STORE') and env.get('PRISM_STORE_PASS')):
         require(not env.get('PRISM_STORE') and not env.get('PRISM_STORE_PASS'), 'Incomplete signing override')
+        require(os.name == 'nt', 'Set PRISM_STORE and PRISM_STORE_PASS to sign the release')
         import win32crypt
         home = ROOT.parent / 'android/.signing'
         env['PRISM_STORE'] = str(home / 'generation.p12')
@@ -181,14 +233,13 @@ def sign_android(overrides):
         require(Path(env['PRISM_STORE']).is_file(), 'Original PKCS12 signing identity is required')
         # Java runs apksigner.jar directly so no intervening command interpreter
         # can expand special characters from a path or a credential.
-        run([Path(env['JAVA_HOME']) / 'bin/java.exe', '-jar', SDK / 'lib/apksigner.jar', 'sign',
+        run([*apksigner(), 'sign',
              '--ks', env['PRISM_STORE'], '--ks-type', 'PKCS12',
              '--ks-pass', 'env:PRISM_STORE_PASS', '--key-pass', 'env:PRISM_STORE_PASS',
              '--v4-signing-enabled', 'false', '--out', signed, unsigned], env=env)
     finally:
         env.pop('PRISM_STORE_PASS', None)
-    certificate = signer(signed)
-    require(certificate == signer(PREVIOUS), 'Signer differs from installed generation')
+    check_signer(signed)
     signed.replace(APK)
 
 
@@ -229,19 +280,20 @@ def windows_audit():
 
 
 def android_audit():
-    signature = signer(APK)
-    previous = signer(PREVIOUS)
-    require(signature == previous, '1.3 certificate mismatch')
-    run([SDK / 'zipalign.exe', '-c', '-P', '16', '4', APK])
-    badging = run([SDK / 'aapt.exe', 'dump', 'badging', APK])
-    manifest = run([SDK / 'aapt.exe', 'dump', 'xmltree', APK, 'AndroidManifest.xml'])
+    signature = check_signer(APK)
+    sdk = android_tools()
+    run([sdk / executable('zipalign'), '-c', '-P', '16', '4', APK])
+    badging = run([sdk / executable('aapt'), 'dump', 'badging', APK])
+    manifest = run([sdk / executable('aapt'), 'dump', 'xmltree', APK, 'AndroidManifest.xml'])
     pkg = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging)
-    require(pkg and pkg[1] == APP_ID and pkg[2] == '20000' and pkg[3] == '2.0.0', 'Invalid package metadata')
+    require(pkg and pkg[1] == APP_ID and int(pkg[2]) == VERSION_CODE and pkg[3] == VERSION_NAME,
+            'Invalid package metadata')
     require("sdkVersion:'26'" in badging and 'application-debuggable' not in badging, 'Invalid release flags')
     require(re.search(r'android:allowBackup[^\n]*\(type 0x12\)0x0\s', manifest),
             'Backup must be explicitly disabled')
     for label in ['android.permission.' + p for p in ('INTERNET', 'RECORD_AUDIO', 'RECEIVE_BOOT_COMPLETED',
-                  'POST_NOTIFICATIONS', 'SCHEDULE_EXACT_ALARM')] + ['.AgendaWidgetProvider', '.ReminderReceiver',
+                  'POST_NOTIFICATIONS', 'SCHEDULE_EXACT_ALARM', 'REQUEST_INSTALL_PACKAGES')] + [
+                  APP_ID + '.updateprovider', '.AgendaWidgetProvider', '.ReminderReceiver',
                   'android.intent.action.SEND', 'android.intent.action.BOOT_COMPLETED', 'text/plain', 'image/*']:
         require(label in manifest, 'Missing Android manifest contract: ' + label)
     banned = (b'Landroid/webkit/WebView;', b'android.webkit.WebView', b'Landroid/webkit/WebView$')
@@ -285,17 +337,33 @@ def android_audit():
     return dict(applicationId=pkg[1], versionCode=int(pkg[2]), versionName=pkg[3],
                 bytes=APK.stat().st_size, allowBackup=False, debuggable=False, webview_dex=0, webview_manifest=0,
                 local_recognition_dex=0, local_recognition_manifest=0, classes=dex, fonts=6, ofl=3, sqlite3_package=version, sqlcipher=elf,
-                signer_sha256=signature, previous_cert_match=previous == signature,
+                signer_sha256=signature, previous_cert_match=True if PREVIOUS.is_file() else None,
                 zipalign_16k=True)
 
 
 def audit():
-    require({p.name for p in DIST.iterdir()} == {WIN.name, SETUP.name, APK.name, SUMS.name},
-            'Unexpected item in dist')
-    hashes = {p.name: sha(p) for p in (SETUP, WIN, APK)}
-    require(SUMS.read_bytes() == ''.join(h + '  ' + name + '\n' for name, h in hashes.items()).encode(),
+    release = DIST / 'release-manifest.json'
+    manifest = json.loads(release.read_bytes())
+    require(manifest['version'] == VERSION_NAME and manifest['build'] == VERSION_CODE,
+            'Unexpected release metadata')
+    items = {WIN: manifest['windows']['portable'], SETUP: manifest['windows']['installer'],
+             APK: manifest['android']['apk']}
+    delta = manifest['windows'].get('delta')
+    if delta:
+        patch = DIST / f"Prism-Windows-x64-delta-from-{int(delta['fromBuild'])}.zip"
+        items[patch] = delta
+        require(verify_delta(patch, manifest['windows']['files'], VERSION_CODE)['targetFiles'] ==
+                delta['targetFiles'], 'Incorrect delta metadata')
+    require(set(DIST.iterdir()) == {*items, SUMS, release}, 'Unexpected item in dist')
+    hashes = {p.name: sha(p) for p in (*items, release)}
+    require(all(item['sha256'] == hashes[path.name] and item['size'] == path.stat().st_size
+                for path, item in items.items()), 'Manifest digest mismatch')
+    require(SUMS.read_bytes() == ''.join(h + '  ' + name + '\n' for name, h in sorted(hashes.items())).encode(),
             'SHA256SUMS mismatch')
     data = {'windows': windows_audit(), 'android': android_audit(), 'sha256': hashes}
+    require(manifest['windows']['files'] == data['windows']['release_sha256'] and
+            manifest['android']['apk']['signerSha256'] == data['android']['signer_sha256'],
+            'Release identity mismatch')
     write('release-audit.json', data)
     summary = {**data, 'windows': {k: v for k, v in data['windows'].items() if k != 'release_sha256'}}
     print(json.dumps(summary, ensure_ascii=False, indent=2))
@@ -333,22 +401,40 @@ def install():
     print(json.dumps(data, indent=2))
 
 
-def package():
+def package(action, previous_manifest=None, previous_zip=None):
     # Strip overrides before any subprocess. Pass them only to apksigner.
     overrides = {key: os.environ.pop(key) for key in ('PRISM_STORE','PRISM_STORE_PASS') if key in os.environ}
-    build_windows()
-    try:
-        sign_android(overrides)
-    finally:
-        overrides.clear()
-    SUMS.write_bytes(''.join(sha(p) + '  ' + p.name + '\n' for p in (SETUP, WIN, APK)).encode())
-    audit()
+    if action in ('windows', 'package'):
+        build_windows()
+        windows = windows_audit()
+        write('windows-audit.json', windows)
+        write('windows-files.json', windows['release_sha256'])
+        print('Windows purity audit passed:', windows['files'], 'files')
+    if action in ('android', 'package'):
+        try:
+            sign_android(overrides)
+        finally:
+            overrides.clear()
+        android = android_audit()
+        write('android-audit.json', android)
+        print('Android purity audit passed:', android['versionName'], android['versionCode'])
+    if action == 'package':
+        build_manifest(DIST, previous_manifest=previous_manifest, previous_zip=previous_zip,
+                       windows_hashes=OUT / 'windows-files.json')
+        audit()
 
 
 if __name__ == '__main__':
     for folder in (OUT, DIST, WORK):
         folder.mkdir(exist_ok=True, parents=True)
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['windows', 'package', 'install', 'audit'])
+    parser.add_argument('action', choices=['windows', 'android', 'package', 'install', 'audit'])
+    parser.add_argument('--previous-manifest', type=Path)
+    parser.add_argument('--previous-zip', type=Path)
     args = parser.parse_args()
-    {'windows': build_windows, 'package': package, 'install': install, 'audit': audit}[args.action]()
+    if args.action == 'install':
+        install()
+    elif args.action == 'audit':
+        audit()
+    else:
+        package(args.action, args.previous_manifest, args.previous_zip)
