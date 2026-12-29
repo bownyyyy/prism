@@ -100,7 +100,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           set -o pipefail
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-33' 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - name: Write local.properties and provision the ignored Gradle wrapper
         working-directory: client
         run: |

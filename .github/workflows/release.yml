@@ -138,7 +138,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           set -o pipefail
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.1.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-33' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.1.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - working-directory: client
         run: flutter build apk --release --flavor prod --target lib/main.dart
       - name: Sign outside Gradle and verify certificate, 16 KiB alignment, SQLCipher and purity
