@@ -1,6 +1,7 @@
 #include "native_bridge.h"
 #include "dpapi_vault.h"
 #include "task_reminders.h"
+#include "updater.h"
 #include <roapi.h>
 
 namespace prism {
@@ -132,9 +133,20 @@ void NativeBridge::Call(const flutter::MethodCall<V>& call, Reply result) {
   else if (m == "window.startDrag") FramelessWindow::StartDrag(hwnd_);
   else if (m == "window.requestClose") PostMessageW(hwnd_, WM_CLOSE, 0, 0);
   else if (m == "window.close") {
+    if (update_reply_) {
+      if (LaunchUpdate(profile_)) update_reply_->Success();
+      else update_reply_->Error("update_launch");
+      update_reply_.reset();
+    }
     exit_requested_ = exit_acknowledged_ = true;
     PostMessageW(hwnd_, kCloseAfterFlush, 0, 0);
-  } else if (m == "window.cancelExit") exit_requested_ = false;
+  } else if (m == "window.cancelExit") {
+    exit_requested_ = false;
+    if (update_reply_) {
+      update_reply_->Error("draft_flush");
+      update_reply_.reset();
+    }
+  }
   else if (m == "window.isMaximized") { result->Success(V(IsZoomed(hwnd_) != FALSE)); return; }
   else if (m == "window.setTitleBarRects")
     frame_.SetTitleBarRects(Rect(Field(arg, "maximize")), Rect(Field(arg, "drag")));
@@ -159,7 +171,9 @@ void NativeBridge::Call(const flutter::MethodCall<V>& call, Reply result) {
     SetPropW(hwnd_, L"Prism.Frame", reinterpret_cast<HANDLE>(number + 1));
     const auto vsync = Field(arg, "vsync").TryGetLongValue().value_or(1);
     SetPropW(hwnd_, L"Prism.Interactive", reinterpret_cast<HANDLE>(vsync > 0 ? vsync : 1));
-  } else if (m == "widget.publish" || m == "widget.setCornerVisible" ||
+  } else if (m == "update.capabilities" || m == "update.confirmHealthy" ||
+             m == "update.applyDelta" || m == "update.launchInstaller" || m == "update.rollback" ||
+             m == "widget.publish" || m == "widget.setCornerVisible" ||
              m == "dpapi.protect" || m == "dpapi.unprotect" ||
              m == "reminders.schedule" || m == "reminders.cancel" || m == "reminders.receipts") {
     if (m == "widget.publish") {
@@ -182,6 +196,32 @@ void NativeBridge::Call(const flutter::MethodCall<V>& call, Reply result) {
 std::optional<V> NativeBridge::Execute(Job& job) {
   auto& a = job.args;
   auto& method = job.method;
+  if (method == "update.capabilities") {
+    const auto info = UpdateCapabilities(profile_);
+    return V(Map{
+        {V("appDir"), V(Utf8(info.app_dir.wstring()))},
+        {V("updatesDir"), V(Utf8((profile_.root / L"updates").wstring()))},
+        {V("writable"), V(info.writable)}, {V("hasRollback"), V(info.rollback_build > 0)},
+        {V("rollbackBuild"), V(info.rollback_build)}, {V("failedDeltaBuild"), V(info.failed_delta_build)},
+        {V("lastRollbackEvent"), info.last_rollback.empty() ? V() : V(info.last_rollback)}});
+  }
+  if (method == "update.confirmHealthy") {
+    if (!ConfirmHealthy(profile_)) return {};
+    return V();
+  }
+  if (method == "update.applyDelta" || method == "update.launchInstaller" ||
+      method == "update.rollback") {
+    UpdateRequest update;
+    update.action = method;
+    update.package = StringField(a, method == "update.applyDelta" ? "zipPath" : "installerPath");
+    update.hashes_json = StringField(a, "targetHashesJson");
+    update.sha256 = StringField(a, "expectedSha256");
+    update.size = Field(a, "expectedSize").TryGetLongValue().value_or(0);
+    update.from_build = Field(a, "fromBuild").TryGetLongValue().value_or(0);
+    update.to_build = Field(a, "toBuild").TryGetLongValue().value_or(0);
+    if (!PrepareUpdate(profile_, update) || !corner_.Show(false)) return {};
+    return V();
+  }
   if (method == "widget.setCornerVisible") {
     const auto flag = std::get_if<bool>(&a);
     if (!flag || !corner_.Show(*flag)) return {};
@@ -248,6 +288,18 @@ void NativeBridge::Drain() {
   }
   for (auto& job : replies) {
     if (!job.answer) job.result->Error("unavailable");
+    else if (job.method == "update.applyDelta" || job.method == "update.launchInstaller" ||
+             job.method == "update.rollback") {
+      if (!sink_ || exit_requested_ || update_reply_) {
+        job.result->Error("unavailable");
+        continue;
+      }
+      // Flutter's normal exit observer awaits pending shares, flushes the
+      // active editors and closes the database before calling window.close.
+      update_reply_ = std::move(job.result);
+      exit_requested_ = true;
+      Emit("exit");
+    }
     else {
       job.result->Success(*job.answer);
       Clean(*job.answer);

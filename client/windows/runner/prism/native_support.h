@@ -28,6 +28,7 @@ class Handle {
 struct Profile {
   std::wstring qa;
   fs::path root;
+  fs::path update_job;
   std::wstring alarm;
   bool corner = false;
   bool capture = false;

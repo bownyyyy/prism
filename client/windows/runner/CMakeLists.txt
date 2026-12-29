@@ -1,6 +1,20 @@
 cmake_minimum_required(VERSION 3.14)
 project(runner LANGUAGES CXX)
 
+# Read ZIP entries without invoking a shell, installing a helper or adding a
+# runtime DLL. Keep the upstream license in the executable's resources.
+include(FetchContent)
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
+FetchContent_Declare(miniz
+  URL https://codeload.github.com/richgel999/miniz/zip/refs/tags/3.1.2
+  URL_HASH SHA256=e7a0334927a069dc5aeb69616d371542a4376e1569290d7102b88c6f3992d6cb)
+FetchContent_MakeAvailable(miniz)
+target_compile_definitions(miniz PUBLIC MINIZ_NO_ARCHIVE_WRITING_APIS MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/miniz_notice.rc"
+  "MINIZ_LICENSE RCDATA \"${miniz_SOURCE_DIR}/LICENSE\"\n")
+
 # Define the application target. To change its name, change BINARY_NAME in the
 # top-level CMakeLists.txt, not the value here, or `flutter run` will no longer
 # work.
@@ -10,6 +24,8 @@ add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "main.cpp"
   "prism/native_support.cpp"
+  "prism/updater.cpp"
+  "${CMAKE_CURRENT_BINARY_DIR}/miniz_notice.rc"
   "prism/qa_ime.cpp"
   "prism/native_bridge.cpp"
   "prism/frameless_window.cpp"
@@ -47,7 +63,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_compile_options(${BINARY_NAME} PRIVATE /utf-8 /U_HAS_EXCEPTIONS)
 target_link_libraries(${BINARY_NAME} PRIVATE winmm dwmapi crypt32 wtsapi32 comctl32 taskschd
-  ole32 oleaut32 windowsapp runtimeobject delayimp imm32 uuid shcore)
+  ole32 oleaut32 windowsapp runtimeobject delayimp imm32 uuid shcore bcrypt miniz)
 # Keep --alarm, --corner and second-instance signals independent of the engine.
 target_link_options(${BINARY_NAME} PRIVATE
   /DELAYLOAD:flutter_windows.dll /DELAYLOAD:desktop_drop_plugin.dll

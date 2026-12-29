@@ -55,7 +55,10 @@ std::optional<Profile> Profile::Parse() {
   bool legacy = false;
   for (int i = 1; i < count; ++i) {
     std::wstring a(argv[i]);
-    if (a == L"--qa" || a == L"--profile" || a == L"--alarm" || a == L"--legacy-vault") {
+    if (a == L"--apply-update") {
+      if (++i >= count || !out.update_job.empty() || !fs::path(argv[i]).is_absolute()) return {};
+      out.update_job = argv[i];
+    } else if (a == L"--qa" || a == L"--profile" || a == L"--alarm" || a == L"--legacy-vault") {
       if (++i >= count || !*argv[i] || wcsncmp(argv[i], L"--", 2) == 0) return {};
       if (a == L"--qa") {
         if (!out.qa.empty() || !SafeId(argv[i], true)) return {};
@@ -83,7 +86,8 @@ std::optional<Profile> Profile::Parse() {
       out.dpi96 = true;
     } else if (a == L"--benchmark") {
       out.benchmark = true;
-    } else if (_wcsnicmp(a.c_str(), L"--qa", 4) == 0 ||
+    } else if (_wcsnicmp(a.c_str(), L"--apply", 7) == 0 ||
+               _wcsnicmp(a.c_str(), L"--qa", 4) == 0 ||
                _wcsnicmp(a.c_str(), L"--legacy", 8) == 0 ||
                _wcsnicmp(a.c_str(), L"--alarm", 7) == 0 ||
                _wcsnicmp(a.c_str(), L"--profile", 9) == 0 ||
@@ -95,6 +99,7 @@ std::optional<Profile> Profile::Parse() {
   }
   if ((legacy || out.scheduler_test || out.benchmark || out.dpi96 || out.ime) && out.qa.empty()) return {};
   if (out.corner && !out.alarm.empty()) return {};
+  if (!out.update_job.empty() && (out.corner || !out.alarm.empty() || out.capture || legacy)) return {};
   if (!out.qa.empty()) {
     wchar_t temp[32768]{};
     auto length = GetTempPathW(ARRAYSIZE(temp), temp);

@@ -4,6 +4,7 @@
 #include "prism/corner_widget.h"
 #include "prism/single_instance.h"
 #include "prism/task_reminders.h"
+#include "prism/updater.h"
 #include "utils.h"
 
 namespace {
@@ -48,8 +49,9 @@ int Run() {
   auto profile = prism::Profile::Parse();
   if (!profile) return 2;
   if (profile->dpi96) SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
-  // All engine and plugin imports are delay-loaded. Neither headless branch
+  // All engine and plugin imports are delay-loaded. No headless branch
   // constructs DartProject, loads flutter_windows.dll or opens the SQLCipher DB.
+  if (!profile->update_job.empty()) return prism::RunUpdate(*profile);
   if (!profile->alarm.empty()) return prism::TaskReminders(*profile).Deliver();
   if (profile->corner) return prism::RunCorner(*profile);
   prism::SingleInstance instance(*profile);
@@ -59,6 +61,7 @@ int Run() {
   std::error_code error;
   std::filesystem::create_directories(profile->root, error);
   if (error) return EXIT_FAILURE;
+  if (auto result = prism::CheckUpdateBoot(*profile)) return *result;
   return RunClient(*profile, instance);
 }
 }

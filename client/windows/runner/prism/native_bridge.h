@@ -47,6 +47,7 @@ class NativeBridge {
   flutter::MethodChannel<Value> methods_;
   flutter::EventChannel<Value> events_;
   std::unique_ptr<flutter::EventSink<Value>> sink_;
+  Reply update_reply_;
   std::string pending_intent_;
   bool exit_requested_ = false, exit_acknowledged_ = false;
   std::mutex mutex_;
