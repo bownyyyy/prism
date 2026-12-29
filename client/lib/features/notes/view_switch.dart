@@ -17,6 +17,9 @@ class NoteViewSwitch extends ConsumerWidget {
     expand: expand,
     fontSize: PrismSize.caption,
     onSelect: (i) {
+      if (i != mode.index && ref.read(notesProvider).selecting) {
+        ref.read(notesProvider).finishSelection();
+      }
       ref.read(noteViewProvider.notifier).state = NoteViewMode.values[i];
       if (GoRouterState.of(context).uri.path != '/notes') navigate(context, ref, '/notes');
     },
@@ -29,7 +32,8 @@ class NoteFilters extends StatelessWidget {
   final ValueChanged<NoteFilter> onChange;
   static const _names = {
     NoteFilter.all: '全部',
-    NoteFilter.personal: '个人手记',
+    NoteFilter.pinned: '置顶',
+    NoteFilter.personal: '手记',
     NoteFilter.distilled: '对话沉淀',
     NoteFilter.quote: '摘录',
     NoteFilter.photo: '照片',

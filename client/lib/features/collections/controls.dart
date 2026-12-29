@@ -46,46 +46,25 @@ Future<T?> chooseValue<T extends Object>(
   String title,
   Map<T, String> items, {
   T? selected,
-}) => sheetDialog<T>(
-  context,
-  Builder(
-    builder: (c) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 4,
-      children: [
-        DialogHeading(title),
-        for (final item in items.entries)
-          HoverTile(
-            key: ValueKey('option-${item.key}'),
-            active: item.key == selected,
-            touch: true,
-            onTap: () => Navigator.pop(c, item.key),
-            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
-            child: Row(
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: label(
-                    item.value,
-                    size: PrismSize.secondary,
-                    lines: null,
-                    medium: item.key == selected,
-                  ),
-                ),
-                if (item.key == selected)
-                  PrismIcon(PrismIcons.check, color: c.prism.ink1, size: 14),
-              ],
-            ),
-          ),
-      ],
-    ),
-  ),
-  width: 388,
-);
+}) async {
+  T? result;
+  await showPrismActionSheet(
+    context,
+    title: title,
+    actions: [
+      for (final item in items.entries)
+        PrismActionItem(
+          label: item.value,
+          selected: selected == item.key,
+          onTap: () => result = item.key,
+        ),
+    ],
+  );
+  return result;
+}
 
 Future<ObjectChoice?> pickReference(BuildContext context, {String? type, String? exclude}) =>
-    sheetDialog<ObjectChoice>(context, _ReferencePicker(type, exclude), width: 488);
+    showPrismModalSheet<ObjectChoice>(context, _ReferencePicker(type, exclude), desktopWidth: 488);
 
 class _ReferencePicker extends ConsumerStatefulWidget {
   const _ReferencePicker(this.type, this.exclude);
@@ -110,7 +89,7 @@ class _ReferencePickerState extends ConsumerState<_ReferencePicker> {
       spacing: 10,
       children: [
         DialogHeading('选择${objectLabel(widget.type)}'),
-        Field(
+        PrismSearchBar(
           key: const ValueKey('reference-search'),
           hint: '按名称查找…',
           autofocus: !context.handset,
@@ -118,7 +97,6 @@ class _ReferencePickerState extends ConsumerState<_ReferencePicker> {
             query = s;
             limit = 36;
           }),
-          leading: const PrismIcon(PrismIcons.search),
         ),
         if (items.isEmpty)
           label(

@@ -6,6 +6,7 @@ import 'package:prism_client/features/today/composer.dart';
 import 'package:prism_client/features/today/proposal.dart';
 import 'package:prism_client/features/today/schedule.dart';
 import 'package:prism_client/features/today/work_controls.dart';
+import 'package:prism_client/shell/command_palette.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
@@ -23,7 +24,7 @@ class TodayJournalPane extends ConsumerWidget {
     final t = context.prism;
     final narrow = context.narrow;
     final tight = context.handset && context.ime;
-    final bar = PaneBar(
+    final bar = PrismPageHeader(
       window: true,
       title: narrow
           ? const Align(
@@ -31,31 +32,37 @@ class TodayJournalPane extends ConsumerWidget {
               child: FittedBox(fit: BoxFit.scaleDown, child: PrismWordmark(compact: true)),
             )
           : label('${now.month} 月 ${now.day} 日 · 周${weekday(now)}', color: t.ink2, medium: true),
-      children: [
+      actions: [
         if (narrow && pending) const NeedBanner(pill: true),
-        PrismButton(
-          label: '写日记',
-          leading: PrismIcons.plus,
-          style: PrismButtonStyle.ghost,
-          onPressed: () => navigate(context, ref, '/notes/write'),
-        ),
-        PrismButton(
-          label: 'AI 助手',
-          style: PrismButtonStyle.ghost,
-          onPressed: () => navigate(context, ref, '/assistant?tab=chat'),
-        ),
-        if (narrow)
+        if (narrow) ...[
+          PrismIconButton(
+            icon: PrismIcons.search,
+            label: '搜索',
+            onPressed: () => openPalette(context),
+          ),
+          PrismIconButton(
+            icon: PrismIcons.edit,
+            label: '写笔记',
+            onPressed: () => navigate(context, ref, '/notes/write'),
+          ),
           PrismIconButton(
             icon: PrismIcons.settings,
             label: '设置',
             onPressed: () => navigate(context, ref, '/settings'),
-          )
-        else
+          ),
+        ] else ...[
+          PrismButton(
+            label: '写笔记',
+            leading: PrismIcons.edit,
+            style: PrismButtonStyle.ghost,
+            onPressed: () => navigate(context, ref, '/notes/write'),
+          ),
           PrismIconButton(
             icon: PrismIcons.expand,
             label: uri.focused ? '显示日程' : '专注笔记',
             onPressed: () => context.go(uri.focused ? '/today' : '/today?focus=1'),
           ),
+        ],
       ],
     );
     return WorkspacePane(
@@ -65,7 +72,7 @@ class TodayJournalPane extends ConsumerWidget {
           constraints: const BoxConstraints(maxWidth: 720),
           child: LayoutBuilder(
             builder: (context, box) {
-              final inset = narrow ? 14.0 : 24.0;
+              final inset = narrow ? 16.0 : 24.0;
               final top = <Widget>[
                 if (!tight && narrow) const SchedulePane(summary: true),
                 if (!narrow && pending) const NeedBanner(),
@@ -78,12 +85,7 @@ class TodayJournalPane extends ConsumerWidget {
                   ],
                 ),
                 if (day.hasError)
-                  PrismButton(label: '重新读取', onPressed: ref.read(todayProvider.notifier).refresh)
-                else if (day.hasValue && notes.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    child: label('今天还没有手记，随时记下想留住的瞬间。', lines: null, color: t.ink3),
-                  ),
+                  PrismButton(label: '重新读取', onPressed: ref.read(todayProvider.notifier).refresh),
               ];
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -80,6 +80,29 @@ class NotesController extends ChangeNotifier {
   int _lookup = 0;
   bool semantic = false, busy = false, more = false, searching = false;
   String query = '';
+  NoteSort sort = NoteSort.newest;
+  void changeSort(NoteSort value) {
+    if (sort == value) return;
+    sort = value;
+    unawaited(_load());
+  }
+
+  bool selecting = false;
+  final _selected = <String, NoteRow>{};
+  List<NoteRow> get selection => _selected.values.toList();
+  bool selected(String id) => _selected.containsKey(id);
+  void select([NoteRow? row]) {
+    selecting = true;
+    if (row != null && _selected.remove(row.id) == null) _selected[row.id] = row;
+    _notify();
+  }
+
+  void finishSelection() {
+    selecting = false;
+    _selected.clear();
+    _notify();
+  }
+
   NoteFilter filter = NoteFilter.all;
   String dimension = NoteDimension.expressed;
   void changeDimension(String value) {
@@ -183,6 +206,7 @@ class NotesController extends ChangeNotifier {
             query: query,
             filter: filter,
             dimension: dimension,
+            sort: sort,
             offset: next.length,
             anchors: semantic ? _recall?.items : null,
           ),
@@ -208,18 +232,16 @@ class NotesController extends ChangeNotifier {
     await library.save(Edit('relation', {'status': 'rejected'}, id: edge.id, expected: edge.v));
   }
 
+  /// Lightweight edits keep deferred media offline. The full editor uses
+  /// UpdateRecordMeta explicitly when metadata or attachments change.
   Future<void> edit(RecordObject note, String text, String title, bool just) async {
-    await library.save(
-      Edit(
-        'record',
-        {
-          'text': text, 'just': just,
-          // Thin projections are always text-only, even after viewing the
-          // cached image. LocalStore enforces edit_record_text on the wire.
-          if (note.deferred == null && title != note.title) 'title': title,
-        },
-        id: note.id,
-        expected: note.v,
+    await library.request(
+      UpdateRecordMeta(
+        note.id,
+        note.v,
+        text: text,
+        just: just,
+        title: note.deferred == null && title != note.title ? title : null,
       ),
     );
   }

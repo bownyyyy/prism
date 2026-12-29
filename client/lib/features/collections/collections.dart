@@ -11,9 +11,63 @@ import 'package:prism_client/features/collections/editors.dart';
 import 'package:prism_client/features/dynamic_views/view_registry.dart';
 import 'package:prism_client/features/dynamic_views/workspace.dart' show ViewFrame;
 import 'package:prism_client/features/notes/ask.dart';
+import 'package:prism_client/features/notes/controller.dart';
+import 'package:prism_client/features/shared/actions.dart';
+import 'package:prism_client/features/shared/text_prompt.dart';
+import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
+
+List<PrismActionItem> _manage(
+  BuildContext context,
+  WidgetRef ref,
+  CatalogItem book, {
+  VoidCallback? deleted,
+}) {
+  if (!book.writable) return const [];
+  final library = ref.read(libraryProvider);
+  final type = book.type == 'topic' ? '主题' : '集合';
+  return [
+    PrismActionItem(
+      label: '重命名',
+      icon: PrismIcons.edit,
+      onTap: () async {
+        final title = await showPrismModalSheet<String>(
+          context,
+          TextPrompt('重命名', initial: book.title),
+        );
+        if (context.mounted && title != null && title != book.title) {
+          await attempt(
+            context,
+            () => library.request(RenameCollection(book.id, book.version, title: title)),
+          );
+        }
+      },
+    ),
+    PrismActionItem(
+      label: '删除',
+      icon: PrismIcons.trash,
+      destructive: true,
+      onTap: () async {
+        final host = Navigator.of(context).context;
+        if (!await confirmChoice(context, '删除$type「${book.title}」？', '收录的笔记会保留。', '删除') ||
+            !context.mounted) {
+          return;
+        }
+        await attempt(context, () async {
+          await library.request(DeleteCollection(book.id, book.version));
+          if (host.mounted) {
+            undoNotice(host, '已删除$type', () async {
+              await library.request(RestoreDeletedObject(book.id, expected: book.version + 1));
+            });
+          }
+          if (context.mounted) deleted?.call();
+        });
+      },
+    ),
+  ];
+}
 
 class CollectionsHub extends ConsumerWidget {
   const CollectionsHub({super.key});
@@ -43,18 +97,14 @@ class CollectionsHub extends ConsumerWidget {
         if (items.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
-            child: label(
-              topic ? '把想一起读的笔记放在一个主题里。' : '把经常记录的事放在一起，按自己的方式查看。',
-              color: t.ink2,
-              lines: null,
-            ),
+            child: label(topic ? '暂无主题' : '暂无集合', color: t.ink2, lines: null),
           ),
         for (final (index, o) in items.indexed)
           HoverTile(
             key: ValueKey('hub-${o.id}'),
             touch: true,
             onTap: () => navigate(context, ref, topic ? topicPath(o.id) : collectionPath(o.id)),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             child: Row(
               spacing: 12,
               children: [
@@ -62,23 +112,28 @@ class CollectionsHub extends ConsumerWidget {
                 Expanded(child: label(o.title, lines: null, size: PrismSize.body, medium: true)),
                 if (!context.narrow && wall(o.created) != null)
                   label(shortDate(wall(o.created)!), color: t.ink2, size: PrismSize.caption),
-                PrismIcon(PrismIcons.chevronRight, size: 14, color: t.ink3),
+                if (o.writable)
+                  PrismIconButton(
+                    icon: PrismIcons.more,
+                    label: '更多',
+                    onPressed: () =>
+                        showPrismActionSheet(context, actions: _manage(context, ref, o)),
+                  ),
               ],
             ),
           ),
       ],
     );
     return WorkspacePane(
-      header: PaneBar(
+      header: PrismPageHeader(
         window: true,
-        height: 61,
         leading: PrismIconButton(
           icon: PrismIcons.arrowLeft,
           label: '返回笔记库',
           onPressed: () => navigate(context, ref, '/notes'),
         ),
-        title: Text('集合与主题', style: PrismTypography.heading),
-        children: [
+        title: '集合与主题',
+        actions: [
           if (mobile && context.scale > 1.35)
             PrismIconButton(
               label: '扩展管理',
@@ -178,32 +233,58 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   void _all() => _go('/collections');
 
   Future<void> _actions(CollectionData data) async {
-    final choice = await chooseValue(context, '${data.topic ? '主题' : '集合'}选项', {
-      'find': '排序与筛选',
-      if (!data.topic && data.item.writable && !data.view.fallback) 'view': '新建视图',
-      if (!data.topic && !data.view.fallback) 'schema': '管理字段',
-      if (data.editable && !data.topic) 'note': '收录笔记',
-      'history': '查看记录',
-      'all': '全部集合与主题',
-      'extensions': '扩展管理',
-    });
-    if (!mounted) return;
-    switch (choice) {
-      case 'find':
-        setState(() => _search = true);
-      case 'view':
-        await newView(context, ref, data);
-      case 'schema':
-        await manageFields(context, data);
-      case 'note':
-        await includeNote(context, ref, data);
-      case 'all':
-        _all();
-      case 'extensions':
-        _go(extensionPath());
-      case 'history':
-        await _history(data);
-    }
+    final members = data.rows.where((row) => row.type == 'record').toList();
+    await showPrismActionSheet(
+      context,
+      actions: [
+        PrismActionItem(
+          label: '排序与筛选',
+          icon: PrismIcons.sort,
+          onTap: () => setState(() => _search = true),
+        ),
+        if (!data.topic && data.item.writable && !data.view.fallback)
+          PrismActionItem(
+            label: '新建视图',
+            icon: PrismIcons.plus,
+            onTap: () => newView(context, ref, data),
+          ),
+        if (!data.topic && !data.view.fallback)
+          PrismActionItem(
+            label: '管理字段',
+            icon: PrismIcons.list,
+            onTap: () => manageFields(context, data),
+          ),
+        if (data.editable && !data.topic)
+          PrismActionItem(
+            label: '收录笔记',
+            icon: PrismIcons.notes,
+            onTap: () => includeNote(context, ref, data),
+          ),
+        if (data.editable && members.isNotEmpty)
+          PrismActionItem(
+            label: '管理收录笔记',
+            icon: PrismIcons.folder,
+            onTap: () async {
+              final id = await showPrismModalSheet<String>(context, _Members(data.key));
+              if (mounted && id != null) _go(notePath(id));
+            },
+          ),
+        PrismActionItem(label: '查看记录', icon: PrismIcons.history, onTap: () => _history(data)),
+        if (data.columns.firstOrNull case final plugin?)
+          PrismActionItem(
+            label: plugin.label,
+            icon: PrismIcons.file,
+            onTap: () => _go(extensionPath(plugin.plugin.id)),
+          ),
+        PrismActionItem(label: '全部集合与主题', icon: PrismIcons.folder, onTap: _all),
+        PrismActionItem(
+          label: '扩展管理',
+          icon: PrismIcons.settings,
+          onTap: () => _go(extensionPath()),
+        ),
+        ..._manage(context, ref, data.item, deleted: _all),
+      ],
+    );
   }
 
   Future<void> _history(CollectionData data) async {
@@ -212,7 +293,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       () => ref.read(libraryProvider).request(CollectionActivity(data.item.id)),
     );
     if (!mounted || items == null) return;
-    final target = await sheetDialog<String>(
+    final target = await showPrismModalSheet<String>(
       context,
       Builder(
         builder: (c) => Column(
@@ -230,7 +311,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 fill: c.prism.subtle,
                 child: label(
                   '${e.author == 'bot' ? 'AI 助手' : '本人'} · ${e.after == 1 ? '建立' : '修改'}'
-                  '${e.after == null ? '' : ' · v${e.after}'}${wall(e.at) == null ? '' : ' · ${shortDate(wall(e.at)!)}'}',
+                  '${wall(e.at) == null ? '' : ' · ${shortDate(wall(e.at)!)}'}',
                   lines: null,
                 ),
               ),
@@ -262,12 +343,12 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   }
 
   Widget _filters(CollectionData data) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
     child: Row(
       spacing: 5,
       children: [
         Expanded(
-          child: Field(
+          child: PrismSearchBar(
             key: ValueKey('filter-${data.view.id}'),
             hint: '筛选记录…',
             onChanged: (s) => setState(() => _text = s),
@@ -294,138 +375,46 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     ),
   );
 
-  Widget _header(BuildContext context, CollectionData data, bool compact) {
-    final t = context.prism;
+  Widget _header(BuildContext context, CollectionData data, bool compact, bool allowed) {
     final book = data.item;
-    final mobile = context.handset;
-    final stacked = mobile || context.screenWidth < 1050 || context.scale > 1.18;
-    final plugin = data.columns.firstOrNull;
-    final month = wall(book.created)?.month;
-    final (source, detail) = data.topic
-        ? ('个人主题', '${data.rows.length} 篇收录')
-        : plugin != null
-        ? ('含${plugin.label}自动计算扩展', 'v${plugin.release}')
-        : (
-            '${book.author == 'bot' ? '由 AI 助手' : '由本人'}建立${month == null ? '' : '于 $month 月'}',
-            '查看记录',
-          );
-    final pill = HoverTile(
-      key: const ValueKey('provenance'),
-      fill: t.subtle,
-      stroke: t.line,
-      radius: stacked && context.scale >= 1.3 ? 10 : 999,
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      onTap: plugin == null ? () => _history(data) : () => _go(extensionPath(plugin.plugin.id)),
-      child: data.topic || !stacked || context.scale < 1.3
-          ? label(
-              '$source · $detail',
-              color: t.ink2,
-              size: PrismSize.caption,
-              lines: stacked ? null : 2,
-            )
-          : Wrap(
-              spacing: 4,
-              children: [
-                label(source, color: t.ink2, size: PrismSize.caption, lines: null),
-                label('· $detail', color: t.ink2, size: PrismSize.caption, lines: null),
-              ],
-            ),
-    );
-    final title = Row(
-      spacing: 10,
-      children: [
-        dot(collectionColor(t, data.view.color ?? book.color), size: 10),
-        Flexible(
-          child: Text(
-            book.title,
-            style: PrismTypography.heading,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (!stacked) Flexible(child: pill),
-      ],
-    );
-    final tabs = _ViewTabs(data);
-    final add = PrismButton(
-      key: const ValueKey('add-record'),
-      label: data.topic ? '收录笔记' : '添加记录',
-      leading: PrismIcons.plus,
-      onPressed: () => ViewFrame(data, data.rows, compare: (_) {}).add(context, ref),
-    );
-    final more = PrismIconButton(
-      key: const ValueKey('collection-actions'),
-      label: '更多选项',
-      icon: PrismIcons.more,
-      onPressed: () => _actions(data),
-    );
-    final ask = PrismButton(
-      key: const ValueKey('ask-topic'),
-      label: '问 AI 助手',
-      style: PrismButtonStyle.secondary,
-      onPressed: () => _go('${topicPath(book.id)}?ask=1'),
-    );
-    if (stacked) {
-      return Container(
-        decoration: BoxDecoration(border: Border(bottom: context.edge)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PaneBar(
-              window: true,
-              divider: false,
-              leading: PrismIconButton(label: '返回集合', icon: PrismIcons.arrowLeft, onPressed: _all),
-              title: title,
-              children: [more],
-            ),
-            if (!compact)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 1, 14, 9),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 6,
-                  children: [
-                    pill,
-                    Row(
-                      spacing: 6,
-                      children: [
-                        Expanded(
-                          child: data.topic
-                              ? Align(alignment: Alignment.centerLeft, child: ask)
-                              : tabs,
-                        ),
-                        if (data.editable && data.view.kind != ViewKind.form)
-                          if (context.scale > 1.3 || context.screenWidth < 360)
-                            PrismButton(
-                              key: const ValueKey('add-record'),
-                              label: data.topic ? '收录' : '添加',
-                              tooltip: data.topic ? '收录笔记' : '添加记录',
-                              onPressed: add.onPressed,
-                            )
-                          else
-                            add,
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      );
-    }
-    return PaneBar(
-      height: data.topic ? 58 : 62,
+    final mobile = context.narrow;
+    final canAdd = data.editable && data.view.kind != ViewKind.form;
+    void add() => ViewFrame(data, data.rows, compare: (_) {}).add(context, ref);
+    return PrismPageHeader(
       window: true,
-      padding: const EdgeInsets.only(left: 22, right: 14),
-      title: title,
-      children: [
-        if (!data.topic) SizedBox(width: data.views.length > 4 ? 295 : 274, child: tabs) else ask,
-        if (data.editable && data.view.kind != ViewKind.form)
-          Padding(padding: const EdgeInsets.only(left: 6), child: add),
-        more,
+      compact: true,
+      leading: PrismIconButton(label: '返回集合', icon: PrismIcons.arrowLeft, onPressed: _all),
+      title: book.title,
+      actions: [
+        if (allowed)
+          AskButton(
+            key: ValueKey(data.topic ? 'ask-topic' : 'ask-collection'),
+            onPressed: () =>
+                _go('${data.topic ? topicPath(book.id) : collectionPath(book.id)}?ask=1'),
+          ),
+        if (canAdd)
+          if (mobile)
+            PrismIconButton(
+              key: const ValueKey('add-record'),
+              icon: PrismIcons.plus,
+              label: data.topic ? '收录笔记' : '添加记录',
+              onPressed: add,
+            )
+          else
+            PrismButton(
+              key: const ValueKey('add-record'),
+              label: data.topic ? '收录笔记' : '添加记录',
+              leading: PrismIcons.plus,
+              onPressed: add,
+            ),
+        PrismIconButton(
+          key: const ValueKey('collection-actions'),
+          label: '更多',
+          icon: PrismIcons.more,
+          onPressed: () => _actions(data),
+        ),
       ],
+      subBar: data.topic || compact ? null : _ViewTabs(data),
     );
   }
 
@@ -436,26 +425,26 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     final data = state.valueOrNull;
     if (data == null || data.topic != widget.topic) {
       return WorkspacePane(
-        header: PaneBar(
+        header: PrismPageHeader(
           window: true,
           title: label('集合与主题', medium: true),
           leading: PrismIconButton(icon: PrismIcons.arrowLeft, label: '返回集合', onPressed: _all),
         ),
         child: NoticeView(
           state.isLoading ? '正在读取…' : '这页暂时无法查看',
-          detail: state.isLoading ? null : '可以在扩展管理中查看启用状态。',
           action: PrismButton(label: '扩展管理', onPressed: () => _go(extensionPath())),
         ),
       );
     }
-    if (data.topic && GoRouterState.of(context).uri.queryParameters['ask'] == '1') {
-      return AskPane(id: data.item.id, topic: true);
+    final allowed = ref.watch(noteAccessProvider(data.item.id)).valueOrNull == true;
+    if (GoRouterState.of(context).uri.queryParameters['ask'] == '1') {
+      return AskPane(id: data.item.id, topic: data.topic, collection: !data.topic);
     }
     return LayoutBuilder(
       builder: (context, b) {
         final compact = b.maxHeight < 350 || context.ime;
         return WorkspacePane(
-          header: _header(context, data, compact),
+          header: _header(context, data, compact, allowed),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -475,15 +464,132 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
                 ),
               if (_search) _filters(data),
               Expanded(
-                child: DynamicViewRenderer(
-                  data,
-                  key: ValueKey((data.item.id, data.view.id)),
-                  text: _text,
-                  sort: _sort,
-                  desc: _desc,
-                ),
+                child:
+                    !data.view.fallback &&
+                        !data.filterUnavailable &&
+                        (data.topic || data.view.kind == ViewKind.list && data.schema == null) &&
+                        data.rows.every((row) => row.type == 'record') &&
+                        data.sections.isEmpty
+                    ? _MemberList(
+                        data,
+                        ViewRegistry.query(data, text: _text, sort: _sort, desc: _desc),
+                      )
+                    : DynamicViewRenderer(
+                        data,
+                        key: ValueKey((data.item.id, data.view.id)),
+                        text: _text,
+                        sort: _sort,
+                        desc: _desc,
+                      ),
               ),
             ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Members extends ConsumerWidget {
+  const _Members(this.binding);
+  final ViewKey binding;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(collectionProvider(binding)).valueOrNull;
+    if (data == null) return const SizedBox.shrink();
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * .55,
+      child: Column(
+        children: [
+          const DialogHeading('管理收录笔记'),
+          Expanded(
+            child: _MemberList(
+              data,
+              data.rows.where((r) => r.type == 'record').toList(),
+              sheet: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Keep collection previews scoped to the projected fields of the active
+/// view. A membership edit changes the parent, never the underlying record.
+class _MemberList extends ConsumerWidget {
+  const _MemberList(this.data, this.rows, {this.sheet = false});
+  final CollectionData data;
+  final List<ViewRow> rows;
+  final bool sheet;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final book = data.item;
+    final parent = ref.watch(objectProvider(book.id)).valueOrNull;
+    final members = parent?.data.list<String>('members').toSet() ?? const <String>{};
+    final visible = sheet ? rows.where((r) => members.contains(r.id)).toList() : rows;
+    final library = ref.read(libraryProvider);
+    if (visible.isEmpty) return const NoticeView('暂无笔记');
+    return ListView.separated(
+      primary: false,
+      padding: EdgeInsets.all(sheet ? 0 : 16),
+      itemCount: visible.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final row = visible[index];
+        final editable = data.editable && members.contains(row.id);
+        void open() {
+          if (sheet) {
+            Navigator.pop(context, row.id);
+          } else {
+            navigate(context, ref, notePath(row.id));
+          }
+        }
+
+        Future<void> menu([Offset? anchor]) => showPrismActionSheet(
+          context,
+          anchor: anchor,
+          actions: [
+            PrismActionItem(label: '打开笔记', icon: PrismIcons.notes, onTap: open),
+            if (editable)
+              PrismActionItem(
+                label: data.topic ? '移出主题' : '移出集合',
+                icon: PrismIcons.minus,
+                onTap: () => attempt(
+                  context,
+                  () => library.request(RemoveCollectionMember(book.id, book.version, row.id)),
+                ),
+              ),
+          ],
+        );
+        return GestureDetector(
+          onSecondaryTapDown: (event) => menu(event.globalPosition),
+          onLongPress: menu,
+          child: PrismCard(
+            onTap: open,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 5,
+                    children: [
+                      Text(
+                        row.title,
+                        style: PrismTypography.cardTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (row.text.isNotEmpty && row.text != row.title)
+                        label(row.text, lines: 2, color: context.prism.ink2),
+                      if (wall(row.created) case final day?)
+                        label(shortDate(day), size: PrismSize.caption, color: context.prism.ink3),
+                    ],
+                  ),
+                ),
+                PrismIconButton(icon: PrismIcons.more, label: '更多笔记操作', onPressed: menu),
+              ],
+            ),
           ),
         );
       },
@@ -496,123 +602,29 @@ class _ViewTabs extends ConsumerWidget {
   final CollectionData data;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.prism;
     final views = data.views.isEmpty ? [data.view] : data.views;
-    void pick(String id) =>
-        navigate(context, ref, collectionPath(data.item.id, view: id.isEmpty ? null : id));
-    final active = views.indexWhere((v) => v.id == data.view.id).clamp(0, views.length - 1);
-    return LayoutBuilder(
-      builder: (context, b) {
-        final mobile = context.handset;
-        final plus = data.item.writable && !data.view.fallback ? (mobile ? 42.0 : 26.0) : 0.0;
-        final width = b.maxWidth - 8 - plus;
-        // Display only whole segments. The selected one always stays visible.
-        double extent(ViewDefinition v) {
-          final painter = TextPainter(
-            text: TextSpan(
-              text: v.title,
-              style: PrismTypography.ui(PrismSize.label.sp, weight: FontWeight.w600),
-            ),
-            textScaler: MediaQuery.textScalerOf(context),
-            textDirection: TextDirection.ltr,
-          )..layout();
-          final value = painter.width.ceilToDouble() + 20;
-          painter.dispose();
-          return value;
-        }
-
-        final sizes = views.map(extent).toList();
-        final all = sizes.fold(0.0, (a, b) => a + b) <= width;
-        var first = active, last = active;
-        final menu = all
-            ? 0.0
-            : mobile
-            ? 42.0
-            : 28.0;
-        var space = width - sizes[active] - menu;
-        if (all) {
-          first = 0;
-          last = views.length - 1;
-        } else {
-          while (true) {
-            if (first > 0 &&
-                sizes[first - 1] <= space &&
-                (last == views.length - 1 || active - first <= last - active)) {
-              first--;
-              space -= sizes[first];
-            } else if (last < views.length - 1 && sizes[last + 1] <= space) {
-              last++;
-              space -= sizes[last];
-            } else if (first > 0 && sizes[first - 1] <= space) {
-              first--;
-              space -= sizes[first];
-            } else {
-              break;
-            }
-          }
-        }
-        final visible = views.sublist(first, last + 1);
-        return Align(
-          alignment: mobile ? Alignment.centerLeft : Alignment.centerRight,
-          child: Container(
-            decoration: context.surface(fill: t.subtle, radius: 8),
-            padding: const EdgeInsets.all(2.5),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final (i, v) in visible.indexed)
-                  Flexible(
-                    flex: sizes[first + i].round(),
-                    child: HoverTile(
-                      key: ValueKey('view-${v.id}'),
-                      onTap: () => pick(v.id),
-                      active: v.id == data.view.id,
-                      fill: v.id == data.view.id ? t.pane : Colors.transparent,
-                      stroke: v.id == data.view.id ? t.line : Colors.transparent,
-                      radius: 6,
-                      padding: EdgeInsets.symmetric(vertical: mobile ? 9 : 4, horizontal: 8),
-                      child: label(
-                        v.title,
-                        lines: 2,
-                        size: PrismSize.label,
-                        strong: v.id == data.view.id,
-                        height: 1.25,
-                        color: v.id == data.view.id ? t.ink1 : t.ink2,
-                      ),
-                    ),
-                  ),
-                if (!all)
-                  SizedBox(
-                    width: menu,
-                    child: PrismIconButton(
-                      key: const ValueKey('all-views'),
-                      icon: PrismIcons.chevronDown,
-                      label: '全部视图',
-                      size: 14,
-                      onPressed: () async {
-                        final id = await chooseValue(context, '全部视图', {
-                          for (final v in views) v.id: v.title,
-                        }, selected: data.view.id);
-                        if (context.mounted && id != null) pick(id);
-                      },
-                    ),
-                  ),
-                if (plus > 0)
-                  SizedBox(
-                    width: plus,
-                    child: PrismIconButton(
-                      key: const ValueKey('new-view'),
-                      icon: PrismIcons.plus,
-                      size: 13,
-                      label: '新建视图',
-                      onPressed: () => newView(context, ref, data),
-                    ),
-                  ),
-              ],
+    return Row(
+      children: [
+        Expanded(
+          child: Segments(
+            scrollable: true,
+            items: [for (final v in views) v.title],
+            index: views.indexWhere((v) => v.id == data.view.id),
+            onSelect: (index) => navigate(
+              context,
+              ref,
+              collectionPath(data.item.id, view: views[index].id.isEmpty ? null : views[index].id),
             ),
           ),
-        );
-      },
+        ),
+        if (data.item.writable && !data.view.fallback)
+          PrismIconButton(
+            key: const ValueKey('new-view'),
+            icon: PrismIcons.plus,
+            label: '新建视图',
+            onPressed: () => newView(context, ref, data),
+          ),
+      ],
     );
   }
 }

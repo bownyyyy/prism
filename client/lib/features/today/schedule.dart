@@ -9,7 +9,7 @@ import 'package:prism_client/core/clock.dart';
 import 'package:prism_client/data/db/local_store.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/design_system/components/daylight_axis.dart';
-import 'package:prism_client/design_system/components/schedule_proposal.dart';
+import 'package:prism_client/features/shared/actions.dart';
 import 'package:prism_client/domain/models/life.dart';
 import 'package:prism_client/features/shared/media.dart';
 import 'package:prism_client/features/today/schedule_editor.dart';
@@ -67,7 +67,7 @@ class DayPill extends ConsumerWidget {
       size: PrismSize.caption,
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(13, 0, 13, 8),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: HoverTile(
         key: const ValueKey('day-pill'),
         radius: 14,
@@ -140,28 +140,34 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
     final compact = context.narrow;
     final tablet = !context.windows;
     Future<void> add() => editSchedule(context);
-    Future<void> calendar() => sheetDialog<void>(context, const _Calendar());
+    Future<void> calendar() async {
+      final choice = await showPrismModalSheet<_CalendarChoice>(context, const _Calendar());
+      if (!context.mounted || choice == null) return;
+      await editSchedule(context, item: choice.item, reminder: choice.reminder, date: choice.date);
+    }
+
     if (widget.summary) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const DayPill(),
-          PaneBar(
+          PrismPageHeader(
+            compact: true,
             title: label('今日日程', strong: true),
             divider: false,
-            children: [
+            actions: [
               PrismIconButton(icon: PrismIcons.plus, label: '添加日程', onPressed: add),
               PrismIconButton(icon: PrismIcons.refresh, label: '从现在重排', onPressed: _trial),
               PrismIconButton(icon: PrismIcons.calendar, label: '月历', onPressed: calendar),
             ],
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
             child: Column(
               spacing: 7,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final a in upcoming.take(2)) _ScheduleCard(item: a, day: data!),
+                for (final a in upcoming.take(2)) ScheduleCard(item: a, day: data!),
                 if (upcoming.isEmpty)
                   label(
                     previous.isEmpty ? '今天还没有安排' : '今天的安排已结束',
@@ -187,7 +193,8 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
       builder: (context, box) {
         final small = box.maxWidth < 336 * context.scale || compact;
         final tight = context.scale > 1.55;
-        return PaneBar(
+        return PrismPageHeader(
+          compact: true,
           leading: compact
               ? PrismIconButton(
                   icon: PrismIcons.arrowLeft,
@@ -201,9 +208,8 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
             medium: true,
             color: t.ink2,
           ),
-          padding: EdgeInsets.only(left: compact ? 4 : 14, right: 8),
           window: compact,
-          children: [
+          actions: [
             if (tight || tablet && small)
               PrismIconButton(icon: PrismIcons.refresh, label: '从现在重排', onPressed: _trial)
             else
@@ -299,7 +305,7 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
                 for (final a in previous)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: _ScheduleCard(item: a, day: data!),
+                    child: ScheduleCard(item: a, day: data!),
                   ),
               ConstrainedBox(
                 constraints: BoxConstraints(minHeight: minHeight),
@@ -307,7 +313,7 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
                   now: PrismClock.hhmm(now),
                   labels: labels,
                   children: [
-                    for (final a in upcoming) _ScheduleCard(item: a, day: data!),
+                    for (final a in upcoming) ScheduleCard(item: a, day: data!),
                     if (upcoming.isEmpty && data != null)
                       Align(
                         alignment: Alignment.centerLeft,
@@ -325,7 +331,7 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
           );
           final bottom = direction == null ? null : _Direction(direction);
           final content = Padding(
-            padding: const EdgeInsets.fromLTRB(17, 15, 17, 14),
+            padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
             child: Column(
               spacing: 12,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -365,70 +371,192 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
   }
 }
 
-class _ScheduleCard extends ConsumerWidget {
-  const _ScheduleCard({required this.item, required this.day});
+class ScheduleCard extends ConsumerWidget {
+  const ScheduleCard({super.key, required this.item, this.day});
   final ActionObject item;
-  final DayDetails day;
+  final DayDetails? day;
+
+  Future<void> _move(
+    BuildContext context,
+    WidgetRef ref,
+    ReminderObject? reminder, {
+    required bool tomorrow,
+  }) async {
+    final library = ref.read(libraryProvider);
+    final from = when(item);
+    final now = ref.read(clockProvider).now;
+    final start = tomorrow
+        ? DateTime(now.year, now.month, now.day + 1, from.hour, from.minute)
+        : from.add(const Duration(hours: 1));
+    final delta = start.difference(from);
+    String shift(DateTime stamp) => stamp.add(delta).toUtc().toIso8601String();
+    await attempt(
+      context,
+      () => library.request(
+        SaveEdits([
+          Edit(
+            'action',
+            {
+              if (item.start case final date?) 'start': shift(date),
+              if (item.end case final date?) 'end': shift(date),
+              if (item.deadline case final date?) 'deadline': shift(date),
+            },
+            id: item.id,
+            expected: item.v,
+          ),
+          if (reminder != null && wall(reminder.at) != null)
+            Edit(
+              'reminder',
+              {'at': shift(wall(reminder.at)!), 'status': 'pending'},
+              id: reminder.id,
+              expected: reminder.v,
+            ),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final reminder = day.reminders.where((r) => r.targetId == item.id).firstOrNull;
+    final reminder = day?.reminders.where((r) => r.targetId == item.id).firstOrNull;
     final time = when(item);
     final end = item.end?.toLocal();
-    final stamp = PrismClock.hhmm(time);
     final alarm = wall(reminder?.at);
-    final detail = alarm == null
-        ? item.data['detail'] as String?
-        : switch (reminder?.status) {
-            'scheduled' => '已设 ${PrismClock.hhmm(alarm)} 系统提醒',
-            'approximate' => '约 ${PrismClock.hhmm(alarm)} 提醒',
-            _ => '${PrismClock.hhmm(alarm)} 提醒 · 待系统登记',
-          };
+    final detail = item.data['detail'] as String?;
+    final t = context.prism;
+    final status = item.done ? '取消完成' : '标记完成';
     void open() => unawaited(editSchedule(context, item: item, reminder: reminder));
-    Future<void> complete(bool value) async {
+    Future<void> complete() async {
       final mobile = context.handset;
       final saved = await attempt(
         context,
         () => ref
             .read(libraryProvider)
-            .save(Edit('action', {'done': value}, id: item.id, expected: item.v)),
+            .save(Edit('action', {'done': !item.done}, id: item.id, expected: item.v)),
       );
       if (saved != null && mobile) await HapticFeedback.lightImpact();
     }
 
+    Future<void> menu([Offset? point]) async {
+      final library = ref.read(libraryProvider);
+      var active = reminder;
+      if (day == null) {
+        final details = await attempt(
+          context,
+          () => library.request(LoadDay(time, includeChat: false)),
+        );
+        if (!context.mounted || details == null) return;
+        active = details.reminders.where((r) => r.targetId == item.id).firstOrNull;
+      }
+      await showPrismActionSheet(
+        context,
+        anchor: point,
+        actions: [
+          PrismActionItem(label: status, icon: PrismIcons.check, onTap: complete),
+          PrismActionItem(label: '编辑', icon: PrismIcons.edit, onTap: open),
+          PrismActionItem(
+            label: '顺延 1 小时',
+            icon: PrismIcons.arrowRight,
+            onTap: () => _move(context, ref, active, tomorrow: false),
+          ),
+          PrismActionItem(
+            label: '移到明天',
+            icon: PrismIcons.calendar,
+            onTap: () => _move(context, ref, active, tomorrow: true),
+          ),
+          PrismActionItem(
+            label: '删除',
+            icon: PrismIcons.trash,
+            destructive: true,
+            onTap: () => deleteObjects(context, library, [
+              (id: item.id, type: 'action', expected: item.v),
+            ], '已删除日程'),
+          ),
+        ],
+      );
+    }
+
     return GestureDetector(
-      onSecondaryTapDown: (event) => unawaited(
-        contextMenu(context, event.globalPosition, {
-          '调整时间或提醒': open,
-          item.done ? '取消完成' : '标记完成': () => unawaited(complete(!item.done)),
-        }),
-      ),
-      child: PrismPressable(
-        onPressed: open,
-        touchTarget: false,
-        label: '编辑日程 ${item.title}',
-        builder: (context, state) => AnimatedContainer(
-          duration: PrismMotion.duration(context, PrismMotion.hover),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            boxShadow: state == PrismInteraction.hovered ? context.prism.nodeShadow : null,
-          ),
-          child: PrismScheduleCard(
-            entry: PrismScheduleEntry(
-              time:
-                  '$stamp${end == null ? (item.start == null ? ' 前' : '') : ' – ${PrismClock.hhmm(end)}'}${item.done
-                      ? ' · 已完成'
-                      : item.skipped
-                      ? ' · 已跳过'
-                      : item.fixed
-                      ? ' · 固定约定'
-                      : ' · 可调整'}',
-              title: item.title,
-              period: PrismClock.periodAt(time),
-              detail: detail,
+      onLongPress: menu,
+      onSecondaryTapDown: (event) => menu(event.globalPosition),
+      child: PrismCard(
+        onTap: open,
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+        child: Row(
+          children: [
+            Semantics(
+              checked: item.done,
+              label: status,
+              child: PrismPressable(
+                key: ValueKey('schedule-check-${item.id}'),
+                onPressed: complete,
+                builder: (context, state) => SizedBox.square(
+                  dimension: context.handset ? 44 : 30,
+                  child: Center(
+                    child: Container(
+                      width: 18,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: item.done ? t.sigOk : t.ink3),
+                        color: item.done ? t.sigOk : null,
+                      ),
+                      child: item.done
+                          ? PrismIcon(PrismIcons.check, size: 13, color: t.onPrimary)
+                          : null,
+                    ),
+                  ),
+                ),
+              ),
             ),
-            completed: item.done,
-            onCompleted: complete,
-          ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 3,
+                children: [
+                  Wrap(
+                    spacing: 5,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      dot(t.daylight(PrismClock.periodAt(time))),
+                      label(
+                        [
+                          PrismClock.hhmm(time),
+                          if (end != null) '– ${PrismClock.hhmm(end)}',
+                          if (item.start == null) '前',
+                          if (item.done)
+                            '· 已完成'
+                          else if (item.skipped)
+                            '· 已跳过'
+                          else if (item.fixed)
+                            '· 固定约定',
+                        ].join(' '),
+                        size: PrismSize.caption,
+                        color: t.ink2,
+                        lines: null,
+                      ),
+                    ],
+                  ),
+                  label(
+                    item.title,
+                    lines: null,
+                    medium: true,
+                    size: PrismSize.body,
+                    color: item.done ? t.ink3 : t.ink1,
+                  ),
+                  if (detail != null && detail.isNotEmpty)
+                    label(detail, lines: 2, color: t.ink2, size: PrismSize.caption),
+                  if (alarm != null)
+                    label(
+                      '${reminder?.status == 'approximate' ? '约 ' : ''}${PrismClock.hhmm(alarm)} 提醒',
+                      color: t.ink3,
+                      size: PrismSize.caption,
+                    ),
+                ],
+              ),
+            ),
+            PrismIconButton(icon: PrismIcons.more, label: '更多日程操作', onPressed: menu),
+          ],
         ),
       ),
     );
@@ -447,7 +575,7 @@ class _Direction extends ConsumerWidget {
       radius: 11,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       onTap: () => unawaited(
-        sheetDialog<void>(
+        showPrismModalSheet<void>(
           context,
           Column(
             mainAxisSize: MainAxisSize.min,
@@ -461,7 +589,7 @@ class _Direction extends ConsumerWidget {
               if (!item.local && item.author == 'user')
                 Builder(
                   builder: (sheet) => PrismFilterChip(
-                    label: '在小部件公开显示',
+                    label: '桌面小组件显示',
                     selected: item.widget,
                     onSelected: (value) async {
                       final saved = await attempt(
@@ -506,6 +634,9 @@ class _Direction extends ConsumerWidget {
   }
 }
 
+// Dismiss the calendar before editing so the delete undo remains tappable.
+typedef _CalendarChoice = ({ActionObject? item, ReminderObject? reminder, DateTime? date});
+
 class _Calendar extends ConsumerStatefulWidget {
   const _Calendar();
   @override
@@ -514,12 +645,9 @@ class _Calendar extends ConsumerStatefulWidget {
 
 class _CalendarState extends ConsumerState<_Calendar> {
   late DateTime _day = ref.read(clockProvider).now;
-  late Future<List<ActionObject>> _entries = _load();
-  Future<List<ActionObject>> _load() async =>
-      (await ref.read(libraryProvider).request(HydrateToday(_day))).actions
-          .whereType<ActionObject>()
-          .toList()
-        ..sort((a, b) => when(a).compareTo(when(b)));
+  late Future<DayDetails> _entries = _load();
+  Future<DayDetails> _load() =>
+      ref.read(libraryProvider).request(LoadDay(_day, includeChat: false));
   void _change(DateTime d) => setState(() {
     _day = d;
     _entries = _load();
@@ -555,7 +683,7 @@ class _CalendarState extends ConsumerState<_Calendar> {
               for (var i = 0; i < days + first.weekday + 6; i++)
                 SizedBox(
                   width: box.maxWidth / 7,
-                  height: math.max(34, context.scale * 23),
+                  height: math.max(context.handset ? 44 : 34, context.scale * 23),
                   child: i < 7
                       ? Center(
                           child: label('一二三四五六日'[i], color: t.ink3, size: PrismSize.caption),
@@ -572,30 +700,32 @@ class _CalendarState extends ConsumerState<_Calendar> {
             ],
           ),
         ),
-        FutureBuilder<List<ActionObject>>(
+        FutureBuilder<DayDetails>(
           future: _entries,
           builder: (context, snapshot) => Column(
             children: [
-              for (final item in snapshot.data ?? <ActionObject>[])
+              for (final item in chronological(snapshot.data))
                 HoverTile(
-                  onTap: () async {
-                    await editSchedule(context, item: item);
-                    if (mounted) _change(_day);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: label('${PrismClock.hhmm(when(item))}  ${item.title}', lines: null),
-                  ),
+                  touch: true,
+                  onTap: () => Navigator.pop<_CalendarChoice>(context, (
+                    item: item,
+                    reminder: snapshot.data!.reminders
+                        .where((r) => r.targetId == item.id)
+                        .firstOrNull,
+                    date: null,
+                  )),
+                  child: label('${PrismClock.hhmm(when(item))}  ${item.title}', lines: null),
                 ),
             ],
           ),
         ),
         PrismButton(
           label: '+ 添加日程',
-          onPressed: () async {
-            await editSchedule(context, date: DateTime(_day.year, _day.month, _day.day, 9));
-            if (mounted) _change(_day);
-          },
+          onPressed: () => Navigator.pop<_CalendarChoice>(context, (
+            item: null,
+            reminder: null,
+            date: DateTime(_day.year, _day.month, _day.day, 9),
+          )),
         ),
       ],
     );

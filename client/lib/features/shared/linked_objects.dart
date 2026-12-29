@@ -133,7 +133,7 @@ final _choices = StateNotifierProvider.autoDispose
     );
 
 Future<ObjectChoice?> chooseObject(BuildContext context, {String? scope, String? exclude}) =>
-    sheetDialog<ObjectChoice>(context, _ObjectPicker(scope, exclude), width: 490);
+    showPrismModalSheet<ObjectChoice>(context, _ObjectPicker(scope, exclude), desktopWidth: 490);
 
 class _ObjectPicker extends ConsumerStatefulWidget {
   const _ObjectPicker(this.scope, this.exclude);
@@ -167,11 +167,10 @@ class _ObjectPickerState extends ConsumerState<_ObjectPicker> {
             ),
           ],
         ),
-        Field(
+        PrismSearchBar(
           key: const ValueKey('object-search'),
           hint: '在本机查找…',
           autofocus: true,
-          leading: PrismIcon(PrismIcons.search, color: t.ink3),
           onChanged: (s) => setState(() {
             _query = s;
             _limit = 35;
@@ -198,6 +197,7 @@ class _ObjectPickerState extends ConsumerState<_ObjectPicker> {
                 final o = rows[i];
                 return HoverTile(
                   key: ValueKey('pick-${o.ref.id}'),
+                  touch: true,
                   onTap: () => Navigator.pop(context, o),
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
                   child: Row(
@@ -205,7 +205,6 @@ class _ObjectPickerState extends ConsumerState<_ObjectPicker> {
                     children: [
                       label(objectLabel(o.type), color: t.ink2, size: PrismSize.caption),
                       Expanded(child: label(o.title, size: PrismSize.secondary, lines: 2)),
-                      label('v${o.ref.v}', color: t.ink3, size: PrismSize.caption),
                     ],
                   ),
                 );
