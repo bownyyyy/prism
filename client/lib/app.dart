@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/data/db/dao_objects.dart';
+import 'package:prism_client/data/update/update_controller.dart';
 import 'package:prism_client/design_system/prism_typography.dart';
 import 'package:prism_client/state/native_sync.dart';
 import 'package:prism_client/state/capture.dart';
@@ -237,6 +238,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (host is ClientHost) {
+        if (host.qa == null) unawaited(ref.read(updateProvider).start(watchLifecycle: true));
         unawaited(
           host.markInteractive(
             WidgetsBinding.instance.currentSystemFrameTimeStamp.inMicroseconds,

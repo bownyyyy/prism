@@ -1,4 +1,5 @@
 import 'package:prism_client/platform/reminder_bridge.dart';
+import 'package:prism_client/platform/update_bridge.dart';
 import 'package:prism_client/platform/vault_key_bridge.dart';
 import 'package:prism_client/platform/voice_bridge.dart';
 import 'package:prism_client/platform/widget_bridge.dart';
@@ -14,4 +15,8 @@ abstract interface class PlatformBridge {
   Future<String> privateDirectory();
   Future<String?> legacyVaultPath();
   Stream<({String? text, List<Uri> files})> get sharedContent;
+}
+
+abstract interface class UpdatablePlatform implements PlatformBridge {
+  UpdateBridge get update;
 }

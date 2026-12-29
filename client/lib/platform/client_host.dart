@@ -6,8 +6,10 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:prism_client/domain/widget_snapshot.dart';
+import 'package:prism_client/platform/native_update_bridge.dart';
 import 'package:prism_client/platform/platform_bridge.dart';
 import 'package:prism_client/platform/reminder_bridge.dart';
+import 'package:prism_client/platform/update_bridge.dart';
 import 'package:prism_client/platform/vault_key_bridge.dart';
 import 'package:prism_client/platform/voice_bridge.dart';
 import 'package:prism_client/platform/widget_bridge.dart';
@@ -17,7 +19,7 @@ typedef SharedContent = ({String? text, List<Uri> files});
 
 /// Each native host owns its profile directory. Both sides reject a normal
 /// user vault when QA was requested without an explicit synthetic source.
-sealed class ClientHost implements PlatformBridge {
+sealed class ClientHost implements UpdatablePlatform {
   factory ClientHost({String? qa, String? legacyVault, bool benchmark = false}) =>
       Platform.isAndroid
       ? AndroidHost(qa: qa, legacyVault: legacyVault, benchmark: benchmark)
@@ -34,6 +36,8 @@ sealed class ClientHost implements PlatformBridge {
   final String? qa, _source;
   final bool benchmark;
   final MethodChannel channel;
+  @override
+  late final UpdateBridge update = NativeUpdateBridge(channel, android: this is AndroidHost);
   @override
   late final VaultKeyBridge vault = _ProfileKey(this);
   @override

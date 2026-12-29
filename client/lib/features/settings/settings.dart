@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:prism_client/data/update/update_controller.dart';
 import 'package:prism_client/features/settings/appearance.dart';
 import 'package:prism_client/features/settings/conflicts.dart';
 import 'package:prism_client/features/settings/devices.dart';
+import 'package:prism_client/features/settings/update_section.dart';
 import 'package:prism_client/features/settings/voice_settings.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
@@ -18,6 +20,7 @@ class SettingsScreen extends ConsumerWidget {
       'devices' => 1,
       'conflicts' => 2,
       'voice' => 3,
+      'update' => 4,
       _ => 0,
     };
     final compact = context.narrow || context.scale > 1.45;
@@ -52,6 +55,35 @@ class SettingsScreen extends ConsumerWidget {
             child: tabs,
           ),
         ),
+        children: [
+          if (ref.watch(updateProvider.select((controller) => controller.supported)))
+            Stack(
+              children: [
+                PrismButton(
+                  label: compact ? '更新' : '关于与更新',
+                  style: page == 4 ? PrismButtonStyle.secondary : PrismButtonStyle.ghost,
+                  selected: page == 4,
+                  onPressed: () => context.go('/settings?tab=update'),
+                ),
+                if (ref.watch(availableUpdateProvider) != null)
+                  Positioned(
+                    right: 3,
+                    top: 4,
+                    child: Semantics(
+                      label: '有可用更新',
+                      child: Container(
+                        height: 6,
+                        width: 6,
+                        decoration: BoxDecoration(
+                          color: context.prism.sigOk,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+        ],
       ),
       child: SingleChildScrollView(
         key: PageStorageKey('settings-$page'),
@@ -64,6 +96,7 @@ class SettingsScreen extends ConsumerWidget {
           1 => const DevicesPage(),
           2 => const ConflictsPage(),
           3 => const VoiceSettings(),
+          4 => const UpdateSection(),
           _ => const AppearancePage(),
         },
       ),
