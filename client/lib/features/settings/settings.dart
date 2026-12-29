@@ -14,83 +14,49 @@ import 'package:prism_client/state/session.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  static const _tabs = ['', 'devices', 'conflicts', 'voice', 'triage', 'update'];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final n = ref.watch(conflictsProvider.select((s) => s.valueOrNull?.length ?? 0));
-    final page = switch (GoRouterState.of(context).uri.queryParameters['tab']) {
-      'devices' => 1,
-      'conflicts' => 2,
-      'voice' => 3,
-      'triage' => 4,
-      'update' => 5,
-      _ => 0,
-    };
-    final compact = context.narrow || context.scale > 1.45;
-    final tabs = Segments(
-      expand: context.handset,
-      fontSize: context.handset ? PrismSize.caption : PrismSize.label,
-      items: [
-        compact ? '外观' : '外观与主题色',
-        compact ? '设备' : '服务器与设备',
-        if (context.handset) n == 0 ? '冲突' : '冲突 $n' else n == 0 ? '同步冲突' : '同步冲突 · $n',
-        compact ? '语音' : '语音听写',
-        compact ? '整理' : '笔记整理',
-      ],
-      index: page,
-      onSelect: (i) => context.go(settingsPath(i)),
-    );
+    final supported = ref.watch(updateProvider.select((controller) => controller.supported));
+    final compact = context.narrow;
+    final items = [
+      '外观',
+      compact ? '设备' : '设备与同步',
+      n == 0 ? '冲突' : '冲突 $n',
+      '语音',
+      compact ? '整理' : '笔记整理',
+      if (supported) compact ? '更新' : '关于与更新',
+    ];
+    final tab = _tabs.indexOf(GoRouterState.of(context).uri.queryParameters['tab'] ?? '');
+    final page = tab >= 0 && tab < items.length ? tab : 0;
     return WorkspacePane(
-      header: PaneBar(
-        height: context.handset ? 53 : 44,
+      header: PrismPageHeader(
+        title: '设置',
+        compact: true,
         window: true,
-        padding: EdgeInsets.fromLTRB(compact ? 6 : 18, 3, compact ? 6 : 14, 3),
         leading: context.handset
             ? PrismIconButton(
                 icon: PrismIcons.arrowLeft,
                 label: '返回',
-                onPressed: () => context.go(ref.read(returnPathProvider)),
+                onPressed: () => navigate(context, ref, ref.read(returnPathProvider)),
               )
             : null,
-        title: context.handset
-            ? tabs
-            : Align(
-                alignment: Alignment.centerLeft,
-                child: SingleChildScrollView(
-                  primary: false,
-                  scrollDirection: Axis.horizontal,
-                  reverse: compact && page >= 3,
-                  child: tabs,
-                ),
-              ),
-        children: [
-          if (ref.watch(updateProvider.select((controller) => controller.supported)))
-            Stack(
-              children: [
-                PrismButton(
-                  label: compact ? '更新' : '关于与更新',
-                  style: page == 5 ? PrismButtonStyle.secondary : PrismButtonStyle.ghost,
-                  selected: page == 5,
-                  onPressed: () => context.go('/settings?tab=update'),
-                ),
-                if (ref.watch(availableUpdateProvider) != null)
-                  Positioned(
-                    right: 3,
-                    top: 4,
-                    child: Semantics(
-                      label: '有可用更新',
-                      child: Container(
-                        height: 6,
-                        width: 6,
-                        decoration: BoxDecoration(
-                          color: context.prism.sigOk,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+        subBar: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _SettingsTabs(
+            update: supported && ref.watch(availableUpdateProvider) != null,
+            child: Segments(
+              scrollable: true,
+              items: items,
+              index: page,
+              onSelect: (i) =>
+                  navigate(context, ref, i == 0 ? '/settings' : '/settings?tab=${_tabs[i]}'),
             ),
-        ],
+          ),
+        ),
       ),
       child: page == 4
           ? const NoteTriage()
@@ -98,8 +64,8 @@ class SettingsScreen extends ConsumerWidget {
               key: PageStorageKey('settings-$page'),
               primary: false,
               padding: EdgeInsets.symmetric(
-                vertical: context.handset ? 14 : 20,
-                horizontal: context.narrow ? 14 : 24,
+                vertical: context.handset ? 16 : 20,
+                horizontal: context.narrow ? 16 : 24,
               ),
               child: switch (page) {
                 1 => const DevicesPage(),
@@ -111,4 +77,54 @@ class SettingsScreen extends ConsumerWidget {
             ),
     );
   }
+}
+
+/// Segments takes plain labels. Anchor the badge to the trailing tab using
+/// its actual scroll extent, including when labels grow or the window shrinks.
+class _SettingsTabs extends StatefulWidget {
+  const _SettingsTabs({required this.child, required this.update});
+  final Segments child;
+  final bool update;
+
+  @override
+  State<_SettingsTabs> createState() => _SettingsTabsState();
+}
+
+class _SettingsTabsState extends State<_SettingsTabs> {
+  final _remaining = ValueNotifier<double>(0);
+
+  bool _track(ScrollMetrics metrics) {
+    _remaining.value = metrics.maxScrollExtent - metrics.pixels;
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _remaining.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollMetricsNotification>(
+    onNotification: (n) => _track(n.metrics),
+    child: NotificationListener<ScrollNotification>(
+      onNotification: (n) => _track(n.metrics),
+      child: Stack(
+        children: [
+          widget.child,
+          if (widget.update)
+            ValueListenableBuilder<double>(
+              valueListenable: _remaining,
+              builder: (context, remaining, _) => PositionedDirectional(
+                end: 8 - remaining,
+                top: context.handset ? 9 : 5,
+                child: IgnorePointer(
+                  child: Semantics(label: '有可用更新', child: dot(context.prism.sigOk)),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }

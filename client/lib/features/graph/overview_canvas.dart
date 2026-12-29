@@ -126,7 +126,9 @@ class GraphOverviewCanvas extends StatelessWidget {
       final lines = <_Arc>[];
       final labels = <Widget>[];
       final pairs = <(String, String), int>{};
-      for (final edge in graph.edges) {
+      for (final edge in [...graph.edges, ...graph.candidates]) {
+        // Candidate endpoints can fall outside the bounded set of nodes.
+        if (!layout.points.containsKey(edge.from) || !layout.points.containsKey(edge.to)) continue;
         final a = layout.points[edge.from]!, b = layout.points[edge.to]!;
         final forward = edge.from!.compareTo(edge.to!) < 0;
         final pair = forward ? (edge.from!, edge.to!) : (edge.to!, edge.from!);
@@ -136,7 +138,14 @@ class GraphOverviewCanvas extends StatelessWidget {
         final bend = (rank.isEven ? 1 : -1) * (20.0 + rank * 32) * (forward ? 1 : -1);
         final knee = (a + b) * .5 + normal * bend;
         final selectedEdge = selected == edge.from || selected == edge.to;
-        lines.add((from: a, to: b, control: knee, kind: edge.kind!, selected: selectedEdge));
+        lines.add((
+          from: a,
+          to: b,
+          control: knee,
+          kind: edge.kind!,
+          selected: selectedEdge,
+          candidate: !edge.accepted,
+        ));
         // Greedily place labels along the true curve. Dense crossings keep
         // their colour and remain fully described in the inspector and list.
         for (final u in [.5, .38, .62, .26, .74]) {
@@ -165,7 +174,7 @@ class GraphOverviewCanvas extends StatelessWidget {
         }
       }
       return _Panorama(
-        key: ValueKey((box.biggest, layout.size, layout.points.keys.join('|'))),
+        key: ValueKey(layout.points.keys.join('|')),
         viewport: box.biggest,
         scene: layout.size,
         initial: layout.points[selected]!,
@@ -186,7 +195,14 @@ class GraphOverviewCanvas extends StatelessWidget {
   );
 }
 
-typedef _Arc = ({Offset from, Offset to, Offset control, String kind, bool selected});
+typedef _Arc = ({
+  Offset from,
+  Offset to,
+  Offset control,
+  String kind,
+  bool selected,
+  bool candidate,
+});
 
 class _OverviewEdges extends CustomPainter {
   const _OverviewEdges(this.tokens, this.lines);
@@ -204,15 +220,7 @@ class _OverviewEdges extends CustomPainter {
       final path = Path()
         ..moveTo(line.from.dx, line.from.dy)
         ..quadraticBezierTo(line.control.dx, line.control.dy, line.to.dx, line.to.dy);
-      if (line.kind == 'contradicts') {
-        for (final m in path.computeMetrics()) {
-          for (double i = 0; i < m.length; i += 12) {
-            canvas.drawPath(m.extractPath(i, i + 6), paint);
-          }
-        }
-      } else {
-        canvas.drawPath(path, paint);
-      }
+      _drawEdge(canvas, path, paint, line.candidate);
     }
   }
 
@@ -228,7 +236,7 @@ class _OverviewNode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.prism;
-    final ink = selected ? t.onPrimary : t.ink1;
+    final style = _NodeStyle(t, node);
     return SizedBox.fromSize(
       size: OverviewLayout.card,
       child: PrismPressable(
@@ -242,27 +250,34 @@ class _OverviewNode extends StatelessWidget {
           key: ValueKey('overview-face-${node.id}'),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: context.surface(
-            fill: (selected ? t.primary : t.elevated).withValues(alpha: 1),
+            fill: style.fill,
             radius: 12,
-            stroke: state == PrismInteraction.hovered ? t.accent : t.line2,
-            shadow: t.nodeShadow,
+            stroke: selected || state == PrismInteraction.hovered ? t.accent : style.stroke,
+            shadow: [
+              if (selected) BoxShadow(color: t.accentSoft, spreadRadius: 4),
+              ...t.nodeShadow,
+            ],
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 4,
             children: [
-              label(
-                nodeType(node),
-                size: PrismSize.badge,
-                color: selected ? ink.withValues(alpha: .8) : t.ink2,
+              Row(
+                spacing: 5,
+                children: [
+                  ?style.indicator,
+                  Flexible(
+                    child: label(nodeType(node), size: PrismSize.badge, color: t.ink2),
+                  ),
+                ],
               ),
               Flexible(
                 child: Text(
                   objectTitle(node),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: PrismTypography.serif(PrismSize.secondary.sp, color: ink, height: 1.32),
+                  style: style.title(PrismSize.secondary.sp, selected),
                 ),
               ),
             ],
@@ -290,6 +305,15 @@ class _Panorama extends StatefulWidget {
 
 class _PanoramaState extends State<_Panorama> {
   late final _camera = TransformationController(_initial());
+  @override
+  void didUpdateWidget(_Panorama oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.viewport == oldWidget.viewport && widget.scene == oldWidget.scene) return;
+    // Keep the same scene point under the viewport centre through resizes.
+    final delta = widget.viewport.center(Offset.zero) - oldWidget.viewport.center(Offset.zero);
+    _camera.value = Matrix4.translationValues(delta.dx, delta.dy, 0)..multiply(_camera.value);
+  }
+
   Matrix4 _initial() {
     final fit = _fit();
     if (fit.getMaxScaleOnAxis() >= .72) return fit;
@@ -353,27 +377,9 @@ class _PanoramaState extends State<_Panorama> {
             ),
           ),
           Positioned(
-            right: 10,
+            right: 16,
             bottom: 10,
-            child: Container(
-              decoration: context.surface(fill: t.elevated),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PrismIconButton(
-                    icon: PrismIcons.minus,
-                    label: '缩小',
-                    onPressed: () => _zoom(1 / 1.25),
-                  ),
-                  PrismIconButton(
-                    icon: PrismIcons.expand,
-                    label: '显示全部节点',
-                    onPressed: () => _camera.value = _fit(),
-                  ),
-                  PrismIconButton(icon: PrismIcons.plus, label: '放大', onPressed: () => _zoom(1.25)),
-                ],
-              ),
-            ),
+            child: _Zoom(zoom: _zoom, reset: () => _camera.value = _fit(), label: '显示全部节点'),
           ),
         ],
       ),

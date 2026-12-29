@@ -42,82 +42,6 @@ class AppearancePage extends ConsumerWidget {
             ),
           ],
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: context.surface(fill: t.subtle, radius: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 9,
-            children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 8,
-                runSpacing: 5,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text('色彩比例', style: PrismTypography.section),
-                  label('让照片、文字与状态自然突出', size: PrismSize.caption, color: t.ink3, lines: null),
-                ],
-              ),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: SizedBox(
-                  height: 11,
-                  child: Row(
-                    spacing: 2,
-                    children: [
-                      Expanded(
-                        flex: 92,
-                        child: ColoredBox(
-                          color: t.ink1.withValues(alpha: .82),
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 5,
-                        child: ColoredBox(color: t.sigNeed, child: const SizedBox.expand()),
-                      ),
-                      Expanded(
-                        flex: 3,
-                        child: ColoredBox(color: t.accent, child: const SizedBox.expand()),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Wrap(
-                spacing: 16,
-                runSpacing: 5,
-                children: [
-                  for (final item in const [
-                    ('92% 中性灰阶', '底框、纸面与正文'),
-                    ('5% 语义状态', '待答、进行中、已核对'),
-                    ('3% 主题强调色', '选中条、焦点与进度'),
-                  ])
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: item.$1,
-                            style: PrismTypography.ui(
-                              PrismSize.label.sp,
-                              weight: FontWeight.w600,
-                              color: t.ink1,
-                            ),
-                          ),
-                          if (!context.narrow)
-                            TextSpan(
-                              text: '（${item.$2}）',
-                              style: PrismTypography.ui(PrismSize.label.sp, color: t.ink2),
-                            ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 8,
@@ -137,19 +61,12 @@ class AppearancePage extends ConsumerWidget {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    for (final (i, accent) in PrismAccents.presets.indexed)
+                    for (final accent in PrismAccents.presets)
                       SizedBox(
                         width: width,
                         child: _AccentCard(
                           accent: accent,
                           selected: accent.id == p.accent.id,
-                          description: const [
-                            '无彩，保留内容本色',
-                            '清晰的交互焦点',
-                            '柔和的绿色点缀',
-                            '温暖的阅读氛围',
-                            '低饱和的紫色',
-                          ][i],
                           onPressed: () =>
                               unawaited(attempt(context, () => prefs.change(accent: accent))),
                         ),
@@ -230,8 +147,6 @@ class AppearancePage extends ConsumerWidget {
             ],
           ),
         ),
-        const NoteTriageEntry(),
-        const _SurfacePreview(),
       ],
     );
   }
@@ -250,12 +165,9 @@ class _PrecisionRow extends ConsumerWidget {
     };
     return SettingsRow(
       '系统提醒',
-      subtitle: switch (precision) {
-        ReminderPrecision.approximate => '系统可能稍晚提醒。可在系统设置中允许精确闹钟。',
-        ReminderPrecision.unavailable when !context.windows => '轻点右侧检查通知权限。',
-        _ => '锁屏只显示通用提示。',
-      },
+      subtitle: precision == ReminderPrecision.approximate ? '可在系统设置中允许精确闹钟。' : null,
       action: HoverTile(
+        touch: true,
         fill: t.subtle,
         radius: 999,
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -267,66 +179,6 @@ class _PrecisionRow extends ConsumerWidget {
           color: precision == ReminderPrecision.exact ? t.sigOk : t.ink2,
         ),
       ),
-    );
-  }
-}
-
-class _SurfacePreview extends StatelessWidget {
-  const _SurfacePreview();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.prism;
-    final samples = [
-      ('底框', t.shell, '待回答', t.sigNeed),
-      ('内容面', t.pane, '进行中', t.sigWork),
-      ('次级区', t.subtle, '已核对', t.sigOk),
-      ('引文区', t.warm, '反例/警告', t.sigErr),
-      ('主操作', t.primary, '引文线', t.sigQuote),
-    ];
-    return SettingsBox(
-      '中性表面层级与语义色',
-      children: [
-        LayoutBuilder(
-          builder: (context, box) {
-            final count = (box.maxWidth / (77 * context.scale)).floor().clamp(1, 5);
-            final width = (box.maxWidth - (count - 1) * 7) / count;
-            return Wrap(
-              spacing: 7,
-              runSpacing: 11,
-              children: [
-                for (final (name, surface, meaning, signal) in samples)
-                  SizedBox(
-                    width: width,
-                    child: Column(
-                      spacing: 4,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Container(
-                          height: 32,
-                          decoration: context.surface(fill: surface, stroke: t.line2, radius: 7),
-                        ),
-                        label(name, size: PrismSize.caption, medium: true),
-                        label(hexOf(surface), size: PrismSize.badge, color: t.ink2),
-                        Container(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          decoration: context.surface(radius: 7, fill: t.elevated),
-                          child: Column(
-                            spacing: 5,
-                            children: [
-                              dot(signal, size: 8),
-                              label(meaning, size: PrismSize.badge, medium: true, lines: null),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-      ],
     );
   }
 }
@@ -459,9 +311,8 @@ class _FontSizeSection extends ConsumerWidget {
         ),
       ],
     );
-    return Container(
+    return PrismCard(
       padding: const EdgeInsets.all(16),
-      decoration: context.surface(radius: 12),
       child: LayoutBuilder(
         builder: (context, box) {
           // Keep the slider mounted under the pointer as the font changes.
@@ -502,44 +353,11 @@ class _TypePreview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 7,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 3,
-            children: [
-              Text('沿河散步', style: PrismTypography.heading),
-              label('预览 · 17:30', size: PrismSize.caption, color: t.ink2),
-            ],
-          ),
-          Container(
-            decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: t.sigQuote, width: 2)),
-            ),
-            padding: const EdgeInsets.only(left: 10),
-            child: Text('走得慢一点，才能看见路旁的东西。', style: PrismTypography.quote),
-          ),
+          Text('沿河散步', style: PrismTypography.cardTitle),
           Text(
             '今天绕了远路，发现桥边的桂花开了。',
             style: PrismTypography.chat,
             key: const ValueKey('font-preview-body'),
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Container(
-                decoration: context.surface(radius: 8, fill: t.primary),
-                padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 11),
-                child: Text('存为笔记', style: PrismTypography.button.copyWith(color: t.onPrimary)),
-              ),
-              Container(
-                decoration: context.surface(radius: 999, fill: t.accentSoft),
-                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 9),
-                child: label('散步', color: t.accentInk, medium: true),
-              ),
-            ],
           ),
         ],
       ),
@@ -548,15 +366,9 @@ class _TypePreview extends StatelessWidget {
 }
 
 class _AccentCard extends StatelessWidget {
-  const _AccentCard({
-    required this.accent,
-    required this.selected,
-    required this.description,
-    required this.onPressed,
-  });
+  const _AccentCard({required this.accent, required this.selected, required this.onPressed});
   final PrismAccents accent;
   final bool selected;
-  final String description;
   final VoidCallback onPressed;
   @override
   Widget build(BuildContext context) {
@@ -565,36 +377,33 @@ class _AccentCard extends StatelessWidget {
       key: ValueKey('preset-${accent.id}'),
       onPressed: onPressed,
       selected: selected,
-      touchTarget: false,
       builder: (context, state) => AnimatedContainer(
         duration: PrismMotion.duration(context, PrismMotion.hover),
         curve: PrismMotion.hoverCurve,
-        padding: const EdgeInsets.all(11),
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: t.elevated,
           borderRadius: BorderRadius.circular(11),
           border: Border.all(
-            width: 1.5,
+            width: selected ? 1.5 : context.hairline,
             color: selected
                 ? t.accent
                 : state == PrismInteraction.hovered
                 ? t.line2
                 : t.line,
           ),
-          boxShadow: selected ? [BoxShadow(color: t.accentSoft, spreadRadius: 3)] : null,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 7,
+        child: Row(
+          spacing: 9,
           children: [
             dot(
               accent.light.accent,
-              size: 24,
+              size: 16,
               halo: accent == PrismAccents.mono && t.isDark ? t.line2 : null,
             ),
-            label(accent.label, size: PrismSize.secondary, strong: true, lines: null),
-            if (!context.handset && context.scale <= 1.45)
-              label(description, size: PrismSize.caption, color: t.ink3, lines: 2),
+            Expanded(child: label(accent.label, medium: true, lines: null)),
+            if (selected) PrismIcon(PrismIcons.check, color: t.accentInk, size: 14),
           ],
         ),
       ),

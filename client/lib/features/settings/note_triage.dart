@@ -30,16 +30,16 @@ class NoteTriage extends ConsumerStatefulWidget {
 
 class _NoteTriageState extends ConsumerState<NoteTriage> {
   static const _choices = {
-    NoteTriageChoice.markPersonal: '保留为个人笔记',
-    NoteTriageChoice.markDistilled: '标为对话沉淀',
-    NoteTriageChoice.softArchive: '移出笔记列表（软归档）',
-    NoteTriageChoice.restoreArchived: '恢复到笔记库',
+    NoteTriageChoice.markPersonal: '归为手记',
+    NoteTriageChoice.markDistilled: '对话沉淀',
+    NoteTriageChoice.softArchive: '归档',
+    NoteTriageChoice.restoreArchived: '恢复',
   };
   final _selected = <(String, int)>{};
   int _page = 0;
   bool _busy = false;
   Future<void> _apply(NoteTriageChoice choice, List<(String, int)> entries) async {
-    if (_busy || entries.isEmpty) return;
+    if (!mounted || _busy || entries.isEmpty) return;
     setState(() => _busy = true);
     try {
       final count = await ref
@@ -49,7 +49,21 @@ class _NoteTriageState extends ConsumerState<NoteTriage> {
           );
       if (!mounted) return;
       setState(() => _selected.removeAll(entries));
-      notice(context, '已整理 $count 篇笔记');
+      if (choice == NoteTriageChoice.softArchive) {
+        notice(
+          context,
+          '已归档 $count 篇笔记',
+          actionLabel: '撤销',
+          onAction: () => _apply(NoteTriageChoice.restoreArchived, [
+            for (final (id, v) in entries) (id, v + 1),
+          ]),
+        );
+      } else {
+        notice(
+          context,
+          choice == NoteTriageChoice.restoreArchived ? '已恢复 $count 篇笔记' : '已整理 $count 篇笔记',
+        );
+      }
     } catch (e) {
       if (mounted) notice(context, failureText(e));
     } finally {
@@ -91,10 +105,10 @@ class _NoteTriageState extends ConsumerState<NoteTriage> {
     }
     if (!scan.hasValue || !archive.hasValue) return const NoticeView('正在核对旧笔记…');
     final groups = [
-      ('高置信度候选', scan.requireValue.highConfidence),
-      ('结构特征候选', scan.requireValue.heuristic),
+      ('待核对', scan.requireValue.highConfidence),
+      ('特征候选', scan.requireValue.heuristic),
       (
-        '已归档笔记',
+        '已归档',
         [
           for (final n in archive.requireValue)
             (id: n.id, v: n.v, title: n.title, reason: '已归档', preview: n.snippet),
@@ -110,8 +124,6 @@ class _NoteTriageState extends ConsumerState<NoteTriage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Text('笔记整理', style: PrismTypography.heading),
-        label('扫描只在本机进行。请逐篇核对来源和正文，只有你选择后才会修改。对话沉淀默认仅记录不分析，归档后可随时恢复。', color: t.ink2, lines: null),
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -153,7 +165,7 @@ class _NoteTriageState extends ConsumerState<NoteTriage> {
         constraints: const BoxConstraints(maxWidth: 880),
         child: ListView.builder(
           primary: false,
-          padding: EdgeInsets.all(context.narrow ? 14 : 22),
+          padding: EdgeInsets.all(context.narrow ? 16 : 24),
           itemCount: rows.length + 1,
           itemBuilder: (context, i) {
             if (i == 0) {
@@ -162,69 +174,75 @@ class _NoteTriageState extends ConsumerState<NoteTriage> {
                 children: [
                   header,
                   const SizedBox(height: 16),
-                  if (rows.isEmpty) label(_page == 2 ? '还没有已归档笔记' : '这一组没有待整理的笔记。', color: t.ink3),
+                  if (rows.isEmpty) label(_page == 2 ? '还没有已归档笔记' : '没有待整理的笔记', color: t.ink3),
                 ],
               );
             }
             final row = rows[i - 1];
             final key = (row.id, row.v);
             final checked = _selected.contains(key);
-            return Container(
+            return Padding(
               key: ValueKey('triage-${row.id}'),
-              decoration: context.surface(stroke: checked ? t.accent : t.line),
-              padding: const EdgeInsets.all(14),
-              margin: const EdgeInsets.only(bottom: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      PrismStatusPill(label: row.reason, status: PrismStatus.neutral),
-                      PrismFilterChip(
-                        key: ValueKey('select-${row.id}'),
-                        label: checked ? '已选' : '选择',
-                        selected: checked,
-                        onSelected: _busy
-                            ? null
-                            : (value) {
-                                if (value && selected.length >= 128) {
-                                  notice(context, '一次最多可同步 128 篇，请先处理已选笔记。');
-                                  return;
-                                }
-                                setState(() {
-                                  if (value) {
-                                    _selected.add(key);
-                                  } else {
-                                    _selected.remove(key);
+              padding: const EdgeInsets.only(bottom: 16),
+              child: PrismCard(
+                padding: const EdgeInsets.all(16),
+                subtle: checked,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        PrismStatusPill(label: row.reason, status: PrismStatus.neutral),
+                        PrismFilterChip(
+                          key: ValueKey('select-${row.id}'),
+                          label: checked ? '已选' : '选择',
+                          selected: checked,
+                          onSelected: _busy
+                              ? null
+                              : (value) {
+                                  if (value && selected.length >= 128) {
+                                    notice(context, '一次最多可同步 128 篇，请先处理已选笔记。');
+                                    return;
                                   }
-                                });
-                              },
-                      ),
-                    ],
-                  ),
-                  Text(
-                    row.title,
-                    style: PrismTypography.cardTitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (row.preview.isNotEmpty)
-                    PrismMarkdown(text: row.preview, mode: PrismMarkdownMode.compact),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: PrismButton(
-                      label: '查看原文 ›',
-                      style: PrismButtonStyle.ghost,
-                      onPressed: () => sheetDialog<void>(context, _Original(row.id), width: 650),
+                                  setState(() {
+                                    if (value) {
+                                      _selected.add(key);
+                                    } else {
+                                      _selected.remove(key);
+                                    }
+                                  });
+                                },
+                        ),
+                      ],
                     ),
-                  ),
-                  _actions([key]),
-                ],
+                    Text(
+                      row.title,
+                      style: PrismTypography.cardTitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (row.preview.isNotEmpty)
+                      PrismMarkdown(text: row.preview, mode: PrismMarkdownMode.compact),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: PrismButton(
+                        label: '查看原文',
+                        style: PrismButtonStyle.ghost,
+                        onPressed: () => showPrismModalSheet<void>(
+                          context,
+                          _Original(row.id),
+                          desktopWidth: 650,
+                        ),
+                      ),
+                    ),
+                    _actions([key]),
+                  ],
+                ),
               ),
             );
           },

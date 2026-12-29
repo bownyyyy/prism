@@ -102,7 +102,7 @@ class _VoiceSettingsState extends ConsumerState<VoiceSettings> {
     final source = _network != null
         ? '服务器状态待确认'
         : switch (current?.mode) {
-            'server' => '个人服务器签票',
+            'server' => '个人服务器',
             'local' => '本机加密配置',
             'unconfigured' => '未配置',
             _ => '正在检查…',
@@ -113,7 +113,7 @@ class _VoiceSettingsState extends ConsumerState<VoiceSettings> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 712),
         child: SettingsBox(
-          '语音听写（讯飞流式）',
+          '语音听写',
           action: Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 6,
@@ -121,16 +121,10 @@ class _VoiceSettingsState extends ConsumerState<VoiceSettings> {
               dot(
                 _network == null && (local || current?.serverConfigured == true) ? t.sigOk : t.ink3,
               ),
-              label(source, medium: true, color: t.ink2),
+              Flexible(child: label(source, medium: true, color: t.ink2, lines: null)),
             ],
           ),
           children: [
-            label(
-              '录音直接发送至讯飞开放平台识别，文字先落入草稿确认；本机配置仅加密存于当前设备，不同步、不导出。',
-              color: t.ink2,
-              size: PrismSize.secondary,
-              lines: null,
-            ),
             if (_network != null)
               Wrap(
                 spacing: 8,
@@ -148,7 +142,7 @@ class _VoiceSettingsState extends ConsumerState<VoiceSettings> {
               '本机备用配置',
               subtitle: local
                   ? '已加密保存${current?.appIdHint == null ? '' : ' · ${current!.appIdHint!}'}'
-                  : '优先使用个人服务器。未配对或服务器未配置时，可用本机凭据。',
+                  : null,
               action: PrismButton(
                 label: _open
                     ? '收起'

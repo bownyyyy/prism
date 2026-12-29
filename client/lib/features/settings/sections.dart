@@ -1,20 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:prism_client/shell/ui.dart';
-
-class NoteTriageEntry extends StatelessWidget {
-  const NoteTriageEntry({super.key});
-  @override
-  Widget build(BuildContext context) => SettingsRow(
-    '数据整理',
-    subtitle: '核对旧笔记的来源，查看和恢复已归档内容。',
-    action: PrismButton(
-      label: '笔记整理 ›',
-      style: PrismButtonStyle.secondary,
-      onPressed: () => context.go('/settings?tab=triage'),
-    ),
-  );
-}
 
 class SettingsBox extends StatelessWidget {
   const SettingsBox(this.title, {super.key, this.action, required this.children});
@@ -22,29 +7,25 @@ class SettingsBox extends StatelessWidget {
   final Widget? action;
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    foregroundPainter: context.topLight(12, elevated: true),
-    child: Container(
-      decoration: context.surface(radius: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 15),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 11,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 7,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(title, style: PrismTypography.section),
-              ?action,
-            ],
-          ),
-          ...children,
-        ],
-      ),
+  Widget build(BuildContext context) => PrismCard(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 7,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(title, style: PrismTypography.section),
+            ?action,
+          ],
+        ),
+        ...children,
+      ],
     ),
   );
 }
@@ -98,7 +79,7 @@ class SettingsColumns extends StatelessWidget {
       if (box.maxWidth < 678 * context.scale) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
+          spacing: 16,
           children: [left, right],
         );
       }

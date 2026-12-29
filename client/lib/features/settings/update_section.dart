@@ -27,7 +27,7 @@ class UpdateSection extends ConsumerWidget {
 
     return SettingsColumns(
       Column(
-        spacing: 14,
+        spacing: 16,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SettingsBox(
@@ -35,7 +35,7 @@ class UpdateSection extends ConsumerWidget {
             action: const PrismStatusPill(status: PrismStatus.neutral, label: BuildVersion.channel),
             children: [
               Text(
-                'v${BuildVersion.version} · Build ${BuildVersion.build}',
+                'Prism ${BuildVersion.version}（${BuildVersion.build}）',
                 style: PrismTypography.metric(PrismSize.section.sp, color: t.ink1),
               ),
               Wrap(
@@ -68,7 +68,7 @@ class UpdateSection extends ConsumerWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     label(
-                      '发现新版本 v${release.version}',
+                      '发现新版本 ${release.version}',
                       strong: true,
                       size: PrismSize.body,
                       lines: null,
@@ -143,7 +143,7 @@ class UpdateSection extends ConsumerWidget {
                   label('上次更新未能正常启动，已自动回退到上一版本。本机资料已保留。', color: t.ink2, lines: null),
                 if (rollback != null)
                   SettingsRow(
-                    'Build $rollback',
+                    '版本 $rollback',
                     subtitle: '仅恢复应用文件，保留本机资料。',
                     action: PrismButton(
                       label: '回退到上一版本',
@@ -170,7 +170,6 @@ class UpdateSection extends ConsumerWidget {
         children: [
           SettingsRow(
             '自动检查更新',
-            subtitle: '联网时每 24 小时静默检查一次，不会自动下载。',
             action: PrismSwitch(
               label: '自动检查更新',
               value: updates.prefs.autoCheck,
@@ -260,8 +259,7 @@ class _MirrorSettingsState extends State<_MirrorSettings> {
     spacing: 8,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      label('HTTPS 镜像前缀（可选）', strong: true, lines: null),
-      label('默认从 GitHub 获取。镜像可提供更新清单和安装包，请仅填写信任的地址。', color: context.prism.ink2, lines: null),
+      label('更新镜像（可选）', strong: true, lines: null),
       Field(
         controller: _text,
         type: TextInputType.url,

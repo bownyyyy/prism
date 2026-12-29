@@ -5,6 +5,7 @@ import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/design_system/components/diff_view.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
+import 'package:prism_client/features/settings/sections.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
 
@@ -23,7 +24,7 @@ class ConflictsPage extends ConsumerWidget {
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 22,
+      spacing: 16,
       children: [
         for (final c in rows) _ConflictItem(key: ValueKey('${c.local.id}:${c.remote?.v}'), row: c),
       ],
@@ -46,7 +47,7 @@ class _ConflictItemState extends ConsumerState<_ConflictItem> {
     final c = widget.row;
     Json? fields;
     if (choice == Resolution.mergeEdit) {
-      fields = await sheetDialog<Json>(context, _Merge(row: c), width: 560);
+      fields = await showPrismModalSheet<Json>(context, _Merge(row: c), desktopWidth: 560);
       if (!mounted || fields == null) return;
     }
     setState(() {
@@ -85,7 +86,7 @@ class _ConflictItemState extends ConsumerState<_ConflictItem> {
     ];
     return PrismDiffVersion(
       text: content.isEmpty ? item.type : content.join('\n\n'),
-      timestamp: d == null ? 'v${item.v}' : 'v${item.v}  ·  ${PrismClock.hhmm(d)}',
+      timestamp: d == null ? '' : '${shortDate(d)} · ${PrismClock.hhmm(d)}',
     );
   }
 
@@ -93,21 +94,10 @@ class _ConflictItemState extends ConsumerState<_ConflictItem> {
   Widget build(BuildContext context) {
     final row = widget.row;
     final t = context.prism;
-    final name = row.local.title.isNotEmpty ? '《${row.local.title}》' : '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
+    final name = row.local.title.trim();
+    return SettingsBox(
+      name.isEmpty ? '同步冲突' : name,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
-          decoration: context.surface(fill: t.sigNeedBg, stroke: t.sigNeedBd, radius: 11),
-          child: label(
-            '离线修改冲突　$name本机与服务器上的内容不同。两个版本均已保留，请选择要保存的内容。',
-            size: PrismSize.secondary,
-            color: t.ink1,
-            lines: null,
-          ),
-        ),
         DiffView(
           local: _version(row.local),
           server: _version(row.remote),
@@ -158,7 +148,7 @@ class _MergeState extends State<_Merge> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 7,
               children: [
-                label('服务器版本 · 可复制所需段落', size: PrismSize.caption, color: t.ink2),
+                label('服务器版本', size: PrismSize.caption, color: t.ink2),
                 if (remote.title.isNotEmpty)
                   SelectableText(remote.title, style: PrismTypography.cardTitle),
                 SelectableText(remote.text, style: PrismTypography.chat),

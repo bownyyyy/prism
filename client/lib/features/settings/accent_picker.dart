@@ -44,7 +44,7 @@ class _AccentPickerState extends ConsumerState<AccentPicker> {
 
   Future<void> _wheel() async {
     final active = ref.read(preferencesProvider).accent.light.accent;
-    await sheetDialog<void>(
+    await showPrismModalSheet<void>(
       context,
       _ColorWheel(
         initial: active,
@@ -53,7 +53,7 @@ class _AccentPickerState extends ConsumerState<AccentPicker> {
           _apply(_hex.text);
         },
       ),
-      width: 320,
+      desktopWidth: 320,
     );
   }
 
@@ -61,7 +61,6 @@ class _AccentPickerState extends ConsumerState<AccentPicker> {
   Widget build(BuildContext context) {
     final t = context.prism;
     final active = ref.watch(preferencesProvider.select((p) => p.accent));
-    final ratio = PrismAccents.contrast(t.accentInk, Color.alphaBlend(t.accentSoft, t.pane));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8,
@@ -90,40 +89,14 @@ class _AccentPickerState extends ConsumerState<AccentPicker> {
           ],
         ),
         if (_invalid) label('请输入三位或六位十六进制颜色。', color: t.ink2, lines: null),
-        Container(
-          decoration: BoxDecoration(color: t.subtle, borderRadius: BorderRadius.circular(10)),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
+        if (active.id == 'custom')
+          Row(
+            spacing: 8,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  dot(t.accent, size: 15),
-                  label(active.id == 'custom' ? '自定义' : '${active.label}预览', medium: true),
-                  label(hexOf(t.accent), color: t.ink2),
-                  Container(
-                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 9),
-                    decoration: BoxDecoration(
-                      color: t.accentSoft,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: label('选中状态', color: t.accentInk, strong: true, size: PrismSize.caption),
-                  ),
-                ],
-              ),
-              label(
-                '预览文字对比度 ${ratio.toStringAsFixed(2)} : 1，明暗模式会分别调整。',
-                size: PrismSize.caption,
-                color: t.ink2,
-                lines: null,
-              ),
+              dot(t.accent, size: 14),
+              Flexible(child: label(hexOf(t.accent), color: t.ink2)),
             ],
           ),
-        ),
       ],
     );
   }
@@ -181,19 +154,23 @@ class _ColorWheelState extends State<_ColorWheel> {
         ),
         LayoutBuilder(
           builder: (context, box) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTapDown: (e) => _brightness(e.localPosition.dx / box.maxWidth),
             onHorizontalDragUpdate: (e) => _brightness(e.localPosition.dx / box.maxWidth),
-            child: Container(
-              height: 22,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                gradient: LinearGradient(
-                  colors: [_value.withValue(0).toColor(), _value.withValue(1).toColor()],
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: context.handset ? 11 : 0),
+              child: Container(
+                height: 22,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  gradient: LinearGradient(
+                    colors: [_value.withValue(0).toColor(), _value.withValue(1).toColor()],
+                  ),
                 ),
-              ),
-              child: Align(
-                alignment: Alignment(_value.value * 2 - 1, 0),
-                child: dot(t.primary, size: 13, halo: t.pane),
+                child: Align(
+                  alignment: Alignment(_value.value * 2 - 1, 0),
+                  child: dot(t.primary, size: 13, halo: t.pane),
+                ),
               ),
             ),
           ),

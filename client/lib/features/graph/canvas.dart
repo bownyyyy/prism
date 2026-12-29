@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/domain/graph_builder.dart';
+import 'package:prism_client/domain/models/knowledge.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/features/shared/linked_objects.dart';
 import 'package:prism_client/shell/ui.dart';
+import 'package:prism_client/state/session.dart';
 
 part 'overview_canvas.dart';
 
@@ -25,7 +28,7 @@ Color edgeColor(PrismTokens t, String? kind) => switch (kind) {
   'supports' => t.sigOk,
   'references' => t.sigQuote,
   'contradicts' => t.sigErr,
-  _ => t.line2,
+  _ => t.ink3,
 };
 Color relationInk(PrismTokens t, String? kind) => switch (kind) {
   'answers' => t.accentInk,
@@ -35,7 +38,7 @@ Color relationInk(PrismTokens t, String? kind) => switch (kind) {
   _ => t.ink2,
 };
 String nodeType(PrismObject o) => o.type == 'question'
-    ? '? 问题'
+    ? '问题'
     : o.data['quote'] != null
     ? '摘录'
     : objectLabel(o.type);
@@ -63,7 +66,17 @@ List<Neighbor> canvasNeighbors(Neighborhood graph, int capacity) {
   return result;
 }
 
-class GraphCanvas extends StatelessWidget {
+/// A candidate carries revision-pinned references only. Never substitute the
+/// latest owner-visible object if the projected endpoint is gone or stale.
+Neighbor? candidateNeighbor(WidgetRef ref, PrismObject center, RelationObject edge) {
+  final other = edge.from == center.id ? edge.to : edge.from;
+  if (other == null) return null;
+  final node = ref.watch(projectedObjectProvider(other)).valueOrNull;
+  if (node == null || !edge.evidence.any((r) => r.matches(node))) return null;
+  return (node: node, relation: edge);
+}
+
+class GraphCanvas extends ConsumerWidget {
   const GraphCanvas({
     super.key,
     required this.graph,
@@ -72,6 +85,7 @@ class GraphCanvas extends StatelessWidget {
     required this.onCenter,
     required this.compact,
     required this.arrival,
+    this.onZoom,
   });
   final Neighborhood graph;
   final TransformationController camera;
@@ -79,21 +93,31 @@ class GraphCanvas extends StatelessWidget {
   final VoidCallback onCenter;
   final bool compact;
   final Offset arrival;
+  final ValueChanged<double>? onZoom;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = context.prism;
+    final suggestions = [
+      for (final edge in graph.candidates.take(6)) ?candidateNeighbor(ref, graph.center!, edge),
+    ];
     return ColoredBox(
       color: t.subtle,
       child: LayoutBuilder(
         builder: (context, box) {
-          final size = box.biggest;
+          // Leave room for the bottom controls on short handsets without
+          // shrinking the gesture surface or clipping the panned scene.
+          final inset = compact && onZoom != null
+              ? (96 - box.maxHeight * .12).clamp(0.0, 60.0)
+              : 0.0;
+          final size = Size(box.maxWidth, math.max(0, box.maxHeight - inset));
           final capacity =
               !compact && size.width >= 680 && size.height > 530 && context.scale < 1.16 ? 6 : 4;
-          final rows = canvasNeighbors(graph, capacity);
+          final accepted = canvasNeighbors(graph, suggestions.isEmpty ? capacity : capacity - 1);
+          final rows = [...accepted, ...suggestions.take(capacity - accepted.length)];
           final center = size.center(Offset.zero);
           final positions = compact
-              ? const [Offset(.24, .22), Offset(.76, .22), Offset(.76, .78), Offset(.24, .78)]
+              ? const [Offset(.24, .17), Offset(.76, .17), Offset(.76, .83), Offset(.24, .83)]
               : rows.length > 4
               ? const [
                   Offset(.185, .25),
@@ -115,7 +139,8 @@ class GraphCanvas extends StatelessWidget {
           // Mobile camera gestures transform a static display list.
           Widget retain(Widget child) => compact ? RepaintBoundary(child: child) : child;
           final lines = [
-            for (final (i, n) in rows.indexed) (end: point(i), kind: n.relation.kind!),
+            for (final (i, n) in rows.indexed)
+              (end: point(i), kind: n.relation.kind!, candidate: !n.relation.accepted),
           ];
           return Stack(
             fit: StackFit.expand,
@@ -140,13 +165,12 @@ class GraphCanvas extends StatelessWidget {
                       clipBehavior: Clip.none,
                       fit: StackFit.expand,
                       children: [
-                        CustomPaint(painter: _Connections(t, lines, compact)),
-                        if (!compact)
-                          for (final (i, row) in rows.indexed)
-                            place(
-                              Offset.lerp(center, point(i), .52)!,
-                              _EdgePill(row.relation.kind!),
-                            ),
+                        CustomPaint(painter: _Connections(t, lines, compact, center)),
+                        for (final (i, row) in rows.indexed)
+                          place(
+                            Offset.lerp(center, point(i), .52)!,
+                            IgnorePointer(child: _EdgePill(row.relation.kind!)),
+                          ),
                         for (final (i, row) in rows.indexed)
                           place(
                             point(i),
@@ -179,12 +203,138 @@ class GraphCanvas extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onZoom != null)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 10,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    spacing: 8,
+                    children: [
+                      Flexible(child: rows.isEmpty ? const SizedBox.shrink() : _Legend(rows)),
+                      _Zoom(
+                        zoom: onZoom!,
+                        reset: () => camera.value = Matrix4.identity(),
+                        label: '回到中心',
+                      ),
+                    ],
+                  ),
+                ),
             ],
           );
         },
       ),
     );
   }
+}
+
+class _Zoom extends StatelessWidget {
+  const _Zoom({required this.zoom, required this.reset, required this.label});
+  final ValueChanged<double> zoom;
+  final VoidCallback reset;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: context.surface(
+      fill: context.prism.elevated,
+      radius: 22,
+      shadow: context.prism.paneShadow,
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PrismIconButton(icon: PrismIcons.minus, label: '缩小', onPressed: () => zoom(1 / 1.2)),
+        PrismIconButton(icon: PrismIcons.expand, label: label, onPressed: reset),
+        PrismIconButton(icon: PrismIcons.plus, label: '放大', onPressed: () => zoom(1.2)),
+      ],
+    ),
+  );
+}
+
+class _Legend extends StatelessWidget {
+  const _Legend(this.rows);
+  final List<Neighbor> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.prism;
+    final kinds = {for (final n in rows) n.relation.kind!};
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: context.surface(fill: t.pane, radius: 18),
+      child: SingleChildScrollView(
+        primary: false,
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          spacing: 8,
+          children: [
+            if (rows.any((r) => !r.relation.accepted))
+              Row(
+                spacing: 3,
+                children: [
+                  for (var i = 0; i < 2; i++)
+                    SizedBox(width: 4, height: 1.5, child: ColoredBox(color: t.ink2)),
+                  label('AI', size: PrismSize.badge, color: t.ink2),
+                ],
+              ),
+            for (final kind in kinds)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 3,
+                children: [
+                  dot(edgeColor(t, kind), size: 5),
+                  label(relationName(kind), size: PrismSize.badge, color: t.ink2),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Only suggestions use a broken line. Colour always denotes the relation kind.
+void _drawEdge(Canvas canvas, Path path, Paint paint, bool candidate) {
+  if (!candidate) {
+    canvas.drawPath(path, paint);
+    return;
+  }
+  paint.color = paint.color.withValues(alpha: .62);
+  paint.strokeWidth *= .8;
+  for (final metric in path.computeMetrics()) {
+    for (double start = 0; start < metric.length; start += 10) {
+      canvas.drawPath(metric.extractPath(start, start + 5), paint);
+    }
+  }
+}
+
+class _NodeStyle {
+  _NodeStyle(this.t, PrismObject node)
+    : cognition = GraphLayer.cognition.types.contains(node.type),
+      theme = node.type == 'question' || node.type == 'topic';
+
+  final PrismTokens t;
+  final bool cognition, theme;
+
+  Color get fill =>
+      cognition ? Color.alphaBlend(t.accent.withValues(alpha: .035), t.subtle) : t.elevated;
+  Color get stroke => theme ? t.sigQuote.withValues(alpha: .5) : t.line;
+  Widget? get indicator => cognition
+      ? PrismIcon(PrismIcons.sparkles, color: t.accentInk, size: 13)
+      : theme
+      ? dot(t.sigQuote)
+      : null;
+  TextStyle title(double size, bool selected) => theme
+      ? PrismTypography.serif(size, color: t.ink1)
+      : PrismTypography.ui(
+          size,
+          weight: selected ? FontWeight.w600 : FontWeight.w500,
+          color: t.ink1,
+          height: 1.36,
+        );
 }
 
 class GraphNode extends StatelessWidget {
@@ -205,111 +355,74 @@ class GraphNode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.prism;
-    final center = kind == null, contrary = kind == 'contradicts';
-    final quote = !center && !contrary && (kind == 'references' || node.data['quote'] != null);
-    final base = center
-        ? t.primary
-        : contrary
-        ? t.sigErrBg
-        : quote
-        ? t.warm
-        : t.elevated;
-    final edge = center
-        ? Colors.transparent
-        : contrary
-        ? t.sigErrBd
-        : quote
-        ? t.sigQuote.withValues(alpha: .32)
-        : t.line2;
-    final fg = center
-        ? t.onPrimary
-        : compact && contrary
-        ? t.sigErr
-        : t.ink1;
-    final radius = compact
-        ? (center ? 12.0 : 9.0)
-        : center
-        ? 15.0
-        : 13.0;
+    final center = kind == null;
+    final style = _NodeStyle(t, node);
+    final radius = center ? 14.0 : 11.0;
     final date = wall(node.created);
-    final subtitle = center
-        ? '${nodeType(node)} · 当前中心'
-        : quote
-        ? '摘录${node.data['source'] is String ? ' · ${node.data['source']}' : ''}'
-        : '${nodeType(node)}${date == null ? '' : ' · ${date.month}月${date.day}日'}';
+    final subtitle = '${nodeType(node)}${date == null ? '' : ' · ${date.month}月${date.day}日'}';
     final title = objectTitle(node);
+    final text = Text(
+      title,
+      maxLines: compact ? 2 : 3,
+      overflow: TextOverflow.ellipsis,
+      style: style.title(
+        center
+            ? PrismSize.cardTitle.sp
+            : compact
+            ? PrismSize.caption.sp
+            : PrismSize.secondary.sp,
+        center,
+      ),
+    );
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: PrismPressable(
         radius: radius,
         touchTarget: false,
         onPressed: onTap,
-        label: center ? '查看节点详情' : '切换中心，${relationName(kind)}，$title',
-        builder: (context, state) => CustomPaint(
-          foregroundPainter: center ? null : context.topLight(radius, node: true),
-          // No opacity animation on nodes. The edge ends at the centre of
-          // this face, including during pan/zoom and focus changes.
-          child: Container(
-            key: ValueKey('graph-face-${node.id}-${kind ?? 'center'}'),
-            padding: compact
-                ? EdgeInsets.symmetric(horizontal: center ? 13 : 9, vertical: center ? 9 : 6)
-                : EdgeInsets.symmetric(horizontal: center ? 17 : 13, vertical: center ? 13 : 10),
-            decoration: context.surface(
-              radius: radius,
-              fill: base,
-              stroke: state == PrismInteraction.hovered ? t.accent : edge,
-              shadow: [
-                if (center && !compact) BoxShadow(color: t.accentSoft, spreadRadius: 6),
-                if (!compact) ...t.nodeShadow,
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 3,
-              children: [
-                if (!compact)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 5,
-                    children: [
-                      if (quote)
-                        SizedBox(width: 2, height: 12, child: ColoredBox(color: t.sigQuote)),
-                      Flexible(
-                        child: label(
-                          subtitle,
-                          size: PrismSize.badge,
-                          color: center
-                              ? t.onPrimary.withValues(alpha: .75)
-                              : contrary
-                              ? t.sigErr
-                              : quote
-                              ? t.sigQuote
-                              : t.ink2,
-                        ),
-                      ),
-                    ],
-                  ),
-                Text(
-                  title,
-                  maxLines: compact ? 2 : 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: compact && !center
-                      ? PrismTypography.ui(
-                          PrismSize.caption.sp,
-                          weight: FontWeight.w500,
-                          color: fg,
-                          height: 1.38,
-                        )
-                      : PrismTypography.serif(
-                          center ? PrismSize.cardTitle.sp : PrismSize.secondary.sp,
-                          color: fg,
-                          height: 1.38,
-                        ),
-                ),
-              ],
-            ),
+        label: center ? '查看节点详情' : '${relationName(kind)}，$title',
+        builder: (context, state) => Container(
+          key: ValueKey('graph-face-${node.id}-${kind ?? 'center'}'),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          padding: compact
+              ? EdgeInsets.symmetric(horizontal: center ? 13 : 9, vertical: center ? 10 : 7)
+              : EdgeInsets.symmetric(horizontal: center ? 17 : 13, vertical: center ? 13 : 10),
+          decoration: context.surface(
+            radius: radius,
+            fill: style.fill,
+            stroke: center || state == PrismInteraction.hovered ? t.accent : style.stroke,
+            shadow: [
+              if (center) BoxShadow(color: t.accentSoft, spreadRadius: 4),
+              ...t.nodeShadow,
+            ],
           ),
+          child: compact
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 5,
+                  children: [
+                    ?style.indicator,
+                    Flexible(child: text),
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 5,
+                      children: [
+                        ?style.indicator,
+                        Flexible(
+                          child: label(subtitle, size: PrismSize.badge, color: t.ink2),
+                        ),
+                      ],
+                    ),
+                    text,
+                  ],
+                ),
         ),
       ),
     );
@@ -331,17 +444,7 @@ class _EdgePill extends StatelessWidget {
         stroke: color.withValues(alpha: .28),
         shadow: t.paneShadow,
       ),
-      child: label(
-        switch (kind) {
-          'answers' => '新回答',
-          'references' => '摘录启发',
-          'supports' => '支持经历',
-          _ => relationName(kind),
-        },
-        size: PrismSize.badge,
-        strong: true,
-        color: color,
-      ),
+      child: label(relationName(kind), size: PrismSize.badge, strong: true, color: color),
     );
   }
 }
@@ -363,24 +466,25 @@ class _Dots extends CustomPainter {
   bool shouldRepaint(_Dots oldDelegate) => oldDelegate.color != color;
 }
 
-typedef _Line = ({Offset end, String kind});
+typedef _Line = ({Offset end, String kind, bool candidate});
 
 class _Connections extends CustomPainter {
-  const _Connections(this.t, this.lines, this.compact);
+  const _Connections(this.t, this.lines, this.compact, this.origin);
+  final Offset origin;
   final PrismTokens t;
   final List<_Line> lines;
   final bool compact;
   @override
   void paint(Canvas canvas, Size size) {
-    final origin = size.center(Offset.zero);
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = compact ? 1.7 : 2.35;
+      ..strokeCap = StrokeCap.round;
     for (final l in lines) {
       final d = l.end - origin;
       final base = edgeColor(t, l.kind);
-      paint.color = base.a < 1 ? base : base.withValues(alpha: .83);
+      paint
+        ..strokeWidth = compact ? 1.7 : 2.0
+        ..color = base.a < 1 ? base : base.withValues(alpha: .83);
       final path = Path()
         ..moveTo(origin.dx, origin.dy)
         ..cubicTo(
@@ -391,20 +495,14 @@ class _Connections extends CustomPainter {
           l.end.dx,
           l.end.dy,
         );
-      if (l.kind == 'contradicts') {
-        final stride = compact ? 8.0 : 14.0;
-        for (final m in path.computeMetrics()) {
-          for (double pos = 0; pos < m.length; pos += stride) {
-            canvas.drawPath(m.extractPath(pos, pos + stride * .5), paint);
-          }
-        }
-      } else {
-        canvas.drawPath(path, paint);
-      }
+      _drawEdge(canvas, path, paint, l.candidate);
     }
   }
 
   @override
   bool shouldRepaint(_Connections oldDelegate) =>
-      oldDelegate.t != t || oldDelegate.lines != lines || oldDelegate.compact != compact;
+      oldDelegate.t != t ||
+      oldDelegate.lines != lines ||
+      oldDelegate.compact != compact ||
+      oldDelegate.origin != origin;
 }

@@ -145,7 +145,7 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
     return SettingsColumns(
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
+        spacing: 16,
         children: [
           SettingsBox(
             '个人服务器',
@@ -193,12 +193,6 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
                   controller: _name,
                   hint: '设备名称',
                   active: !_busy,
-                ),
-                label(
-                  '配对会同步普通笔记和已发送的消息。草稿与仅本机内容留在这台设备。',
-                  size: PrismSize.caption,
-                  lines: null,
-                  color: t.ink2,
                 ),
                 Wrap(
                   spacing: 8,
@@ -341,11 +335,6 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
             for (final appointment
                 in ref.watch(standaloneAlarmsProvider).valueOrNull ?? const <ImportedAppointment>[])
               _ImportedAlarmRow(appointment),
-          SettingsRow(
-            '字体缩放',
-            subtitle: '可在外观中调整字体大小',
-            action: label('${(context.scale * 100).round()}%', color: t.ink2),
-          ),
         ],
       ),
     );
