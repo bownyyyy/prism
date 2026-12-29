@@ -16,7 +16,10 @@ object LegacyWriter {
         check(context.packageName.endsWith(".qa"))
         val source = File(context.noBackupFilesDir, "prism.sqlite")
         check(!source.exists() && !File(context.filesDir, "prism-next/v2/prism_v2.sqlite").exists())
-        val store = Vault.open(context)
+        // The standalone 2.0 checkout has no 1.3 sources. Only this optional
+        // fixture command requires the original package-private Vault class.
+        val vault = Class.forName("app.prism.generation.Vault")
+        val store = vault.getDeclaredMethod("open", Context::class.java).invoke(null, context)
         val stamp = Instant.now().toString()
         val token = UUID.randomUUID().toString()
         val rows = JSONArray()
@@ -46,10 +49,12 @@ object LegacyWriter {
         add("conflict/item", obj("id" to "item", "local" to record("item","左"),
             "remote" to record("item","右"), "reason" to "conflict"))
         add("log/op", obj("id" to "op", "at" to stamp, "operationId" to "op", "workId" to "w"))
-        store.commit("native", rows, JSONArray())
+        vault.getDeclaredMethod("commit", String::class.java, JSONArray::class.java, JSONArray::class.java)
+            .invoke(store, "native", rows, JSONArray())
         val due = System.currentTimeMillis() + 3600_000
         val alarmToken = UUID.randomUUID().toString()
-        store.save("alarms", "legacy", obj("id" to "legacy", "token" to alarmToken,
+        vault.getDeclaredMethod("save", String::class.java, String::class.java, JSONObject::class.java)
+            .invoke(store, "alarms", "legacy", obj("id" to "legacy", "token" to alarmToken,
             "status" to "scheduled", "at" to due))
         File(context.noBackupFilesDir, "fixture-checks.json").writeText(obj(
             "source" to digest(source.readBytes()), "token" to digest(token.toByteArray()),

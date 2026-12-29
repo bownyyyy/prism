@@ -28,6 +28,7 @@ class MainActivity : FlutterActivity() {
     private val audio by lazy { AudioCaptureBridge(this) }
     private val alarms by lazy { ReminderAlarm(applicationContext) }
     private val vault by lazy { KeystoreBridge(applicationContext) }
+    private val updates by lazy { UpdateInstaller(applicationContext) }
     private var permission: MethodChannel.Result? = null
     private var methods: MethodChannel? = null
     private var intentChannel: EventChannel? = null
@@ -151,6 +152,20 @@ class MainActivity : FlutterActivity() {
                     reply.success(vault.privateDirectory.absolutePath)
                 }
                 "storage.legacyVaultPath" -> reply.success(if (BuildConfig.FLAVOR == "qa") null else vault.legacyVault.absolutePath)
+                "update.capabilities" -> background(reply) { updates.capabilities() }
+                "update.openInstallPermissionSettings" -> {
+                    updates.openInstallPermissionSettings()
+                    reply.success(null)
+                }
+                "update.verifyAndInstallApk" -> background(reply) {
+                    updates.verifyAndInstallApk(
+                        checkNotNull(call.argument<String>("apkPath")),
+                        checkNotNull(call.argument<String>("expectedSha256")),
+                        checkNotNull(call.argument<String>("expectedSignerSha256")),
+                        call.argument<Number>("toBuild")?.toLong()
+                    )
+                }
+                "update.cleanupUpdates" -> background(reply) { updates.cleanupUpdates() }
                 "storage.consumeShare" -> background(reply) {
                     ShareInbox.consume(applicationContext, checkNotNull(call.arguments<List<String>>()))
                     null
