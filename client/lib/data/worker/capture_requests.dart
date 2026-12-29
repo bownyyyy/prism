@@ -96,6 +96,47 @@ final class AppendDraftMedia extends DataRequest<Json> {
   });
 }
 
+/// Draft labels are in picker order, while the stored media arrays group
+/// images and files separately. Always re-pack full bytes after removing one.
+final class RemoveDraftMedia extends DataRequest<Json> {
+  const RemoveDraftMedia(this.key, this.index);
+  final String key;
+  final int index;
+
+  @override
+  Json _run(_Runtime r) => r.dao.write(() {
+    final draft = r.dao.draft(key);
+    if (draft == null) throw const StaleRevision();
+    final next = {...draft};
+    final names = [...draft.list<String>('mediaNames')];
+    final files = draft.list<Json>('files');
+    final images = (draft['photo'] == null ? 0 : 1) + draft.list<String>('photos').length;
+    var slot = index;
+    // Imported drafts may have no labels. In that case use display order.
+    if (names.length == images + files.length && index >= 0 && index < names.length) {
+      var file = 0, image = 0;
+      for (final name in names.take(index + 1)) {
+        if (file < files.length && files[file]['name'] == name) {
+          slot = images + file++;
+        } else {
+          slot = image++;
+        }
+      }
+      names.removeAt(index);
+    } else {
+      names.clear();
+    }
+    removeAttachmentAt(next, slot);
+    if (names.isEmpty) {
+      next.remove('mediaNames');
+    } else {
+      next['mediaNames'] = names;
+    }
+    r.dao.putDraft(key, next);
+    return r.dao.draft(key, media: false)!;
+  });
+}
+
 /// A single SQLCipher transaction materializes attachments + message/note
 /// and consumes the exact draft. Network availability is irrelevant.
 final class SubmitCapture extends DataRequest<PrismObject> {

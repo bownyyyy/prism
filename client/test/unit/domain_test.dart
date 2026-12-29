@@ -360,7 +360,7 @@ void main() {
   );
   test('widget serializes a closed allowlist and only future explicit public actions today', () {
     final rows = [
-      for (final hour in [7, 6, 4, 2, 1, 18])
+      for (final hour in [9, 8, 7, 6, 4, 2, 1, 18])
         object('action', 'a$hour', {
           'title': 'A$hour',
           'widget': true,
@@ -388,8 +388,12 @@ void main() {
       'items': [
         {'time': '12:00', 'title': 'A4'},
         {'time': '14:00', 'title': 'A6'},
+        {'time': '15:00', 'title': 'A7'},
+        {'time': '16:00', 'title': 'A8'},
       ],
       'direction': '方向',
+      'theme': 'system',
+      'accent': '#171716',
     });
     expect(jsonEncode(value), isNot(contains('secret')));
   });

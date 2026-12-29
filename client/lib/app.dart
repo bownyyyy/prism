@@ -25,6 +25,7 @@ import 'package:prism_client/features/notes/writing.dart';
 import 'package:prism_client/features/settings/settings.dart';
 import 'package:prism_client/features/today/today.dart';
 import 'package:prism_client/platform/client_host.dart';
+import 'package:prism_client/platform/widget_bridge.dart';
 import 'package:prism_client/platform/window_bridge.dart';
 import 'package:prism_client/shell/adaptive_shell.dart';
 import 'package:prism_client/shell/navigation.dart' show dismissEditor;
@@ -226,6 +227,7 @@ class _Foreground extends ConsumerStatefulWidget {
 class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObserver {
   StreamSubscription<WindowIntent>? _events;
   StreamSubscription<void>? _capture;
+  StreamSubscription<WidgetLaunchAction>? _widgetActions;
   StreamSubscription<SharedContent>? _shares;
   StreamSubscription<DataChange>? _changes;
   late final WidgetPublisher _publisher;
@@ -278,6 +280,16 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
       // Its share subscriber below owns error reporting.
       onError: (Object _) {},
     );
+    _widgetActions = host.widget.actions.listen((action) {
+      if (!mounted || _closing || _locked) return;
+      ref.read(routerProvider).go(switch (action) {
+        WidgetLaunchAction.today => '/today',
+        WidgetLaunchAction.write => '/notes/write',
+        WidgetLaunchAction.voice => '/capture?voice=1',
+        WidgetLaunchAction.askAi => '/assistant?tab=chat&focus=1',
+        WidgetLaunchAction.notes => '/notes',
+      });
+    }, onError: (Object _) {});
     _shares = host.sharedContent.listen((content) {
       _sharing = _sharing.then((_) => _share(content)).catchError((Object _) {
         _problem('无法接收分享，请检查图片格式与大小。');
@@ -290,10 +302,12 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
         unawaited(ref.read(reminderStateProvider.notifier).refresh());
       }
     });
+    // todayProvider also invalidates on any record change, including opt-in
+    // or revocation for a note outside today's date range.
     ref.listenManual(todayProvider, (_, next) {
       if (!next.isLoading) _publish();
     });
-    ref.listenManual(preferencesProvider.select((p) => p.mode), (_, _) => _publish());
+    ref.listenManual(preferencesProvider.select((p) => (p.mode, p.accent)), (_, _) => _publish());
     ref.read(liveFeedProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -357,12 +371,15 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
 
   void _publish() {
     if (!mounted || _closing) return;
-    final mode = ref.read(preferencesProvider).mode;
+    final prefs = ref.read(preferencesProvider);
+    final mode = prefs.mode;
     final dark =
         mode == ThemeMode.dark ||
         mode == ThemeMode.system &&
             WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
-    unawaited(_publisher.refresh(dark: dark));
+    final color = prefs.accent.resolve(dark ? Brightness.dark : Brightness.light).accent;
+    final hex = (color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0').toUpperCase();
+    unawaited(_publisher.refresh(dark: dark, theme: mode.name, accent: '#$hex'));
   }
 
   @override
@@ -475,6 +492,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_events?.cancel());
     unawaited(_capture?.cancel());
+    unawaited(_widgetActions?.cancel());
     unawaited(_shares?.cancel());
     unawaited(_changes?.cancel());
     super.dispose();

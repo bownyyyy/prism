@@ -139,6 +139,8 @@ abstract base class PrismObject {
   bool get local => _json['local'] == true;
   bool get deleted =>
       _json['deleted'] == true || _json['purged'] == true || _json['redacted'] == true;
+  bool get softDeleted =>
+      _json['deleted'] == true && _json['purged'] != true && _json['redacted'] != true;
   String get text => data.string('text') ?? '';
   String get title => data.string('title') ?? '';
   String? get status => data.string('status');

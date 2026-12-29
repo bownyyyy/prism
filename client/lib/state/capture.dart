@@ -211,6 +211,24 @@ class CaptureController extends ChangeNotifier {
     }
   }
 
+  /// Index follows the displayed picker labels, including mixed media.
+  Future<void> removeAttachment(int index) async {
+    if (busy || !ready) return;
+    busy = true;
+    _notify();
+    try {
+      await ensureSaved();
+      _header = await library.request(RemoveDraftMedia(key, index));
+      error = null;
+    } catch (e) {
+      error = e;
+      rethrow;
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
+
   Future<PrismObject?> submit({
     required bool send,
     SourceRef? source,

@@ -61,6 +61,18 @@ final class EncryptedDb {
           rethrow;
         }
       }
+      // These optional indexes work on existing v3 vaults as well. They
+      // avoid decoding every note for each page and widget refresh.
+      db.execute(r'''
+        CREATE INDEX IF NOT EXISTS record_pinned_expressed ON objects_head(
+          coalesce(json_extract(data_json,'$.archived'),0),
+          coalesce(json_extract(data_json,'$.pinned'),0),
+          coalesce(json_extract(data_json,'$.expressed'),created))
+          WHERE type='record' AND deleted=0;
+        CREATE INDEX IF NOT EXISTS widget_opt_in ON objects_head(updated DESC,id)
+          WHERE type IN ('action','direction','record') AND deleted=0 AND local=0
+          AND author='user' AND json_extract(data_json,'$.widget')=1;
+      ''');
       final mediaKey = Uint8List.fromList(
         Hmac(sha256, key).convert(utf8.encode('Prism.Next/v2/media/aes-gcm')).bytes,
       );

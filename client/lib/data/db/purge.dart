@@ -11,16 +11,36 @@ final class Purge {
   const Purge(this.dao);
   final ObjectDao dao;
 
-  void erase(String id) {
-    dao.write(() {
-      final old = dao.head(id);
-      if (old == null || const {PrismConstants.mainConversationId, 'policy', 'soul'}.contains(id)) {
-        throw StateError('不能删除这份资料');
-      }
-      if (old.local) dao.setMeta('private/$id', true);
-      install([id], localRequest: true);
-      if (!old.local) dao.enqueue({'id': PrismIds.operationId(), 'purge': id});
-    });
+  void erase(String id) => dao.write(() {
+    final old = dao.head(id);
+    if (old == null || const {PrismConstants.mainConversationId, 'policy', 'soul'}.contains(id)) {
+      throw StateError('不能删除这份资料');
+    }
+    _erase([old]);
+  });
+
+  /// Erase the entire current trash in one transaction, independent of paging.
+  int emptyTrash() => dao.write(() {
+    final notes = [
+      for (final row in dao.sql.select(
+        "SELECT id FROM objects_head WHERE type='record' AND deleted=1",
+      ))
+        if (dao.head(row['id']! as String) case final PrismObject note)
+          if (note.softDeleted && !dao.purged(note.id)) note,
+    ];
+    if (notes.any((note) => dao.hasConflict(note.id))) throw StateError('请先处理冲突');
+    _erase(notes);
+    return notes.length;
+  });
+
+  void _erase(List<PrismObject> objects) {
+    for (final o in objects) {
+      if (o.local) dao.setMeta('private/${o.id}', true);
+    }
+    install(objects.map((o) => o.id), localRequest: true);
+    for (final o in objects) {
+      if (!o.local) dao.enqueue({'id': PrismIds.operationId(), 'purge': o.id});
+    }
   }
 
   /// Caller commits this and both cursors in one transaction. Local-only rows
@@ -99,6 +119,7 @@ final class Purge {
       dao.db.media.forgetDownloads(id);
       dao.db.media.unlink('shadow/$id');
       dao.setMeta('shadow/$id', null);
+      dao.setMeta('trash_backup/$id', null);
       dao.setMeta('adopted-note/$id', null);
       if (dao.draft(DraftKeys.chat(id), media: false) != null) {
         dao.putDraft(DraftKeys.chat(id), null);
@@ -113,6 +134,9 @@ final class Purge {
     for (final key in blocked) {
       final (id, v) = key;
       final o = revisions[key]!;
+      if (dao.meta<Json>('trash_backup/$id')?.mapAt('envelope')?['v'] == v) {
+        dao.setMeta('trash_backup/$id', null);
+      }
       if (o.author == 'bot' && (inherited[id]?.v ?? 0) < v) inherited[id] = o;
       dao.db.media.unlink('rev/$id/$v');
       dao.sql.execute('DELETE FROM objects_history WHERE id=? AND v=?', [id, v]);
@@ -139,7 +163,12 @@ final class Purge {
               o.v,
             ]).single['optimistic'] ==
             1;
-        dao.putHistory(stripped(historical), optimistic: optimistic);
+        final clean = stripped(historical);
+        dao.putHistory(clean, optimistic: optimistic, recovery: true);
+        final backup = dao.meta<Json>('trash_backup/${o.id}');
+        if (backup != null && backup.mapAt('envelope')?['v'] == o.v) {
+          dao.setMeta('trash_backup/${o.id}', {...backup, 'envelope': clean.toJson()});
+        }
       }
     }
     for (final row in dao.sql.select('SELECT id,payload_json FROM activities')) {

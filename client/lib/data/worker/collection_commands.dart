@@ -1,8 +1,19 @@
 part of 'data_worker.dart';
 
+const _collectionColors = {'dawn', 'noon', 'gold', 'dusk', 'night'};
+
 /// Commands have a closed vocabulary. They carry the *displayed* revisions,
 /// never a script, SQL, a serialized command, or a version read at tap time.
 extension _Checks on _CollectionScope {
+  PrismObject checkedCollection(String id, int expected) {
+    final o = get(id);
+    if (o == null || o.v != expected || !const {'topic', 'collection'}.contains(o.type)) {
+      throw const StaleRevision();
+    }
+    if (o.local && o.author == 'user' && !o.deleted && active(o)) return o;
+    return checked(o.ref, write: true);
+  }
+
   PrismObject checked(SourceRef ref, {bool write = false, bool installed = false}) {
     final o = get(ref.id);
     if (o == null || ref.v == null || !ref.matches(o)) throw const StaleRevision();
@@ -68,8 +79,7 @@ final class CreateCollection extends DataRequest<String> {
     final name = title.trim();
     final type = topic ? 'topic' : 'collection';
     scope.unique(type, name);
-    if (!const {'dawn', 'noon', 'gold', 'dusk', 'night'}.contains(color) ||
-        topic && (schema != null || createSchema)) {
+    if (!_collectionColors.contains(color) || topic && (schema != null || createSchema)) {
       throw ArgumentError('请核对集合');
     }
     if (schema != null && scope.checked(schema!) is! SchemaObject) throw const StaleRevision();
@@ -95,17 +105,74 @@ final class CreateCollection extends DataRequest<String> {
   }
 }
 
+final class RenameCollection extends DataRequest<void> {
+  const RenameCollection(this.id, this.expected, {required this.title, this.color});
+  final String id, title;
+  final String? color;
+  final int expected;
+
+  @override
+  void _run(_Runtime r) {
+    final scope = _CollectionScope(r.dao);
+    final target = scope.checkedCollection(id, expected);
+    if (color != null && !_collectionColors.contains(color)) throw ArgumentError('Invalid color');
+    final fields = <String, Object?>{'title': title.trim(), 'color': ?color};
+    if (!target.local && fields.keys.any((key) => !scope.field(target, key, write: true))) {
+      throw StateError('不能修改名称');
+    }
+    scope.unique(target.type, title, except: id);
+    r.local.save([Edit(target.type, fields, id: id, expected: expected)]);
+  }
+}
+
+final class RemoveCollectionMember extends DataRequest<void> {
+  const RemoveCollectionMember(this.collectionId, this.expected, this.memberId);
+  final String collectionId, memberId;
+  final int expected;
+
+  @override
+  void _run(_Runtime r) {
+    final scope = _CollectionScope(r.dao);
+    final target = scope.checkedCollection(collectionId, expected);
+    if (!target.local && !scope.field(target, 'members', write: true)) {
+      throw StateError('无法修改成员');
+    }
+    final members = target.data.list<String>('members');
+    if (!members.contains(memberId)) return;
+    r.local.save([
+      Edit(
+        target.type,
+        {'members': members.where((id) => id != memberId).toList()},
+        id: collectionId,
+        expected: expected,
+      ),
+    ]);
+  }
+}
+
+final class DeleteCollection extends DataRequest<void> {
+  const DeleteCollection(this.id, this.expected);
+  final String id;
+  final int expected;
+
+  @override
+  void _run(_Runtime r) {
+    final target = _CollectionScope(r.dao).checkedCollection(id, expected);
+    r.local.softDelete([(id: id, type: target.type, expected: expected)], const {});
+  }
+}
+
 final class AddCollectionMember extends DataRequest<void> {
   const AddCollectionMember(this.parent, this.member);
   final SourceRef parent, member;
   @override
   void _run(_Runtime r) {
     final scope = _CollectionScope(r.dao);
-    final target = scope.checked(parent, write: true);
-    final note = scope.checked(member);
-    if (!const {'topic', 'collection'}.contains(target.type) ||
-        !displayTypes.contains(note.type) ||
-        !scope.field(target, 'members', write: true)) {
+    final target = scope.checkedCollection(parent.id, parent.v ?? 0);
+    final note = target.local ? r.dao.visible(member.id) : scope.checked(member);
+    if (note == null || member.v == null || !member.matches(note)) throw const StaleRevision();
+    if (!displayTypes.contains(note.type) ||
+        !target.local && !scope.field(target, 'members', write: true)) {
       throw StateError('无法收录');
     }
     final members = stringList(target.data['members']);

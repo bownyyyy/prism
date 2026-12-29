@@ -46,6 +46,13 @@ String settingsPath(int index) => switch (index) {
 };
 
 extension ShellRoutes on Uri {
+  bool get showMobileDock => switch (path) {
+    '/today' => !schedule,
+    '/notes' || '/graph' => true,
+    '/assistant' => !queryParameters.containsKey('work'),
+    _ => false,
+  };
+
   int get tabIndex =>
       destinations.indexWhere((d) => selected(d.path) || d.path == '/notes' && collectionArea);
 

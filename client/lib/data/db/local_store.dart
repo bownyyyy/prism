@@ -13,6 +13,8 @@ import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/domain/schedule_parser.dart';
 import 'package:prism_client/domain/schedule_planner.dart';
 
+part 'record_store.dart';
+
 final class Edit {
   const Edit(
     this.type,
@@ -209,29 +211,10 @@ final class LocalStore {
           current.v != edit.expected ||
           edit.type != 'record' ||
           edit.deleted ||
-          edit.fields.keys.any((k) => !const {'origin', 'just', 'archived'}.contains(k))) {
+          edit.fields.keys.any((k) => !_recordMetadata.contains(k))) {
         throw const StaleRevision();
       }
-      final deferred = current.deferred;
-      if (deferred != null) {
-        final payload = media[current.id];
-        if (payload == null ||
-            payload['id'] != current.id ||
-            payload['v'] != current.v ||
-            dao.dirty(current.id) ||
-            (payload['photo'] == null ? 0 : 1) + payload.list<String>('photos').length !=
-                deferred.images ||
-            payload.list<Json>('files').length != deferred.files) {
-          throw const StaleRevision();
-        }
-        final wire = {...current.toJson()}..remove('deferred');
-        wire['data'] = {
-          ...current.data,
-          for (final key in ['photo', 'photos', 'files'])
-            if (payload[key] != null) key: payload[key],
-        };
-        dao.putHead(RecordObject(wire));
-      }
+      _materializeRecord(current, media[current.id]);
       // Separate commands keep media-rich batches below the wire size limit.
       _save([edit], now: DateTime.now());
     }
@@ -245,7 +228,7 @@ final class LocalStore {
     bool adopt = false,
     bool textOnly = false,
     String? compensates,
-    bool restoreExtension = false,
+    bool restoreExact = false,
   }) {
     if (edits.isEmpty) throw ArgumentError('Empty batch');
     final op = opId ?? PrismIds.operationId();
@@ -296,17 +279,19 @@ final class LocalStore {
       }
       // A compensation restores the exact previous revision. Merging it
       // would retain fields introduced by the operation being undone.
-      final data = (compensates != null || restoreExtension) && !thin
+      final data = (compensates != null || restoreExact) && !thin
           ? <String, Object?>{...e.fields}
           : mergeFields(old?.data ?? const {}, e.fields);
       if (old != null && !e.replaceMedia) {
         dao.db.media.restorePlaceholders('head/$id', old.data, data);
       }
-      if (compensates == null && (e.type == 'record' || e.type == 'message')) {
+      // Older notes without an explicit expressed date use their creation
+      // day. Pinning or archiving must not move them to today.
+      if (old == null && (e.type == 'record' || e.type == 'message')) {
         if (zone != null) data['zone'] ??= zone;
         data['expressed'] ??= at;
       }
-      if (compensates == null && e.type == 'action') {
+      if (compensates == null && !restoreExact && e.type == 'action') {
         if (data['done'] == true) {
           data['completed'] ??= at;
         } else {
@@ -365,10 +350,10 @@ final class LocalStore {
           'expected': e.expected,
           'operationId': operation,
           'compensates': ?compensates,
-          if (restoreExtension && e.type == 'schema') 'migration': true,
+          if (restoreExact && e.type == 'schema') 'migration': true,
           'at': at,
           'deleted': e.deleted,
-          'data': thin ? {'text': o.text, 'just': data['just'] == true} : data,
+          'data': thin ? {'text': o.text, 'just': data['just'] == true} : o.data,
           if (wire['refs'] != null && !thin) 'refs': wire['refs'],
         });
       }
@@ -423,7 +408,7 @@ final class LocalStore {
         ),
       ],
       now: DateTime.now(),
-      restoreExtension: true,
+      restoreExact: true,
     ).single;
   });
 
@@ -549,7 +534,7 @@ final class LocalStore {
     if (o is RecordObject) {
       final source = d['sourceConversationId'];
       if (d['origin'] != null && RecordOrigin.parse(d['origin']) == null ||
-          d['archived'] != null && d['archived'] is! bool ||
+          const ['archived', 'pinned', 'widget'].any((key) => d[key] != null && d[key] is! bool) ||
           source != null &&
               (!validId(source) ||
                   source == o.id ||

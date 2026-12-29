@@ -10,6 +10,7 @@ import 'package:prism_client/domain/widget_snapshot.dart';
 import 'package:prism_client/platform/client_host.dart';
 import 'package:prism_client/platform/reminder_bridge.dart';
 import 'package:prism_client/platform/voice_bridge.dart';
+import 'package:prism_client/platform/widget_bridge.dart';
 import 'package:prism_client/platform/window_bridge.dart';
 
 import '../helpers/vault.dart';
@@ -169,7 +170,7 @@ void main() {
   );
 
   test(
-    'One Android subscription receives cold capture and text/image without path escape',
+    'One Android subscription receives cold capture, allowlisted widget actions and shares',
     () async {
       final file = p.absolute('build', 'shared_inbox', 'shared-a.png');
       var listens = 0;
@@ -179,6 +180,19 @@ void main() {
           onListen: (_, sink) {
             listens++;
             sink.success({'capture': true});
+            for (final action in [
+              'today',
+              'write',
+              'voice',
+              'ask_ai',
+              'notes',
+              '/notes/secret',
+              false,
+              null,
+            ]) {
+              sink.success({'type': 'widget_action', 'action': action});
+            }
+            sink.success({'type': 'unknown', 'action': 'voice'});
             sink.success({
               'type': 'share',
               'text': '合成分享',
@@ -190,8 +204,11 @@ void main() {
       );
       final host = AndroidHost(qa: 'test');
       final capture = host.widget.capture.length;
+      final actions = host.widget.actions.toList();
       final share = host.sharedContent.single;
       expect(await capture, 1);
+      expect(await actions, WidgetLaunchAction.values);
+      expect(await WindowsHost(qa: 'test').widget.actions.isEmpty, isTrue);
       final received = await share;
       expect(received.text, '合成分享');
       expect(received.files.map((f) => f.toFilePath()), [file]);

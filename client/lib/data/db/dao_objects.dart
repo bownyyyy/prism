@@ -299,14 +299,19 @@ final class ObjectDao {
 
   Iterable<PrismObject> widgetCandidates() => sql
       .select(
-        r"""SELECT * FROM objects_head WHERE type IN ('action','direction') AND deleted=0 AND local=0
-        AND author='user' AND json_extract(data_json,'$.widget')=1 ORDER BY updated DESC""",
+        r"""SELECT * FROM objects_head WHERE type IN ('action','direction','record') AND deleted=0 AND local=0
+        AND author='user' AND json_extract(data_json,'$.widget')=1 ORDER BY updated DESC,id""",
       )
       .map((row) => _read(row));
 
   /// Only decode direct relations, their endpoints and the provenance needed
   /// to validate them. No graph hydration or all-note scan at startup.
-  Neighborhood neighborhood(String id, {int offset = 0, bool includeList = false}) {
+  Neighborhood neighborhood(
+    String id, {
+    int offset = 0,
+    bool includeList = false,
+    bool includeCandidates = false,
+  }) {
     final rows = <String, PrismObject>{};
     final needed = <String>{id};
     for (final row in sql.select(
@@ -317,7 +322,9 @@ final class ObjectDao {
     )) {
       final edge = _read(row);
       rows[edge.id] = edge;
-      if (edge.status == 'accepted') needed.addAll(edge.references().map((r) => r.id));
+      if (edge.status == 'accepted' || includeCandidates && edge.status == 'candidate') {
+        needed.addAll(edge.references().map((r) => r.id));
+      }
     }
     final queue = needed.toList();
     for (var i = 0; i < queue.length; i++) {
@@ -333,6 +340,7 @@ final class ObjectDao {
       rows.values,
       offset: offset,
       includeList: includeList,
+      includeCandidates: includeCandidates,
       evaluator: policy,
     );
   }
@@ -414,10 +422,11 @@ final class ObjectDao {
     changed(o.id, o.type);
   }
 
-  void putHistory(PrismObject o, {bool optimistic = false}) {
+  void putHistory(PrismObject o, {bool optimistic = false, bool recovery = false}) {
     // Schema revisions are the reference-field dictionary for existing
-    // entries. Retain the small definitions we have seen, even on heads-v1.
-    if (mobile && !o.local && o.type != 'schema') return;
+    // entries. A deliberate soft delete also retains its one pre-image on
+    // heads-v1, without turning normal sync into a full-history projection.
+    if (mobile && !o.local && o.type != 'schema' && !recovery) return;
     final data = db.media.pack('rev/${o.id}/${o.v}', o.data);
     final envelope = {...o.toJson()}..remove('data');
     sql.execute('INSERT OR REPLACE INTO objects_history VALUES(?,?,?,?,?,?,?,?,?)', [
@@ -457,7 +466,13 @@ final class ObjectDao {
       db.media.unlink('head/$id');
       changed(id, row['type']! as String);
     }
-    for (final row in sql.select('SELECT id,v FROM objects_history WHERE local=0')) {
+    // The reverse source index of a local recovery copy must survive a
+    // heads-v1 rebuild. A later erasure of one of its sources still needs to
+    // detach that source from both the pre-image and encrypted backup.
+    const disposable = r'''local=0 AND (id,v) NOT IN (
+      SELECT substr(k,14),json_extract(v,'$.envelope.v') FROM sync_meta
+      WHERE k GLOB 'trash_backup/*' AND json_type(v,'$.envelope.v')='integer')''';
+    for (final row in sql.select('SELECT id,v FROM objects_history WHERE $disposable')) {
       db.media.unlink('rev/${row['id']}/${row['v']}');
     }
     db.media.forgetDownloads();
@@ -465,7 +480,7 @@ final class ObjectDao {
       db.media.unlink(row['k']! as String);
     }
     sql.execute("DELETE FROM sync_meta WHERE k GLOB 'shadow/*'");
-    sql.execute('DELETE FROM objects_history WHERE local=0');
+    sql.execute('DELETE FROM objects_history WHERE $disposable');
     sql.execute('DELETE FROM objects_head WHERE local=0 AND dirty=0');
     sql.execute('DELETE FROM activities');
     setMeta('cursor', 0);

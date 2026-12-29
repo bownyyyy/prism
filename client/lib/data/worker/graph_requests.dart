@@ -60,7 +60,12 @@ final class FindChoices extends DataRequest<List<ObjectChoice>> {
 }
 
 final class LoadGraphOverview extends DataRequest<GraphOverview> {
-  const LoadGraphOverview({this.layers = GraphLayer.all, this.limit = 48});
+  const LoadGraphOverview({
+    this.layers = GraphLayer.all,
+    this.limit = 48,
+    this.includeCandidates = false,
+  });
+  final bool includeCandidates;
   final Set<GraphLayer> layers;
   final int limit;
 
@@ -73,13 +78,16 @@ final class LoadGraphOverview extends DataRequest<GraphOverview> {
     final policy = PolicyEvaluator(lookup, version: dao.revision);
     final graph = <PrismObject>[];
     final endpoints = <String>{};
-    for (final row in dao.sql.select(r'''
+    for (final row in dao.sql.select(
+      r'''
       SELECT id FROM objects_head WHERE type='relation' AND deleted=0
-        AND json_extract(data_json,'$.status') IN ('accepted','rejected')''')) {
+        AND json_extract(data_json,'$.status') IN ('accepted','rejected',?)''',
+      [includeCandidates ? 'candidate' : null],
+    )) {
       final edge = lookup(row['id']! as String);
       if (edge is! RelationObject) continue;
       graph.add(edge);
-      if (edge.accepted) endpoints.addAll([?edge.from, ?edge.to]);
+      if (edge.accepted || edge.status == 'candidate') endpoints.addAll([?edge.from, ?edge.to]);
     }
     final types = layers.expand((layer) => layer.types).toSet();
     for (final id in endpoints) {
@@ -115,31 +123,38 @@ final class LoadGraphOverview extends DataRequest<GraphOverview> {
         if (++added == limit) break;
       }
     }
-    return GraphOverviewBuilder.build(graph, layers: layers, limit: limit, evaluator: policy);
+    return GraphOverviewBuilder.build(
+      graph,
+      layers: layers,
+      limit: limit,
+      evaluator: policy,
+      includeCandidates: includeCandidates,
+    );
   }
 }
 
 final class LoadGraph extends DataRequest<Neighborhood> {
-  const LoadGraph(this.id, {this.includeList = false});
+  const LoadGraph(this.id, {this.includeList = false, this.includeCandidates = false});
   final String? id;
-  final bool includeList;
+  final bool includeList, includeCandidates;
   @override
   Neighborhood _run(_Runtime r) {
     final dao = r.dao;
-    Neighborhood read(String id) => dao.neighborhood(id, includeList: includeList);
+    Neighborhood read(String id) =>
+        dao.neighborhood(id, includeList: includeList, includeCandidates: includeCandidates);
     if (id != null) return read(id!);
     // Prefer real, connected questions. A stale edge cannot nominate a
     // fabricated neighbour; GraphBuilder validates the full provenance.
     final rows = dao.sql.select(
       r'''
       WITH edges AS (SELECT json_extract(data_json,'$.from') a, json_extract(data_json,'$.to') b
-        FROM objects_head WHERE type='relation' AND deleted=0 AND json_extract(data_json,'$.status')='accepted'),
+        FROM objects_head WHERE type='relation' AND deleted=0 AND json_extract(data_json,'$.status') IN ('accepted',?)),
       endpoints AS (SELECT a id FROM edges UNION SELECT b FROM edges)
       SELECT h.id,e.id connected FROM objects_head h LEFT JOIN endpoints e ON e.id=h.id
       WHERE h.deleted=0 AND h.local=0 AND h.type IN (SELECT value FROM json_each(?))
       ORDER BY e.id IS NULL, CASE h.type WHEN 'question' THEN 0 WHEN 'wiki' THEN 1 WHEN 'record' THEN 2 ELSE 3 END,
         h.updated DESC,h.id''',
-      [jsonEncode(_graphTypes.toList())],
+      [includeCandidates ? 'candidate' : null, jsonEncode(_graphTypes.toList())],
     );
     Neighborhood? fallback;
     for (final row in rows) {
@@ -147,9 +162,41 @@ final class LoadGraph extends DataRequest<Neighborhood> {
       final graph = read(row['id']! as String);
       if (graph.center == null) continue;
       fallback ??= graph;
+      if (fallback.candidates.isEmpty && graph.candidates.isNotEmpty) fallback = graph;
       if (graph.groups.isNotEmpty) return graph;
     }
     return fallback ?? Neighborhood(null, {});
+  }
+}
+
+final class ReviewGraphCandidate extends DataRequest<RelationObject> {
+  const ReviewGraphCandidate(this.id, this.expected, {required this.accept});
+  final String id;
+  final int expected;
+  final bool accept;
+
+  @override
+  RelationObject _run(_Runtime r) {
+    final edge = r.dao.visible(id);
+    if (edge is! RelationObject ||
+        edge.v != expected ||
+        edge.from == null ||
+        !r.dao.policy.allows(edge, write: true) ||
+        !r.dao
+            .neighborhood(edge.from!, includeCandidates: true)
+            .candidates
+            .any((e) => e.id == id)) {
+      throw const StaleRevision();
+    }
+    return r.local.save([
+          Edit(
+            'relation',
+            {'status': accept ? 'accepted' : 'rejected'},
+            id: id,
+            expected: expected,
+          ),
+        ]).single
+        as RelationObject;
   }
 }
 

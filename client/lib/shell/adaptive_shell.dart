@@ -13,6 +13,7 @@ import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/shell/voice_sheet.dart';
 import 'package:prism_client/state/capture.dart';
+import 'package:prism_client/state/session.dart';
 
 class AdaptiveShell extends ConsumerStatefulWidget {
   const AdaptiveShell({super.key, required this.uri, required this.child});
@@ -100,6 +101,7 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
   @override
   Widget build(BuildContext context) {
     final mobile = context.handset;
+    final window = mobile ? null : ref.watch(platformProvider).window;
     final overlay = ref.watch(overlayRailProvider);
     final focused = widget.uri.asking && context.wide;
     void go(String path) => navigate(context, ref, path);
@@ -146,7 +148,14 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
                     child: MobileShell(uri: widget.uri, child: widget.child),
                   )
                 : SafeArea(
-                    child: DesktopShell(uri: widget.uri, toggle: rail, child: widget.child),
+                    child: PrismWindowChrome(
+                      controls: const WindowControls(),
+                      startDrag: window == null ? null : () => unawaited(window.startDrag()),
+                      toggleMaximize: window == null
+                          ? null
+                          : () => unawaited(window.toggleMaximize()),
+                      child: DesktopShell(uri: widget.uri, toggle: rail, child: widget.child),
+                    ),
                   ),
           ),
         ),

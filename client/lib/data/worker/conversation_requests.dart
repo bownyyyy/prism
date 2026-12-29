@@ -32,16 +32,16 @@ final class UpdateConversation extends DataRequest<ConversationObject> {
   }
 }
 
-final class EnsureContextConversation extends DataRequest<ConversationObject> {
-  const EnsureContextConversation(this.contextId, {required this.title});
-  final String contextId, title;
+/// Opening a context preview never creates a row or enqueues an empty chat.
+final class FindContextConversation extends DataRequest<ConversationObject?> {
+  const FindContextConversation(this.contextId);
+  final String contextId;
 
   @override
-  ConversationObject _run(_Runtime r) {
-    // No await between lookup and write on the single database isolate.
+  ConversationObject? _run(_Runtime r) {
     final context = r.dao.visible(contextId);
     if (context == null || context.local || !const {'record', 'topic'}.contains(context.type)) {
-      throw StateError('找不到可以引用的手记或主题');
+      return null;
     }
     for (final row in r.dao.sql.select(
       r'''
@@ -53,6 +53,23 @@ final class EnsureContextConversation extends DataRequest<ConversationObject> {
     )) {
       final conversation = r.dao.visible(row['id']! as String);
       if (conversation is ConversationObject && !conversation.local) return conversation;
+    }
+    return null;
+  }
+}
+
+final class EnsureContextConversation extends DataRequest<ConversationObject> {
+  const EnsureContextConversation(this.contextId, {required this.title});
+  final String contextId, title;
+
+  @override
+  ConversationObject _run(_Runtime r) {
+    // No await between lookup and write on the single database isolate.
+    final existing = FindContextConversation(contextId)._run(r);
+    if (existing != null) return existing;
+    final context = r.dao.visible(contextId);
+    if (context == null || context.local || !const {'record', 'topic'}.contains(context.type)) {
+      throw StateError('找不到可以引用的手记或主题');
     }
     return CreateConversation(title: title, contextId: contextId)._run(r);
   }

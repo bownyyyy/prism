@@ -33,6 +33,19 @@ enum PrismIcons {
   refresh,
   undo,
   file,
+  trash,
+  pin,
+  copy,
+  share,
+  archive,
+  folder,
+  sparkles,
+  list,
+  timeline,
+  sort,
+  selectAll,
+  duplicate,
+  restore,
 }
 
 class PrismIcon extends StatelessWidget {
@@ -271,6 +284,133 @@ class _LinePainter extends CustomPainter {
           ..lineTo(19, 8);
         line(9, 13, 15, 13);
         line(9, 16.5, 13, 16.5);
+      case PrismIcons.trash:
+        line(3.5, 6.5, 20.5, 6.5);
+        p
+          ..moveTo(8.5, 6.5)
+          ..lineTo(9.5, 3.5)
+          ..lineTo(14.5, 3.5)
+          ..lineTo(15.5, 6.5)
+          ..moveTo(5.5, 6.5)
+          ..lineTo(6.4, 18.7)
+          ..quadraticBezierTo(6.5, 20.5, 8.5, 20.5)
+          ..lineTo(15.5, 20.5)
+          ..quadraticBezierTo(17.5, 20.5, 17.6, 18.7)
+          ..lineTo(18.5, 6.5);
+        line(10, 10.5, 10.3, 16.5);
+        line(14, 10.5, 13.7, 16.5);
+      case PrismIcons.pin:
+        p
+          ..moveTo(13.5, 3)
+          ..lineTo(21, 10.5)
+          ..lineTo(18.2, 11.2)
+          ..lineTo(14, 15.4)
+          ..quadraticBezierTo(14.5, 18, 12.6, 20)
+          ..lineTo(4, 11.4)
+          ..quadraticBezierTo(6, 9.5, 8.6, 10)
+          ..lineTo(12.8, 5.8)
+          ..close();
+        line(8.3, 15.7, 3.5, 20.5);
+      case PrismIcons.copy:
+      case PrismIcons.duplicate:
+        box(8, 8, 12.5, 13, 2.4);
+        p
+          ..moveTo(5, 16)
+          ..quadraticBezierTo(3.5, 15.8, 3.5, 14)
+          ..lineTo(3.5, 5.5)
+          ..quadraticBezierTo(3.5, 3, 6, 3)
+          ..lineTo(14, 3)
+          ..quadraticBezierTo(16, 3, 16, 5);
+        if (icon == PrismIcons.duplicate) {
+          line(11.5, 14.5, 17, 14.5);
+          line(14.25, 11.75, 14.25, 17.25);
+        }
+      case PrismIcons.share:
+        p
+          ..moveTo(7.5, 8)
+          ..lineTo(12, 3.5)
+          ..lineTo(16.5, 8)
+          ..moveTo(12, 3.5)
+          ..lineTo(12, 14.5)
+          ..moveTo(5, 11.5)
+          ..lineTo(5, 18)
+          ..quadraticBezierTo(5, 20.5, 7.5, 20.5)
+          ..lineTo(16.5, 20.5)
+          ..quadraticBezierTo(19, 20.5, 19, 18)
+          ..lineTo(19, 11.5);
+      case PrismIcons.archive:
+        box(3, 4, 18, 4.5, 1.5);
+        p
+          ..moveTo(4.5, 8.5)
+          ..lineTo(4.5, 18)
+          ..quadraticBezierTo(4.5, 20, 6.5, 20)
+          ..lineTo(17.5, 20)
+          ..quadraticBezierTo(19.5, 20, 19.5, 18)
+          ..lineTo(19.5, 8.5);
+        line(9.5, 12.5, 14.5, 12.5);
+      case PrismIcons.folder:
+        p
+          ..moveTo(3, 7)
+          ..quadraticBezierTo(3, 4.5, 5.5, 4.5)
+          ..lineTo(9.5, 4.5)
+          ..lineTo(12, 7)
+          ..lineTo(18.5, 7)
+          ..quadraticBezierTo(21, 7, 21, 9.5)
+          ..lineTo(21, 17)
+          ..quadraticBezierTo(21, 19.5, 18.5, 19.5)
+          ..lineTo(5.5, 19.5)
+          ..quadraticBezierTo(3, 19.5, 3, 17)
+          ..close();
+        line(3, 10, 21, 10);
+      case PrismIcons.sparkles:
+        p
+          ..moveTo(10, 5)
+          ..quadraticBezierTo(10.9, 12, 17, 13)
+          ..quadraticBezierTo(10.9, 14, 10, 21)
+          ..quadraticBezierTo(9.1, 14, 3, 13)
+          ..quadraticBezierTo(9.1, 12, 10, 5)
+          ..close();
+        line(17.5, 3, 17.5, 9);
+        line(14.5, 6, 20.5, 6);
+        line(18.5, 16.5, 18.5, 20.5);
+        line(16.5, 18.5, 20.5, 18.5);
+      case PrismIcons.list:
+        for (final y in [6.0, 12.0, 18.0]) {
+          line(4, y, 5, y);
+          line(9, y, 20, y);
+        }
+      case PrismIcons.timeline:
+        line(6, 7, 6, 10);
+        line(6, 14, 6, 17);
+        for (final y in [5.0, 12.0, 19.0]) {
+          circle(6, y, 1.9);
+          line(11, y, y == 12 ? 17 : 20, y);
+        }
+      case PrismIcons.sort:
+        line(3.5, 5.5, 14, 5.5);
+        line(3.5, 11, 11.5, 11);
+        line(3.5, 16.5, 8.5, 16.5);
+        line(17, 9, 17, 20);
+        p
+          ..moveTo(13, 16)
+          ..lineTo(17, 20)
+          ..lineTo(21, 16);
+      case PrismIcons.selectAll:
+        box(3.5, 3.5, 17, 17, 3);
+        p
+          ..moveTo(7.5, 12)
+          ..lineTo(10.7, 15.2)
+          ..lineTo(16.8, 9);
+      case PrismIcons.restore:
+        p
+          ..moveTo(3.5, 4.5)
+          ..lineTo(3.5, 10)
+          ..lineTo(9, 10)
+          ..moveTo(3.5, 10)
+          ..arcToPoint(const Offset(4, 15.5), radius: const Radius.circular(8.6), largeArc: true)
+          ..moveTo(12, 7.5)
+          ..lineTo(12, 12.5)
+          ..lineTo(15.5, 14.5);
     }
     canvas.drawPath(p, stroke);
     canvas.restore();

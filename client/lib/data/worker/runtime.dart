@@ -230,6 +230,40 @@ final class _Runtime {
     return result;
   }
 
+  /// Fetch only requested full revisions on a heads-only device. Keep the
+  /// durable cursor and projection unchanged and abort on an intervening purge.
+  Future<Map<(String, int), PrismObject>> fullRevisions(Set<(String, int)> requested) async {
+    final found = <(String, int), PrismObject>{};
+    final client = _api;
+    if (client == null || requested.isEmpty) return found;
+    final missing = {...requested};
+    var cursor = 0;
+    final initialFence = dao.purgeAfter;
+    var fence = initialFence;
+    while (missing.isNotEmpty) {
+      final page = await client.sync(
+        SyncRequest(cursor: cursor, purgeAfter: fence, projection: Projection.desktop),
+      );
+      if (_api != client ||
+          _closed ||
+          dao.purgeAfter != initialFence ||
+          page.purges.isNotEmpty ||
+          page.morePurges ||
+          page.more && page.cursor <= cursor) {
+        throw const StaleRevision();
+      }
+      for (final row in page.rows) {
+        if (!row.key.startsWith('rev/')) continue;
+        final key = (row.value['id']! as String, row.value['v']! as int);
+        if (missing.remove(key)) found[key] = PrismObject.fromJson(row.value);
+      }
+      cursor = page.cursor;
+      fence = page.purgeAfter;
+      if (!page.more) break;
+    }
+    return found;
+  }
+
   Future<Object?> compute(String id, int version, Object? args, {void Function()? verify}) async {
     if (containsPrivateData(args)) throw StateError('不能发送本机资料');
     final client = api;

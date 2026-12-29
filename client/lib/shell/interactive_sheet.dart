@@ -5,8 +5,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:prism_client/design_system/components/prism_pickers.dart';
+import 'package:prism_client/design_system/components/prism_sheets.dart';
+import 'package:prism_client/design_system/prism_layout.dart';
+import 'package:prism_client/design_system/prism_motion.dart';
+import 'package:prism_client/design_system/prism_tokens.dart';
 import 'package:prism_client/shell/horizontal_drag.dart';
-import 'package:prism_client/shell/ui.dart';
 
 /// Own the drag progress for exactly as long as the modal barrier, including
 /// its reverse animation after the result Future has completed.
@@ -48,6 +52,118 @@ class PrismSheetRoute<T> extends RawDialogRoute<T> {
     _drag.dispose();
     super.dispose();
   }
+}
+
+Future<T?> sheetDialog<T>(BuildContext context, Widget child, {double width = 434}) =>
+    showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: '关闭',
+      barrierColor: context.prism.ink1.withValues(alpha: context.prism.isDark ? .10 : .14),
+      transitionDuration: PrismMotion.duration(context, PrismMotion.dialog),
+      transitionBuilder: (context, animation, _, child) =>
+          PrismMotion.dialogTransition(context, animation, child),
+      pageBuilder: (context, _, _) => SafeArea(
+        child: Dialog(
+          // The shell already follows each frame of the Android IME animation.
+          // Dialog consumes its own viewInsets above the shell; don't lag behind.
+          insetAnimationDuration: context.handset
+              ? Duration.zero
+              : PrismMotion.duration(context, const Duration(milliseconds: 100)),
+          insetPadding: const EdgeInsets.all(16),
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width),
+            child: CustomPaint(
+              foregroundPainter: context.topLight(15, elevated: true),
+              child: Container(
+                decoration: context.surface(
+                  radius: 15,
+                  stroke: context.prism.line2,
+                  shadow: context.prism.floatShadow,
+                ),
+                child: SingleChildScrollView(
+                  primary: false,
+                  padding: const EdgeInsets.all(20),
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+Future<T?> showPrismModalSheet<T>(BuildContext context, Widget child, {double desktopWidth = 460}) {
+  if (!context.handset) return sheetDialog<T>(context, child, width: desktopWidth);
+  return Navigator.of(context, rootNavigator: true).push(
+    PrismSheetRoute<T>(
+      context: context,
+      axis: Axis.vertical,
+      label: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      scrim: context.prism.isDark
+          ? context.prism.shell.withValues(alpha: .62)
+          : context.prism.ink1.withValues(alpha: .18),
+      child: _MobileSheet(child: child),
+    ),
+  );
+}
+
+class _MobileSheet extends StatelessWidget {
+  const _MobileSheet({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: PrismSheetSurface(child: PrismSheetBody(child: child)),
+        ),
+      ),
+    );
+  }
+}
+
+/// [anchor] is a global pointer position. Without one, place a desktop menu
+/// below the invoking control. Only a selection runs a callback, after pop.
+Future<void> showPrismActionSheet(
+  BuildContext context, {
+  String? title,
+  required List<PrismActionItem> actions,
+  Offset? anchor,
+}) async {
+  if (actions.isEmpty) return;
+  final selection = context.handset
+      ? showPrismModalSheet<PrismActionItem>(
+          context,
+          PrismActionList(actions: actions, title: title),
+        )
+      : showPrismActionMenu(context, actions: actions, title: title, anchor: anchor);
+  final picked = await selection;
+  if (context.mounted) picked?.onTap();
+}
+
+Future<DateTime?> pickPrismDate(BuildContext context, DateTime initial) =>
+    showPrismModalSheet<DateTime>(
+      context,
+      PrismDateTimePicker(initial: DateTime(initial.year, initial.month, initial.day)),
+      desktopWidth: 380,
+    );
+
+Future<TimeOfDay?> pickPrismTime(BuildContext context, TimeOfDay initial) async {
+  // A fixed calendar day keeps today's daylight-saving change from
+  // normalizing an hour chosen for a different appointment date.
+  final result = await showPrismModalSheet<DateTime>(
+    context,
+    PrismDateTimePicker(initial: DateTime(2000, 1, 1, initial.hour, initial.minute), time: true),
+    desktopWidth: 380,
+  );
+  return result == null ? null : TimeOfDay.fromDateTime(result);
 }
 
 /// Mounted on the card itself, not its full-screen alignment or keyboard

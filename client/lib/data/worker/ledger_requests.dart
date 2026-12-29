@@ -188,34 +188,7 @@ final class UndoActivities extends DataRequest<UndoOutcome> {
       }
       changes.add(e);
     }
-    if (missing.isNotEmpty && r._api != null) {
-      // A heads-only phone has no revision history. The existing full sync
-      // projection is read on demand without changing its durable cursor,
-      // hydrating the mobile database or retaining unrelated private data.
-      final client = r.api;
-      var cursor = 0;
-      var fence = dao.purgeAfter;
-      while (missing.isNotEmpty) {
-        final page = await client.sync(
-          SyncRequest(cursor: cursor, purgeAfter: fence, projection: Projection.desktop),
-        );
-        if (r._api != client ||
-            r._closed ||
-            page.purges.isNotEmpty ||
-            page.morePurges ||
-            page.more && page.cursor <= cursor) {
-          throw const StaleRevision();
-        }
-        for (final row in page.rows) {
-          if (!row.key.startsWith('rev/')) continue;
-          final key = (row.value['id']! as String, row.value['v']! as int);
-          if (missing.remove(key)) old[key] = PrismObject.fromJson(row.value);
-        }
-        cursor = page.cursor;
-        fence = page.purgeAfter;
-        if (!page.more) break;
-      }
-    }
+    if (missing.isNotEmpty) old.addAll(await r.fullRevisions(missing));
     final applied = r.local.compensate([
       for (final e in changes)
         if (_logItem(dao, e).matches)

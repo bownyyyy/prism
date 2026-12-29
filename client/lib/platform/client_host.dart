@@ -46,8 +46,14 @@ sealed class ClientHost implements UpdatablePlatform {
   @override
   ReminderBridge get reminders => _reminders;
   @override
-  late final WidgetBridge widget = _WidgetHost(channel, captures);
+  late final WidgetBridge widget = _WidgetHost(
+    channel,
+    captures,
+    widgetActions,
+    android: this is AndroidHost,
+  );
   Stream<void> get captures => const Stream.empty();
+  Stream<WidgetLaunchAction> get widgetActions => const Stream.empty();
   @override
   ClientWindow? get window => null;
   @override
@@ -100,13 +106,28 @@ final class AndroidHost extends ClientHost {
         benchmark,
       );
 
-  // One subscription to the native channel. Both listeners attach in the same
+  // One subscription to the native channel. All listeners attach in the same
   // turn, before the platform's buffered cold-launch events can be dispatched.
   late final Stream<Map<Object?, Object?>> _events = const EventChannel(
     'app.prism.next/android/intents',
   ).receiveBroadcastStream().where((e) => e is Map).cast<Map<Object?, Object?>>();
   @override
   Stream<void> get captures => _events.where((e) => e['capture'] == true).map((_) {});
+  @override
+  Stream<WidgetLaunchAction> get widgetActions => _events
+      .where((event) => event['type'] == 'widget_action')
+      .map(
+        (event) => switch (event['action']) {
+          'today' => WidgetLaunchAction.today,
+          'write' => WidgetLaunchAction.write,
+          'voice' => WidgetLaunchAction.voice,
+          'ask_ai' => WidgetLaunchAction.askAi,
+          'notes' => WidgetLaunchAction.notes,
+          _ => null,
+        },
+      )
+      .where((action) => action != null)
+      .cast<WidgetLaunchAction>();
   @override
   Stream<SharedContent> get sharedContent => _events
       .where((e) => e['type'] == 'share')
@@ -321,15 +342,31 @@ final class _Reminders implements ReminderBridge {
   }
 }
 
-final class _WidgetHost implements WidgetBridge {
-  const _WidgetHost(this.channel, this.capture);
+final class _WidgetHost extends WidgetBridge {
+  const _WidgetHost(this.channel, this.capture, this.actions, {required this.android});
   final MethodChannel channel;
+  final bool android;
   @override
   final Stream<void> capture;
   @override
+  final Stream<WidgetLaunchAction> actions;
+  @override
   Future<void> publish(WidgetSnapshot snapshot, {bool dark = false}) =>
       channel.invokeMethod<void>('widget.publish', {
-        'snapshot': jsonEncode({...snapshot.toJson(), 'dark': dark}),
+        // The Windows corner has a title-only, two-row contract. Do not
+        // forward an Android note excerpt to a host that cannot render it.
+        'snapshot': jsonEncode(
+          android
+              ? snapshot.toJson()
+              : {
+                  'items': [
+                    for (final item in snapshot.items.take(2))
+                      {'time': item.time, 'title': item.title},
+                  ],
+                  'direction': snapshot.direction,
+                  'dark': dark,
+                },
+        ),
         'dark': dark,
       });
   @override

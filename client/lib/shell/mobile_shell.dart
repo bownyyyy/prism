@@ -8,6 +8,7 @@ import 'package:prism_client/shell/horizontal_drag.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/shell/voice_sheet.dart';
+import 'package:prism_client/state/session.dart';
 
 class MobileShell extends StatelessWidget {
   const MobileShell({super.key, required this.uri, required this.child});
@@ -16,7 +17,7 @@ class MobileShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hide = context.ime || uri.path == '/notes/write';
+    final hide = context.ime || !uri.showMobileDock;
     return SafeArea(
       // SafeArea adds only the gesture-bar clearance left after viewInsets.
       bottom: true,
@@ -47,7 +48,7 @@ class MobileShell extends StatelessWidget {
             ),
             child: RepaintBoundary(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
                 child: Row(
                   spacing: 9,
                   children: [
@@ -101,6 +102,7 @@ class _DockState extends ConsumerState<_Dock> {
   Widget build(BuildContext context) {
     final t = context.prism;
     final index = _drag?.round() ?? widget.uri.tabIndex;
+    final needsReply = ref.watch(needCountProvider.select((count) => count > 0));
     final position = _drag ?? index.clamp(0, destinations.length - 1).toDouble();
     final duration = PrismMotion.duration(context, PrismMotion.selection);
     return Container(
@@ -111,7 +113,7 @@ class _DockState extends ConsumerState<_Dock> {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
           child: CustomPaint(
-            foregroundPainter: context.topLight(25, elevated: true),
+            foregroundPainter: context.topLight(26, elevated: true),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               decoration: context.surface(
@@ -153,7 +155,14 @@ class _DockState extends ConsumerState<_Dock> {
                         Row(
                           children: [
                             for (final (i, destination) in destinations.indexed)
-                              Expanded(child: _Tab(destination, i == index, () => _select(i))),
+                              Expanded(
+                                child: _Tab(
+                                  destination,
+                                  i == index,
+                                  () => _select(i),
+                                  badge: needsReply && destination.path == '/assistant',
+                                ),
+                              ),
                           ],
                         ),
                       ],
@@ -170,7 +179,8 @@ class _DockState extends ConsumerState<_Dock> {
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab(this.destination, this.selected, this.onSelect);
+  const _Tab(this.destination, this.selected, this.onSelect, {required this.badge});
+  final bool badge;
   final Destination destination;
   final bool selected;
   final VoidCallback onSelect;
@@ -182,6 +192,7 @@ class _Tab extends StatelessWidget {
       key: ValueKey('mobile-${destination.path}'),
       touchTarget: false,
       selected: selected,
+      label: badge ? '助手 · 待答' : null,
       radius: 999,
       onPressed: onSelect,
       builder: (context, state) => TweenAnimationBuilder<double>(
@@ -191,18 +202,30 @@ class _Tab extends StatelessWidget {
         builder: (context, progress, _) {
           final ink = Color.lerp(t.ink3, t.ink1, progress)!;
           return Container(
-            constraints: BoxConstraints(minHeight: 50 - 2 * context.hairline),
+            constraints: BoxConstraints(minHeight: 52 - 2 * context.hairline),
             padding: const EdgeInsets.only(top: 4, bottom: 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               spacing: 2,
               children: [
-                PrismIcon(
-                  destination.icon ?? PrismIcons.assistant,
-                  key: ValueKey('tab-icon-${destination.path}'),
-                  size: 16,
-                  color: ink,
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    PrismIcon(
+                      destination.icon ?? PrismIcons.assistant,
+                      key: ValueKey('tab-icon-${destination.path}'),
+                      size: 16,
+                      color: ink,
+                    ),
+                    if (badge)
+                      Positioned(
+                        key: const ValueKey('mobile-assistant-need'),
+                        top: -1,
+                        right: -5,
+                        child: dot(t.sigNeed),
+                      ),
+                  ],
                 ),
                 Text(
                   destination.short,
@@ -239,8 +262,8 @@ class VoiceOrb extends StatelessWidget {
         key: const ValueKey('voice-orb'),
         duration: PrismMotion.duration(context, PrismMotion.press),
         curve: PrismMotion.ease,
-        width: 50,
-        height: 50,
+        width: 52,
+        height: 52,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: Color.lerp(t.primary, t.onPrimary, state == PrismInteraction.pressed ? .14 : 0),

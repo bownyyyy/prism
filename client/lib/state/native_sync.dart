@@ -101,11 +101,18 @@ class WidgetPublisher {
   final WidgetBridge widget;
   final PrismClock clock;
   bool _running = false, _pending = false, _disposed = false, _dark = false;
+  String _theme = WidgetSnapshot.defaultTheme, _accent = WidgetSnapshot.defaultAccent;
   void dispose() => _disposed = true;
 
-  Future<void> refresh({required bool dark}) async {
+  Future<void> refresh({
+    required bool dark,
+    String theme = WidgetSnapshot.defaultTheme,
+    String accent = WidgetSnapshot.defaultAccent,
+  }) async {
     _pending = true;
     _dark = dark;
+    _theme = theme;
+    _accent = accent;
     if (_running) return;
     _running = true;
     try {
@@ -114,9 +121,9 @@ class WidgetPublisher {
         final now = clock.now;
         WidgetSnapshot snapshot;
         try {
-          snapshot = await library.request(GetWidgetSnapshot(now));
+          snapshot = await library.request(GetWidgetSnapshot(now, theme: _theme, accent: _accent));
         } catch (_) {
-          snapshot = WidgetSnapshot.today(const [], now: now);
+          snapshot = WidgetSnapshot.today(const [], now: now, theme: _theme, accent: _accent);
         }
         if (_disposed || _pending) continue;
         try {

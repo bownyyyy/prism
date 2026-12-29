@@ -83,7 +83,15 @@ final class Erase extends DataRequest<void> {
   final int? expected;
   @override
   void _run(_Runtime r) {
-    if (expected != null && r.dao.visible(id)?.v != expected) throw const StaleRevision();
+    if (expected != null) {
+      final head = r.dao.head(id);
+      if (head == null ||
+          head.v != expected ||
+          !head.softDeleted && !r.dao.policy.ownerVisible(head) ||
+          head.softDeleted && r.dao.hasConflict(id)) {
+        throw const StaleRevision();
+      }
+    }
     Purge(r.dao).erase(id);
   }
 }
@@ -181,8 +189,13 @@ final class AdoptSchedule extends DataRequest<List<PrismObject>> {
 }
 
 final class GetWidgetSnapshot extends DataRequest<WidgetSnapshot> {
-  const GetWidgetSnapshot(this.now);
+  const GetWidgetSnapshot(
+    this.now, {
+    this.theme = WidgetSnapshot.defaultTheme,
+    this.accent = WidgetSnapshot.defaultAccent,
+  });
   final DateTime now;
+  final String theme, accent;
   @override
   WidgetSnapshot _run(_Runtime r) => WidgetSnapshot.today(
     r.dao.rebuilding || r.dao.hasConflict('policy')
@@ -192,6 +205,8 @@ final class GetWidgetSnapshot extends DataRequest<WidgetSnapshot> {
           ),
     now: now,
     zone: r.zone,
+    theme: theme,
+    accent: accent,
   );
 }
 

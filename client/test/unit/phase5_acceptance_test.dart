@@ -48,7 +48,7 @@ class _Alarms implements ReminderBridge {
   }
 }
 
-class _Widget implements WidgetBridge {
+class _Widget extends WidgetBridge {
   final documents = <Json>[];
   @override
   Stream<void> get capture => const Stream.empty();
@@ -556,13 +556,16 @@ void main() {
         ),
       ]),
     );
-    await publisher.refresh(dark: true);
+    await publisher.refresh(dark: true, theme: 'dark', accent: '#60a5fa');
     expect(widget.documents.single, {
       'items': [
         {'time': '08:05', 'title': '预约 5'},
         {'time': '08:06', 'title': '预约 6'},
+        {'time': '08:07', 'title': '预约 7'},
       ],
       'direction': '长期方向',
+      'theme': 'dark',
+      'accent': '#60A5FA',
       'dark': true,
     });
     await worker.send(
@@ -572,7 +575,13 @@ void main() {
       ]),
     );
     await publisher.refresh(dark: false);
-    expect(widget.documents.last, {'items': <Object>[], 'direction': '', 'dark': false});
+    expect(widget.documents.last, {
+      'items': <Object>[],
+      'direction': '',
+      'dark': false,
+      'theme': 'system',
+      'accent': '#171716',
+    });
     expect(jsonEncode(widget.documents), isNot(contains(body)));
   });
 

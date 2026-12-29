@@ -38,12 +38,16 @@ import 'package:prism_client/platform/platform_bridge.dart';
 import 'package:prism_client/platform/reminder_bridge.dart';
 import 'package:prism_client/platform/vault_key_bridge.dart';
 
+export 'package:prism_client/data/db/dao_search.dart' show NoteSort;
+export 'package:prism_client/data/db/local_store.dart' show DeleteResult, ObjectTarget;
+
 part 'requests.dart';
 part 'reminder_requests.dart';
 part 'runtime.dart';
 part 'voice_requests.dart';
 part 'workspace_requests.dart';
 part 'capture_requests.dart';
+part 'note_requests.dart';
 part 'conversation_requests.dart';
 part 'triage_requests.dart';
 part 'graph_requests.dart';

@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -129,6 +130,26 @@ final class SearchHit {
   final int snippetStart;
 }
 
+/// Keep the default library order in both the timeline and local text search.
+/// Explicit chronological sorts stay chronological. Semantic anchors keep rank.
+enum NoteSort {
+  newest,
+  oldest,
+  updated;
+
+  String orderBy(String dimension) {
+    final stamp = NoteDimension.column(dimension);
+    final pinned = this == newest && dimension == NoteDimension.expressed
+        ? r"coalesce(json_extract(h.data_json,'$.pinned'),0) DESC,"
+        : '';
+    return switch (this) {
+      newest => '$pinned$stamp DESC,h.rowid DESC',
+      oldest => '$stamp ASC,h.rowid ASC',
+      updated => 'h.updated DESC,h.rowid DESC',
+    };
+  }
+}
+
 final class DaoSearch {
   const DaoSearch(this._db);
   final Database _db;
@@ -140,6 +161,8 @@ final class DaoSearch {
     int offset = 0,
     bool excludeArchived = true,
     bool Function(String id)? visible,
+    NoteSort? sort,
+    String dimension = NoteDimension.expressed,
   }) {
     if (limit < 1 || limit > 256 || offset < 0) throw ArgumentError('Invalid page');
     final result = <SearchHit>[];
@@ -149,6 +172,7 @@ final class DaoSearch {
       type: type,
       excludeArchived: excludeArchived,
       visible: visible,
+      orderBy: sort?.orderBy(dimension) ?? 'h.updated DESC,h.id',
       accept: (hit, _) {
         if (skip > 0) {
           skip--;
@@ -185,6 +209,7 @@ final class DaoSearch {
     required bool Function(SearchHit hit, String? thread) accept,
     String? type,
     bool chat = false,
+    String orderBy = 'h.updated DESC,h.id',
     bool excludeArchived = true,
     bool Function(String id)? visible,
   }) {
@@ -217,7 +242,7 @@ final class DaoSearch {
     final statement = _db.prepare('''SELECT hit.id,hit.type,hit.v,hit.thread,body.title,body.body
         FROM (SELECT h.rowid AS n,h.id,h.type,h.v,$thread AS thread
           FROM objects_fts f JOIN objects_head h ON h.rowid=f.rowid
-          WHERE $predicate AND h.deleted=0 $filter ORDER BY h.updated DESC,h.id LIMIT -1
+          WHERE $predicate AND h.deleted=0 $filter ORDER BY $orderBy LIMIT -1
         ) hit CROSS JOIN objects_fts body ON body.rowid=hit.n''');
     try {
       final rows = statement.selectCursor(parameters);

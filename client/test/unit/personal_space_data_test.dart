@@ -209,6 +209,8 @@ void main() {
       final dao = open();
       const names = [
         'record_expressed',
+        'record_pinned_expressed',
+        'widget_opt_in',
         'record_occurred',
         'record_created',
         'conversation_context',
@@ -274,6 +276,8 @@ void main() {
       Edit('record', {'text': 'x', 'origin': 'other'}),
       Edit('record', {'text': 'x', 'sourceConversationId': 'bad id'}),
       Edit('record', {'text': 'x', 'archived': 1}),
+      Edit('record', {'text': 'x', 'pinned': 'yes'}),
+      Edit('record', {'text': 'x', 'widget': 1}),
       Edit('conversation', {'status': 'hidden'}),
       Edit('conversation', {'pinned': 'yes'}),
       Edit('conversation', {'contextId': 'missing'}),

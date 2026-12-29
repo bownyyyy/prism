@@ -176,6 +176,20 @@ final class SyncEngine {
       return;
     }
     if (prior != null && prior.v > remote.v) return;
+    if (dao.mobile &&
+        remote.softDeleted &&
+        remote.type == 'record' &&
+        prior != null &&
+        !prior.deleted &&
+        prior.v == remote.v - 1 &&
+        prior.deferred == null) {
+      // Preserve a known complete pre-image for offline cross-device undo.
+      // Never treat a deferred header as a restorable full record.
+      dao.putHistory(dao.head(id, media: true)!, recovery: true);
+    }
+    if (prior?.softDeleted == true && (!remote.softDeleted || remote.v != prior!.v)) {
+      dao.setMeta('trash_backup/$id', null);
+    }
     if (prior?.v != remote.v || remote.deleted) dao.db.media.forgetDownloads(id);
     dao.putHead(remote);
     if (remote.type == 'policy') dao.setMeta('policy_epoch', remote.v);

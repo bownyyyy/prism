@@ -77,7 +77,7 @@ final class LoadDay extends DataRequest<DayDetails> {
 }
 
 /// The existing five-chip view indexes [values] with its localized labels.
-/// New pickers use [allValues], which also includes the two origin filters.
+/// New pickers use [allValues], which also includes the origin and pin filters.
 final class NoteFilter {
   const NoteFilter._(this.index, this.name);
   final int index;
@@ -89,8 +89,9 @@ final class NoteFilter {
   static const local = NoteFilter._(4, 'local');
   static const personal = NoteFilter._(5, 'personal');
   static const distilled = NoteFilter._(6, 'distilled');
+  static const pinned = NoteFilter._(7, 'pinned');
   static const values = [all, photo, quote, topic, local];
-  static const allValues = [all, personal, distilled, photo, quote, topic, local];
+  static const allValues = [all, personal, distilled, photo, quote, topic, local, pinned];
 }
 
 typedef NoteRow = ({
@@ -103,6 +104,8 @@ typedef NoteRow = ({
   String? sourceConversationId,
   String? occurred,
   bool archived,
+  bool pinned,
+  bool widget,
   bool quote,
   bool photo,
   bool cached,
@@ -134,6 +137,7 @@ bool _matches(ObjectDao dao, RecordObject o, NoteFilter filter) => switch (filte
   NoteFilter.distilled =>
     o.origin == RecordOrigin.conversationDistilled || o.origin == RecordOrigin.aiSaved,
   NoteFilter.local => o.local,
+  NoteFilter.pinned => o.pinned,
   NoteFilter.topic =>
     o.data['topicId'] != null ||
         dao.sql
@@ -192,6 +196,13 @@ final class GetNoteEcho extends DataRequest<NoteEcho?> {
   NoteEcho? _run(_Runtime r) => r.dao.privacyPending ? null : _echo(r.dao, id);
 }
 
+String _notePreview(String text) => const LineSplitter()
+    .convert(String.fromCharCodes(text.trimLeft().runes.take(120)))
+    .map((line) => line.trim().replaceAll(RegExp(r'\s+'), ' '))
+    .where((line) => line.isNotEmpty)
+    .take(2)
+    .join('\n');
+
 NoteRow _noteRow(
   ObjectDao dao,
   RecordObject note, {
@@ -214,6 +225,8 @@ NoteRow _noteRow(
     },
     origin: note.origin,
     archived: note.archived,
+    pinned: note.pinned,
+    widget: note.widget,
     sourceConversationId: note.sourceConversationId,
     occurred: occurred,
     local: note.local,
@@ -223,11 +236,7 @@ NoteRow _noteRow(
     echo: echo && !note.archived && !dao.privacyPending && _echo(dao, note.id) != null,
     passage: passage,
     inTitle: title,
-    snippet:
-        sample?.text ??
-        (!echo && note.title.trim().isNotEmpty
-            ? String.fromCharCodes(note.text.trim().runes.take(120))
-            : ''),
+    snippet: sample == null || sample.text.isEmpty ? _notePreview(note.text) : sample.text,
     snippetAt: sample?.start ?? 0,
     match: match,
   );
@@ -310,10 +319,12 @@ final class GetNotePage extends DataRequest<NotePage> {
     this.excludeArchived = true,
     this.date,
     this.dimension = NoteDimension.expressed,
+    this.sort = NoteSort.newest,
   });
   final String query, dimension;
   final String? date;
   final NoteFilter filter;
+  final NoteSort sort;
   final int offset, limit;
   final bool excludeArchived;
   final List<RecallAnchor>? anchors;
@@ -322,7 +333,7 @@ final class GetNotePage extends DataRequest<NotePage> {
   NotePage _run(_Runtime r) {
     if (offset < 0 || limit < 1 || limit > 200) throw ArgumentError('Invalid page');
     final dao = r.dao;
-    final stamp = NoteDimension.column(dimension);
+    final order = sort.orderBy(dimension);
     final rows = <NoteRow>[];
     int? count;
     Set<String>? day;
@@ -366,6 +377,8 @@ final class GetNotePage extends DataRequest<NotePage> {
     } else if (query.trim().isNotEmpty) {
       final found = DaoSearch(dao.sql).find(
         query,
+        sort: sort,
+        dimension: dimension,
         limit: limit + 1,
         offset: offset,
         excludeArchived: excludeArchived,
@@ -397,6 +410,7 @@ final class GetNotePage extends DataRequest<NotePage> {
       final where = switch (filter) {
         NoteFilter.all => '1',
         NoteFilter.local => 'h.local=1',
+        NoteFilter.pinned => r"json_type(h.data_json,'$.pinned')='true'",
         NoteFilter.personal => "$origin='personal'",
         NoteFilter.distilled => "$origin IN ('conversation_distilled','ai_saved')",
         NoteFilter.quote => "$origin='quote'",
@@ -414,10 +428,11 @@ final class GetNotePage extends DataRequest<NotePage> {
       final from =
           "FROM objects_head h WHERE h.type='record' AND h.deleted=0 $active $dated AND $where";
       count = dao.sql.select('SELECT count(*) n $from', args).single['n']! as int;
-      final page = dao.sql.select(
-        'SELECT h.id $from ORDER BY $stamp DESC,h.rowid DESC LIMIT ? OFFSET ?',
-        [...args, limit + 1, offset],
-      );
+      final page = dao.sql.select('SELECT h.id $from ORDER BY $order LIMIT ? OFFSET ?', [
+        ...args,
+        limit + 1,
+        offset,
+      ]);
       for (final row in page) {
         final o = dao.visible(row['id']! as String);
         if (o is RecordObject) rows.add(_noteRow(dao, o, dimension: dimension));

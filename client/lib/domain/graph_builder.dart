@@ -4,13 +4,54 @@ import 'package:prism_client/domain/policy_evaluator.dart';
 
 typedef Neighbor = ({PrismObject node, RelationObject relation});
 
+/// Suggestions are independent of accepted edges and never influence counts
+/// or clusters. Both endpoints must still match the cited, visible revisions.
+Iterable<RelationObject> _candidates(
+  Iterable<RelationObject> edges,
+  PolicyEvaluator policy,
+  bool Function(String id) visible,
+) sync* {
+  (String?, String?, String?) pair(RelationObject e) =>
+      (e.from ?? '').compareTo(e.to ?? '') <= 0 ? (e.from, e.to, e.kind) : (e.to, e.from, e.kind);
+  final seen = {
+    for (final edge in edges)
+      if (!edge.deleted && (edge.accepted || edge.status == 'rejected')) pair(edge),
+  };
+  for (final edge in edges) {
+    final a = edge.from, b = edge.to;
+    if (edge.status != 'candidate' ||
+        edge.deleted ||
+        edge.data['stale'] == true ||
+        edge.toJson()['stale'] == true ||
+        edge.kind == null ||
+        edge.kind!.trim().isEmpty ||
+        a == null ||
+        b == null ||
+        a == b ||
+        seen.contains(pair(edge)) ||
+        !visible(a) ||
+        !visible(b) ||
+        !policy.canProject(edge) ||
+        !policy.allows(edge) ||
+        edge.evidence.any((ref) => ref.v == null) ||
+        !edge.evidence.any((ref) => ref.id == a) ||
+        !edge.evidence.any((ref) => ref.id == b)) {
+      continue;
+    }
+    seen.add(pair(edge));
+    yield edge;
+  }
+}
+
 final class Neighborhood {
   Neighborhood(
     this.center,
     Map<String, List<Neighbor>> all, {
     int offset = 0,
     bool includeList = false,
-  }) : list = includeList
+    Iterable<RelationObject> candidates = const [],
+  }) : candidates = List.unmodifiable(candidates),
+       list = includeList
            ? Map.unmodifiable(
                all.map((key, rows) => MapEntry(key, List<Neighbor>.unmodifiable(rows))),
              )
@@ -22,6 +63,7 @@ final class Neighborhood {
        ),
        totals = Map.unmodifiable(all.map((kind, list) => MapEntry(kind, list.length)));
   final PrismObject? center;
+  final List<RelationObject> candidates;
   final Map<String, List<Neighbor>> groups;
 
   /// The separate, explicitly requested list never changes the canvas limit.
@@ -36,6 +78,7 @@ abstract final class GraphBuilder {
     Iterable<PrismObject> objects, {
     int offset = 0,
     bool includeList = false,
+    bool includeCandidates = false,
     PolicyEvaluator? evaluator,
   }) {
     final rows = <String, PrismObject>{};
@@ -89,7 +132,15 @@ abstract final class GraphBuilder {
       }
       (groups[kind] ??= []).add((node: rows[other]!, relation: r));
     }
-    return Neighborhood(center, groups, offset: offset, includeList: includeList);
+    return Neighborhood(
+      center,
+      groups,
+      offset: offset,
+      includeList: includeList,
+      candidates: includeCandidates
+          ? _candidates(edges, policy, (key) => valid(rows[key], {}))
+          : const [],
+    );
   }
 }
 
@@ -104,11 +155,16 @@ enum GraphLayer {
 }
 
 final class GraphOverview {
-  GraphOverview(Iterable<PrismObject> nodes, Iterable<RelationObject> edges)
-    : nodes = List.unmodifiable(nodes),
-      edges = List.unmodifiable(edges);
+  GraphOverview(
+    Iterable<PrismObject> nodes,
+    Iterable<RelationObject> edges, {
+    Iterable<RelationObject> candidates = const [],
+  }) : nodes = List.unmodifiable(nodes),
+       candidates = List.unmodifiable(candidates),
+       edges = List.unmodifiable(edges);
   final List<PrismObject> nodes;
   final List<RelationObject> edges;
+  final List<RelationObject> candidates;
 
   /// Connected components, including a singleton for each isolated page.
   List<List<PrismObject>> get clusters {
@@ -141,6 +197,7 @@ abstract final class GraphOverviewBuilder {
     Set<GraphLayer> layers = GraphLayer.all,
     int limit = 48,
     bool includeIsolated = true,
+    bool includeCandidates = false,
     PolicyEvaluator? evaluator,
   }) {
     if (limit < 1) throw ArgumentError('Invalid node limit');
@@ -234,6 +291,9 @@ abstract final class GraphOverviewBuilder {
     return GraphOverview(
       selected.map((id) => nodes[id]!),
       verified.where((e) => selected.contains(e.from) && selected.contains(e.to)),
+      candidates: includeCandidates
+          ? _candidates(relations, policy, nodes.containsKey).take(limit)
+          : const [],
     );
   }
 }

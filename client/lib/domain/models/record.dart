@@ -19,6 +19,34 @@ final class Media {
 
 const _media = {'photo', 'photos', 'files'};
 
+/// Edit a materialized copy in display order (cover, other images, files).
+/// A header's null placeholders must never be shifted to a different slot.
+void removeAttachmentAt(Json data, int index) {
+  final cover = data['photo'] == null ? 0 : 1;
+  final photos = [...data.list<String>('photos')];
+  final files = [...data.list<Json>('files')];
+  if (index < 0 || index >= cover + photos.length + files.length) {
+    throw ArgumentError('Invalid attachment index');
+  }
+  if (index < cover) {
+    data.remove('photo');
+  } else if (index < cover + photos.length) {
+    photos.removeAt(index - cover);
+    if (photos.isEmpty) {
+      data.remove('photos');
+    } else {
+      data['photos'] = photos;
+    }
+  } else {
+    files.removeAt(index - cover - photos.length);
+    if (files.isEmpty) {
+      data.remove('files');
+    } else {
+      data['files'] = files;
+    }
+  }
+}
+
 enum RecordOrigin {
   personal('personal'),
   conversationDistilled('conversation_distilled'),
@@ -47,6 +75,8 @@ final class RecordObject extends PrismObject {
         'originalAuthor',
         'sourceConversationId',
         'archived',
+        'pinned',
+        'widget',
         'refs',
       });
   // Older imports used a boolean attribution flag. It is not an author name.
@@ -56,6 +86,8 @@ final class RecordObject extends PrismObject {
   };
   String? get sourceConversationId => data.string('sourceConversationId');
   bool get archived => data['archived'] == true;
+  bool get pinned => data['pinned'] == true;
+  bool get widget => data['widget'] == true;
 
   RecordOrigin get origin {
     final explicit = RecordOrigin.parse(data['origin']);

@@ -3,58 +3,36 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show FlexParentData, RenderFlex;
-import 'package:flutter/services.dart' show HapticFeedback, SystemChannels;
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/design_system/components/prism_buttons.dart';
 import 'package:prism_client/design_system/components/prism_pane.dart';
 import 'package:prism_client/design_system/components/prism_pull_refresh.dart';
 import 'package:prism_client/design_system/prism_icons.dart';
+import 'package:prism_client/design_system/prism_layout.dart';
 import 'package:prism_client/design_system/prism_motion.dart';
 import 'package:prism_client/design_system/prism_tokens.dart';
 import 'package:prism_client/design_system/prism_typography.dart';
+import 'package:prism_client/shell/interactive_sheet.dart' show sheetDialog;
 import 'package:prism_client/state/session.dart';
 import 'package:prism_client/state/capture.dart';
 import 'package:prism_client/platform/client_host.dart';
 
 export 'package:prism_client/design_system/components/prism_buttons.dart';
+export 'package:prism_client/design_system/components/prism_card.dart';
 export 'package:prism_client/design_system/components/prism_chips.dart';
+export 'package:prism_client/design_system/components/prism_editor_target.dart';
+export 'package:prism_client/design_system/components/prism_page_header.dart';
+export 'package:prism_client/design_system/components/prism_pickers.dart';
+export 'package:prism_client/design_system/components/prism_search_bar.dart';
+export 'package:prism_client/design_system/components/prism_sheets.dart';
 export 'package:prism_client/design_system/prism_icons.dart';
+export 'package:prism_client/design_system/prism_layout.dart';
 export 'package:prism_client/design_system/prism_motion.dart';
 export 'package:prism_client/design_system/prism_tokens.dart';
 export 'package:prism_client/design_system/prism_typography.dart';
-
-extension ScreenLayout on BuildContext {
-  double get screenWidth => MediaQuery.sizeOf(this).width;
-  double get scale {
-    final size = PrismSize.body.sp;
-    return MediaQuery.textScalerOf(this).scale(size) / size;
-  }
-
-  bool get handset =>
-      screenWidth < 600 &&
-      (Theme.of(this).platform == TargetPlatform.android ||
-          Theme.of(this).platform == TargetPlatform.iOS ||
-          screenWidth < 470);
-  bool get narrow => screenWidth < 840;
-  bool get wide => screenWidth >= 1180;
-  // Android reports partial IME insets during the gesture-bar animation.
-  // Layout follows every pixel, but only a real keyboard should hide controls.
-  bool get ime =>
-      MediaQuery.viewInsetsOf(this).bottom > math.max(48.0, MediaQuery.viewPaddingOf(this).bottom);
-  bool get windows => Theme.of(this).platform == TargetPlatform.windows;
-  BorderSide get edge => BorderSide(color: prism.line, width: hairline);
-  BoxDecoration surface({
-    Color? fill,
-    Color? stroke,
-    double radius = 10,
-    List<BoxShadow>? shadow,
-  }) => BoxDecoration(
-    color: fill ?? prism.elevated,
-    borderRadius: BorderRadius.circular(radius),
-    border: Border.all(color: stroke ?? prism.line, width: hairline),
-    boxShadow: shadow,
-  );
-}
+export 'package:prism_client/shell/interactive_sheet.dart'
+    show sheetDialog, showPrismActionSheet, showPrismModalSheet, pickPrismDate, pickPrismTime;
 
 String two(int n) => n.toString().padLeft(2, '0');
 String shortDate(DateTime d) => '${d.year}.${two(d.month)}.${two(d.day)}';
@@ -101,23 +79,45 @@ Widget dot(Color color, {double size = 6, Color? halo}) => Container(
   ),
 );
 
-void notice(BuildContext context, String text) {
+void notice(
+  BuildContext context,
+  String text, {
+  String? actionLabel,
+  VoidCallback? onAction,
+  Duration duration = const Duration(seconds: 3),
+}) {
   if (!context.mounted) return;
   final t = context.prism;
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
+  final side = math.max(18.0, (context.screenWidth - 360) / 2);
+  final media = MediaQuery.of(context);
+  // On detail routes the last form action now occupies the old dock area.
+  // Leave it tappable while the previous save confirmation is still visible.
+  final clearance = context.handset
+      ? math.min(media.size.height * .65, media.viewInsets.bottom + 74)
+      : 10.0;
   messenger
     ..clearSnackBars()
     ..showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 3),
+        duration: duration,
+        // Flutter keeps action snacks open indefinitely by default. Honor
+        // the caller's timeout unless the user needs accessible navigation.
+        persist: onAction != null && actionLabel != null && media.accessibleNavigation,
         backgroundColor: t.primary,
         elevation: 0,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        width: math.min(360, context.screenWidth - 36),
+        margin: EdgeInsets.fromLTRB(side, 4, side, clearance),
         content: label(text, color: t.onPrimary, lines: null),
+        action: actionLabel == null || onAction == null
+            ? null
+            : SnackBarAction(label: actionLabel, textColor: t.onPrimary, onPressed: onAction),
       ),
+      snackBarAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
     );
 }
 
@@ -183,45 +183,6 @@ class HoverTile extends StatelessWidget {
       },
     );
     return hint == null ? tile : Tooltip(message: hint!, excludeFromSemantics: true, child: tile);
-  }
-}
-
-/// Android Back can hide the IME while the editor still owns primary focus.
-/// Let EditableText reattach its client if a read-only interval closed it.
-void focusEditor(FocusNode focus) {
-  if (!focus.canRequestFocus) return;
-  if (!focus.hasFocus) {
-    focus.requestFocus();
-    return;
-  }
-  final editor = focus.context?.findAncestorStateOfType<EditableTextState>();
-  if (editor != null) {
-    editor.requestKeyboard();
-  } else if (focus.hasPrimaryFocus && focus.context != null) {
-    unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
-  }
-}
-
-/// Extend the field into its surrounding padding. Text selection and buttons
-/// inside still win their own taps, and the wrapper never claims a drag.
-class EditorTarget extends StatelessWidget {
-  const EditorTarget({super.key, required this.focus, required this.child, this.enabled = true});
-  final FocusNode focus;
-  final Widget child;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!context.handset) return child;
-    return TextFieldTapRegion(
-      enabled: enabled,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTap: enabled ? () => focusEditor(focus) : null,
-        child: child,
-      ),
-    );
   }
 }
 
@@ -313,98 +274,205 @@ class Field extends StatelessWidget {
   }
 }
 
-class Segments extends StatelessWidget {
+class Segments extends StatefulWidget {
   const Segments({
     super.key,
     required this.items,
     required this.index,
     required this.onSelect,
     this.expand = false,
+    this.scrollable = false,
     this.fontSize = PrismSize.label,
     this.inverse = false,
   });
   final List<String> items;
   final int index;
   final ValueChanged<int> onSelect;
-  final bool expand, inverse;
+  final bool expand, scrollable, inverse;
   final PrismSize fontSize;
-  @override
-  Widget build(BuildContext context) {
-    final t = context.prism;
-    Widget tab(int i, double position) {
-      final active = i == index;
-      final highlight = (1 - (i - position).abs()).clamp(0.0, 1.0);
-      final child = PrismPressable(
-        touchTarget: context.handset,
-        radius: 6,
-        selected: active,
-        onPressed: () {
-          if (i != index && context.handset) unawaited(HapticFeedback.selectionClick());
-          onSelect(i);
-        },
-        builder: (context, state) => AnimatedContainer(
-          duration: PrismMotion.duration(context, PrismMotion.hover),
-          curve: PrismMotion.hoverCurve,
-          alignment: expand ? Alignment.center : null,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(6),
-            color: !active && state == PrismInteraction.hovered ? t.hover : Colors.transparent,
-          ),
-          padding: EdgeInsets.symmetric(
-            horizontal: expand ? 3 : 11,
-            vertical: context.handset ? 7 : 4,
-          ),
-          child: label(
-            items[i],
-            strong: active,
-            medium: true,
-            size: fontSize,
-            color: Color.lerp(t.ink2, inverse ? t.onPrimary : t.ink1, highlight),
-            height: 1.25,
-            lines: expand ? null : 1,
-            align: TextAlign.center,
-          ),
-        ),
-      );
-      return expand ? Expanded(child: child) : child;
-    }
 
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: inverse ? t.pane : t.subtle,
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: TweenAnimationBuilder<double>(
+  @override
+  State<Segments> createState() => _SegmentsState();
+}
+
+class _SegmentsState extends State<Segments> {
+  final _track = GlobalKey();
+  final _scroll = ScrollController(keepScrollOffset: false);
+  int get _selection => widget.items.isEmpty || widget.index == -1
+      ? -1
+      : widget.index.clamp(0, widget.items.length - 1);
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  // Only scroll this track. Scrollable.ensureVisible would move an enclosing
+  // settings page or sheet as well, even when the tab was already visible.
+  void _reveal(Duration _) {
+    if (!mounted || _selection < 0 || !_scroll.hasClients) return;
+    final row = _track.currentContext?.findRenderObject();
+    if (row is! _SegmentFlex || !row.hasSize || _selection >= row.childCount) return;
+    final tab = row.tabAt(_selection);
+    final bounds = row.bounds(tab);
+    final position = _scroll.position;
+    if (!position.hasContentDimensions || position.maxScrollExtent <= 0) return;
+    final start = position.axisDirection == AxisDirection.left
+        ? row.size.width - bounds.right
+        : bounds.left;
+    if (start >= position.pixels &&
+        start + bounds.width <= position.pixels + position.viewportDimension) {
+      return;
+    }
+    unawaited(
+      position.ensureVisible(
+        tab,
+        alignment: .5,
         duration: PrismMotion.duration(context, PrismMotion.selection),
         curve: PrismMotion.ease,
-        tween: Tween(end: index.toDouble()),
-        builder: (context, position, _) => _SegmentRow(
-          position: position,
-          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-          thumb: BoxDecoration(
-            borderRadius: BorderRadius.circular(6),
-            color: inverse ? t.primary : t.pane,
-            boxShadow: t.paneShadow,
-          ),
-          children: [for (var i = 0; i < items.length; i++) tab(i, position)],
-        ),
+      ),
+    );
+  }
+
+  bool _fits(BuildContext context, double width) {
+    final cell = (width - 3 * (widget.items.length - 1)) / widget.items.length;
+    if (context.handset && cell < 44) return false;
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );
+    final style = PrismTypography.ui(widget.fontSize.sp, weight: FontWeight.w600, height: 1.25);
+    try {
+      return widget.items.every((title) {
+        painter.text = TextSpan(text: title, style: style);
+        painter.layout();
+        return painter.width + 6 <= cell;
+      });
+    } finally {
+      painter.dispose();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.items.isEmpty) return const SizedBox.shrink();
+    final t = context.prism;
+    final mobile = context.handset;
+    final index = _selection;
+    return Container(
+      clipBehavior: mobile || widget.scrollable ? Clip.antiAlias : Clip.none,
+      padding: EdgeInsets.symmetric(horizontal: 3, vertical: mobile ? 0 : 3),
+      decoration: BoxDecoration(
+        color: widget.inverse ? t.pane : t.subtle,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Expanded callers (including Settings) fall back to horizontal
+          // scrolling at large font sizes instead of shrinking a hit target.
+          final expand =
+              widget.expand &&
+              !widget.scrollable &&
+              box.hasBoundedWidth &&
+              _fits(context, box.maxWidth);
+          final scroll = !expand && box.hasBoundedWidth;
+          Widget tab(int i, double position) {
+            final active = i == index;
+            final highlight = index == -1 ? 0.0 : (1 - (i - position).abs()).clamp(0.0, 1.0);
+            final child = PrismPressable(
+              touchTarget: mobile,
+              radius: 6,
+              selected: active,
+              onPressed: () {
+                if (i != index && mobile) unawaited(HapticFeedback.selectionClick());
+                widget.onSelect(i);
+              },
+              builder: (context, state) => AnimatedContainer(
+                duration: PrismMotion.duration(context, PrismMotion.hover),
+                curve: PrismMotion.hoverCurve,
+                constraints: BoxConstraints(
+                  minHeight: mobile ? 36 : 0,
+                  minWidth: mobile ? math.min(44, box.maxWidth) : 0,
+                  maxWidth: box.maxWidth,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  color:
+                      !active &&
+                          (state == PrismInteraction.hovered || state == PrismInteraction.pressed)
+                      ? t.hover
+                      : Colors.transparent,
+                ),
+                padding: EdgeInsets.symmetric(
+                  horizontal: expand ? 3 : 11,
+                  vertical: mobile ? 6 : 4,
+                ),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: label(
+                    widget.items[i],
+                    strong: active,
+                    medium: true,
+                    size: widget.fontSize,
+                    color: Color.lerp(t.ink2, widget.inverse ? t.onPrimary : t.ink1, highlight),
+                    height: 1.25,
+                    align: TextAlign.center,
+                  ),
+                ),
+              ),
+            );
+            return expand ? Expanded(child: child) : child;
+          }
+
+          final row = TweenAnimationBuilder<double>(
+            key: ValueKey(index == -1),
+            duration: PrismMotion.duration(context, PrismMotion.selection),
+            curve: PrismMotion.ease,
+            tween: Tween(end: index.toDouble()),
+            builder: (context, position, _) => _SegmentRow(
+              key: _track,
+              position: index == -1 ? -1 : position.clamp(0, widget.items.length - 1).toDouble(),
+              mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+              inset: mobile ? 4 : 0,
+              thumb: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                color: widget.inverse ? t.primary : t.pane,
+                boxShadow: t.paneShadow,
+              ),
+              children: [for (var i = 0; i < widget.items.length; i++) tab(i, position)],
+            ),
+          );
+          if (!scroll) return row;
+          WidgetsBinding.instance.addPostFrameCallback(_reveal);
+          return SingleChildScrollView(
+            controller: _scroll,
+            primary: false,
+            scrollDirection: Axis.horizontal,
+            child: row,
+          );
+        },
       ),
     );
   }
 }
 
 /// Read the actual row geometry at paint time. Intrinsic-width segments,
-/// text scaling and two-line labels don't need a second layout or a GlobalKey.
+/// text scaling and unequal labels don't need a second layout.
 class _SegmentRow extends Row {
   const _SegmentRow({
+    super.key,
     required this.position,
     required this.thumb,
+    required this.inset,
     required super.mainAxisSize,
     required super.children,
   }) : super(spacing: 3);
 
   final double position;
+  final double inset;
   final BoxDecoration thumb;
 
   @override
@@ -417,35 +485,45 @@ class _SegmentRow extends Row {
   @override
   void updateRenderObject(BuildContext context, _SegmentFlex renderObject) {
     super.updateRenderObject(context, renderObject);
-    renderObject.update(position, thumb);
+    renderObject.update(position, thumb, inset);
   }
 }
 
 class _SegmentFlex extends RenderFlex {
   double _position = -1;
+  double _inset = 0;
   BoxDecoration? _thumb;
   BoxPainter? _painter;
 
-  void update(double position, BoxDecoration thumb) {
-    if (_position == position && _thumb == thumb) return;
+  void update(double position, BoxDecoration thumb, double inset) {
+    if (_position == position && _thumb == thumb && _inset == inset) return;
     if (_thumb != thumb) {
       _painter?.dispose();
       _painter = thumb.createBoxPainter();
       _thumb = thumb;
     }
     _position = position;
+    _inset = inset;
     markNeedsPaint();
   }
+
+  RenderBox tabAt(int index) {
+    var child = firstChild!;
+    for (var i = 0; i < index; i++) {
+      child = childAfter(child)!;
+    }
+    return child;
+  }
+
+  Rect bounds(RenderBox child) => (child.parentData! as FlexParentData).offset & child.size;
 
   @override
   void paint(PaintingContext context, Offset offset) {
     if (_position >= 0 && _position <= childCount - 1) {
-      Rect bounds(RenderBox child) => (child.parentData! as FlexParentData).offset & child.size;
-      var child = firstChild!;
-      for (var i = 0; i < _position.floor(); i++) {
-        child = childAfter(child)!;
-      }
-      final rect = Rect.lerp(bounds(child), bounds(childAfter(child) ?? child), _position % 1)!;
+      final child = tabAt(_position.floor());
+      final rect = EdgeInsets.symmetric(
+        vertical: _inset,
+      ).deflateRect(Rect.lerp(bounds(child), bounds(childAfter(child) ?? child), _position % 1)!);
       _painter!.paint(context.canvas, offset + rect.topLeft, ImageConfiguration(size: rect.size));
     }
     super.paint(context, offset);
@@ -553,71 +631,6 @@ class WorkspacePane extends StatelessWidget {
     return context.handset
         ? ColoredBox(color: context.prism.pane, child: content)
         : PrismPane(expand: true, child: content);
-  }
-}
-
-/// A trailing command strip can scroll on very narrow or magnified
-/// displays. It never squeezes the window buttons or wraps a label.
-class PaneBar extends ConsumerWidget {
-  const PaneBar({
-    super.key,
-    required this.title,
-    this.children = const [],
-    this.window = false,
-    this.height = 40,
-    this.leading,
-    this.divider = true,
-    this.padding,
-  });
-  final Widget title;
-  final Widget? leading;
-  final List<Widget> children;
-  final bool window, divider;
-  final double height;
-  final EdgeInsets? padding;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final host = ref.read(platformProvider).window;
-    final showWindow = window && context.windows;
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onPanStart: host == null ? null : (_) => unawaited(host.startDrag()),
-      onDoubleTap: host == null ? null : () => unawaited(host.toggleMaximize()),
-      child: Container(
-        constraints: BoxConstraints(minHeight: context.handset ? math.max(46, height) : height),
-        padding:
-            padding ?? EdgeInsets.only(left: leading == null ? 16 : 6, right: showWindow ? 8 : 12),
-        decoration: BoxDecoration(border: divider ? Border(bottom: context.edge) : null),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final controls = showWindow ? 74.0 : 0.0;
-            final trailing = math.max(
-              48.0,
-              box.maxWidth -
-                  controls -
-                  (leading == null ? 0 : 44) -
-                  math.min(114, box.maxWidth * .27),
-            );
-            return Row(
-              children: [
-                ?leading,
-                Expanded(child: title),
-                if (children.isNotEmpty)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: trailing),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      primary: false,
-                      child: Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: children),
-                    ),
-                  ),
-                if (showWindow) const WindowControls(),
-              ],
-            );
-          },
-        ),
-      ),
-    );
   }
 }
 
@@ -761,47 +774,6 @@ class NoticeView extends StatelessWidget {
     return Center(child: SingleChildScrollView(primary: false, child: content));
   }
 }
-
-Future<T?> sheetDialog<T>(BuildContext context, Widget child, {double width = 434}) =>
-    showGeneralDialog<T>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: '关闭',
-      barrierColor: context.prism.ink1.withValues(alpha: context.prism.isDark ? .10 : .14),
-      transitionDuration: PrismMotion.duration(context, PrismMotion.dialog),
-      transitionBuilder: (context, animation, _, child) =>
-          PrismMotion.dialogTransition(context, animation, child),
-      pageBuilder: (context, _, _) => SafeArea(
-        child: Dialog(
-          // The shell already follows each frame of the Android IME animation.
-          // Dialog consumes its own viewInsets above the shell; don't lag behind.
-          insetAnimationDuration: context.handset
-              ? Duration.zero
-              : PrismMotion.duration(context, const Duration(milliseconds: 100)),
-          insetPadding: const EdgeInsets.all(16),
-          elevation: 0,
-          backgroundColor: Colors.transparent,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: width),
-            child: CustomPaint(
-              foregroundPainter: context.topLight(15, elevated: true),
-              child: Container(
-                decoration: context.surface(
-                  radius: 15,
-                  stroke: context.prism.line2,
-                  shadow: context.prism.floatShadow,
-                ),
-                child: SingleChildScrollView(
-                  primary: false,
-                  padding: const EdgeInsets.all(20),
-                  child: child,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
 
 Future<bool> confirmChoice(
   BuildContext context,

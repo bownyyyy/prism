@@ -55,6 +55,41 @@ void main() {
     vault.dispose();
   });
 
+  test('a mobile remote deletion keeps only a complete immediately preceding revision', () async {
+    dao.db.close();
+    open(Projection.android);
+    dao.write(() {
+      dao.putHead(object('record', 'exact', {'text': 'v1'}));
+      dao.putHead(object('record', 'different', {'text': 'obsolete'}));
+      dao.putHead(
+        object(
+          'record',
+          'thin',
+          {'text': 'incomplete'},
+          other: {
+            'deferred': {'images': 1, 'files': 0},
+          },
+        ),
+      );
+    });
+    final transport = _Transport(
+      (r) => SyncPage(
+        cursor: 1,
+        rows: [
+          for (final id in ['exact', 'different', 'thin'])
+            _row(object('record', id, {}, v: id == 'different' ? 4 : 2, deleted: true)),
+        ],
+      ),
+    );
+    await SyncEngine(dao, transport).sync();
+    expect(dao.history('exact').single.text, 'v1');
+    expect(dao.history('different'), isEmpty);
+    expect(dao.history('thin'), isEmpty);
+    final saved = local.restoreDeleted([(id: 'exact', type: 'record', expected: 2)]).single;
+    expect(saved.v, 3);
+    expect(saved.text, 'v1');
+  });
+
   test('wire projections, origin validation, bad anchors and UTF-16 recall limits', () async {
     for (final origin in [
       'http://prism.invalid',

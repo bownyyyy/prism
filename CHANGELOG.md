@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- The mobile dock stays on Today, Notes, Graph and Assistant. It clears the screen for editors, schedule details, settings and the keyboard, and shows a dot when Assistant needs a reply.
+- Note lists and local search put pinned notes first by default. Timeline, calendar and Today previews now include text even when a note has no title.
+
+### Fixed
+- Settings tabs stay inside their rounded track and scroll to the selected tab when text is enlarged.
+
 ## [2.3.0] - 2026-12-30
 
 ### Added
