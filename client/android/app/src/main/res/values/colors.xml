@@ -2,11 +2,42 @@
     <color name="prism_pane_light">#FFFFFF</color>
     <color name="prism_pane_dark">#131316</color>
     <color name="prism_pane">@color/prism_pane_light</color>
-    <color name="agenda_pane">#FFFFFF</color>
-    <color name="agenda_subtle">#F7F7F5</color>
-    <color name="agenda_ink">#141413</color>
-    <color name="agenda_secondary">#54544F</color>
-    <color name="agenda_line">#16141413</color>
-    <color name="agenda_primary">#171716</color>
-    <color name="agenda_on_primary">#FAFAFA</color>
+
+    <color name="agenda_pane_light">#FFFFFF</color>
+    <color name="agenda_subtle_light">#F7F7F5</color>
+    <color name="agenda_ink_light">#141413</color>
+    <color name="agenda_secondary_light">#54544F</color>
+    <color name="agenda_muted_light">#8C8C86</color>
+    <color name="agenda_line_light">#14141413</color>
+    <color name="agenda_primary_light">#171716</color>
+    <color name="agenda_on_primary_light">#FAFAFA</color>
+
+    <color name="agenda_pane_dark">#19191D</color>
+    <color name="agenda_subtle_dark">#222228</color>
+    <color name="agenda_ink_dark">#F2F2F0</color>
+    <color name="agenda_secondary_dark">#A1A1A8</color>
+    <color name="agenda_muted_dark">#6C6C75</color>
+    <color name="agenda_line_dark">#22FFFFFF</color>
+    <color name="agenda_primary_dark">#F4F4F2</color>
+    <color name="agenda_on_primary_dark">#111113</color>
+
+    <color name="widget_dawn">#E5A994</color>
+    <color name="widget_noon">#E6D084</color>
+    <color name="widget_gold">#E3A54B</color>
+    <color name="widget_dusk">#D47864</color>
+    <color name="widget_night">#6070A8</color>
+
+    <color name="agenda_pane">@color/agenda_pane_light</color>
+    <color name="agenda_subtle">@color/agenda_subtle_light</color>
+    <color name="agenda_ink">@color/agenda_ink_light</color>
+    <color name="agenda_secondary">@color/agenda_secondary_light</color>
+    <color name="agenda_muted">@color/agenda_muted_light</color>
+    <color name="agenda_line">@color/agenda_line_light</color>
+    <color name="agenda_primary">@color/agenda_primary_light</color>
+    <color name="agenda_on_primary">@color/agenda_on_primary_light</color>
+
+    <item name="agenda_paper" type="drawable">@drawable/agenda_paper_light</item>
+    <item name="agenda_group" type="drawable">@drawable/agenda_group_light</item>
+    <item name="agenda_button" type="drawable">@drawable/agenda_button_light</item>
+    <item name="widget_soft_button" type="drawable">@drawable/widget_soft_button_light</item>
 </resources>

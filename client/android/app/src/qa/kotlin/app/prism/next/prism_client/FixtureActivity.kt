@@ -32,6 +32,10 @@ class FixtureActivity : Activity() {
         super.onCreate(savedInstanceState)
         check(packageName.endsWith(".qa"))
         val action = intent.getStringExtra("action")
+        if (action == "widget-suite") {
+            WidgetSuiteFixture.show(this)
+            return
+        }
         if (action == "baseline") {
             // A native-only Activity from the same package and image. No
             // Flutter, SQLCipher, remote views or fixture payload.
@@ -45,7 +49,9 @@ class FixtureActivity : Activity() {
         }
         if (action == "pin") {
             val manager = AppWidgetManager.getInstance(this)
-            val provider = ComponentName(this, AgendaWidgetProvider::class.java)
+            val kind = WidgetKind.entries.firstOrNull { it.name == intent.getStringExtra("kind") }
+                ?: WidgetKind.AGENDA
+            val provider = ComponentName(this, kind.provider)
             val ids = manager.getAppWidgetIds(provider)
             val accepted = ids.isNotEmpty() || manager.isRequestPinAppWidgetSupported &&
                 manager.requestPinAppWidget(provider, null, null)
@@ -74,6 +80,7 @@ class FixtureActivity : Activity() {
                 if (action == "reapply") {
                     val prefs = getSharedPreferences("prism_public_widget", MODE_PRIVATE)
                     val original = prefs.getString("agenda", null)
+                    val originalSuite = prefs.getString("suite_v1", null)
                     try {
                         val first = card.findViewById<TextView>(R.id.agenda_first)
                         val second = card.findViewById<TextView>(R.id.agenda_second)
@@ -87,7 +94,8 @@ class FixtureActivity : Activity() {
                         check(direction.text.isEmpty() && direction.visibility == View.GONE)
                         Log.i("PrismQA", "reapply_cleared=true")
                     } finally {
-                        check(prefs.edit().putString("agenda", original).commit())
+                        check(prefs.edit().putString("agenda", original)
+                            .putString("suite_v1", originalSuite).commit())
                         AgendaWidgetProvider.update(applicationContext)
                         finish()
                     }

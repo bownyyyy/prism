@@ -1,10 +1,17 @@
 <resources>
     <color name="prism_pane">@color/prism_pane_dark</color>
-    <color name="agenda_pane">#1E1E23</color>
-    <color name="agenda_subtle">#131316</color>
-    <color name="agenda_ink">#F2F2F0</color>
-    <color name="agenda_secondary">#A1A1A8</color>
-    <color name="agenda_line">#24FFFFFF</color>
-    <color name="agenda_primary">#F4F4F2</color>
-    <color name="agenda_on_primary">#111113</color>
+
+    <color name="agenda_pane">@color/agenda_pane_dark</color>
+    <color name="agenda_subtle">@color/agenda_subtle_dark</color>
+    <color name="agenda_ink">@color/agenda_ink_dark</color>
+    <color name="agenda_secondary">@color/agenda_secondary_dark</color>
+    <color name="agenda_muted">@color/agenda_muted_dark</color>
+    <color name="agenda_line">@color/agenda_line_dark</color>
+    <color name="agenda_primary">@color/agenda_primary_dark</color>
+    <color name="agenda_on_primary">@color/agenda_on_primary_dark</color>
+
+    <item name="agenda_paper" type="drawable">@drawable/agenda_paper_dark</item>
+    <item name="agenda_group" type="drawable">@drawable/agenda_group_dark</item>
+    <item name="agenda_button" type="drawable">@drawable/agenda_button_dark</item>
+    <item name="widget_soft_button" type="drawable">@drawable/widget_soft_button_dark</item>
 </resources>

@@ -1,0 +1,57 @@
+<resources>
+    <style name="WidgetText">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/agenda_ink</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+
+    <style name="WidgetPill" parent="WidgetText">
+        <item name="android:layout_height">32dp</item>
+        <item name="android:background">@drawable/agenda_button</item>
+        <item name="android:textColor">@color/agenda_on_primary</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="WidgetIconButton">
+        <item name="android:layout_width">32dp</item>
+        <item name="android:layout_height">32dp</item>
+        <item name="android:background">@drawable/widget_soft_button</item>
+        <item name="android:padding">7dp</item>
+        <item name="android:scaleType">fitCenter</item>
+    </style>
+
+    <style name="WidgetAgendaRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+
+    <style name="WidgetAgendaTime" parent="WidgetText">
+        <item name="android:layout_width">51dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textColor">@color/agenda_secondary</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <style name="WidgetRowDivider">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1px</item>
+        <item name="android:src">@color/agenda_line</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <style name="WidgetAgendaTitle" parent="WidgetText">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">match_parent</item>
+    </style>
+</resources>
