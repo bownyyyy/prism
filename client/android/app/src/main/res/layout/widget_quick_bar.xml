@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/quick_bar" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical" android:baselineAligned="false"
+    android:background="@drawable/agenda_paper" android:paddingHorizontal="6dp">
+
+    <LinearLayout android:id="@+id/quick_write" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center"
+        android:contentDescription="@string/widget_write">
+        <ImageView android:id="@+id/quick_mark" android:layout_width="40dp" android:layout_height="16dp"
+            android:layout_marginStart="9dp" android:src="@drawable/agenda_mark"
+            android:importantForAccessibility="no" />
+        <TextView android:id="@+id/quick_prompt" style="@style/WidgetText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginStart="9dp" android:layout_marginEnd="3dp"
+            android:text="@string/widget_prompt" android:textColor="@color/agenda_secondary"
+            android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/quick_pen" android:layout_width="32dp" android:layout_height="32dp"
+            android:padding="6dp" android:src="@drawable/ic_widget_write" android:visibility="gone"
+            android:importantForAccessibility="no" />
+    </LinearLayout>
+
+    <!-- Keep each hit area at 40dp even when the narrow bar uses smaller circles. -->
+    <FrameLayout android:id="@+id/quick_ai" android:layout_width="wrap_content"
+        android:minWidth="40dp" android:layout_height="40dp" android:paddingStart="0dp" android:paddingEnd="5dp"
+        android:contentDescription="@string/widget_ask">
+        <LinearLayout android:id="@+id/quick_ai_pill" android:layout_width="wrap_content"
+            android:layout_height="match_parent" android:gravity="center" android:layout_gravity="center"
+            android:orientation="horizontal" android:background="@drawable/widget_soft_button"
+            android:paddingHorizontal="10dp">
+            <ImageView android:id="@+id/quick_ai_icon" android:layout_width="20dp" android:layout_height="20dp"
+                android:src="@drawable/ic_widget_ai" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/quick_ai_label" style="@style/WidgetText"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="4dp" android:text="@string/widget_ask" android:textSize="12sp"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <FrameLayout android:id="@+id/quick_voice" android:contentDescription="@string/widget_voice"
+        android:layout_width="40dp" android:layout_height="40dp">
+        <ImageView android:id="@+id/quick_mic" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:padding="9dp" android:src="@drawable/ic_widget_mic"
+            android:background="@drawable/agenda_button" android:importantForAccessibility="no" />
+    </FrameLayout>
+</LinearLayout>

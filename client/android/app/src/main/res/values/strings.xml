@@ -1,9 +1,35 @@
 <resources>
-    <string name="agenda_today">今日</string>
-    <string name="widget_description">显示今天公开的日程与一个长期目标，轻点记一句。</string>
-    <string name="widget_write">记一句</string>
+    <string name="widget_quick_bar_name">Prism · 快捷栏</string>
+    <string name="widget_agenda_name">Prism · 今日一览</string>
+    <string name="widget_compact_today_name">Prism · 日签</string>
+    <string name="widget_pinned_note_name">Prism · 桌面便签</string>
+    <string name="widget_quick_bar_description">一键记录、问 AI 或说一段话，不显示个人内容。</string>
+    <string name="widget_agenda_description">查看今天接下来的安排和长期方向，随手记录。</string>
+    <string name="widget_compact_today_description">看日期和下一项安排，轻点记一笔或问 AI。</string>
+    <string name="widget_pinned_note_description">阅读已开启桌面展示的笔记，轻点进入笔记。</string>
+    <string name="widget_write">记一笔</string>
+    <string name="widget_prompt">记一笔…</string>
+    <string name="widget_ask">问 AI</string>
+    <string name="widget_voice">语音记录</string>
+    <string name="widget_note">便签</string>
+    <string name="widget_note_empty">轻点记下想法，或在笔记中开启桌面展示</string>
     <string name="widget_mark">Prism</string>
-    <string name="widget_empty">今天没有待显示的安排</string>
+    <string name="widget_empty">今日余下无安排</string>
+    <string name="widget_date">%1$d 月 %2$d 日</string>
+    <string name="widget_month_day">%1$d 月 · %2$s</string>
+    <string-array name="widget_weekdays">
+        <item>周一</item>
+        <item>周二</item>
+        <item>周三</item>
+        <item>周四</item>
+        <item>周五</item>
+        <item>周六</item>
+        <item>周日</item>
+    </string-array>
+    <string name="widget_preview_date">12 月 30 日</string>
+    <string name="widget_preview_weekday">周三</string>
+    <string name="widget_preview_month">12 月 · 周三</string>
+    <string name="widget_preview_day">30</string>
     <string name="reminder_text">到了你约好的时间</string>
     <string name="reminder_channel">约好的提醒</string>
 </resources>

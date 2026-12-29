@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/compact_card" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/agenda_paper"
+    android:paddingHorizontal="12dp" android:paddingVertical="10dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:id="@+id/compact_month" style="@style/WidgetText"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/widget_preview_month" android:textSize="12sp"
+            android:textColor="@color/agenda_secondary" />
+        <ImageView android:id="@+id/compact_mark" android:layout_width="32dp" android:layout_height="13dp"
+            android:src="@drawable/agenda_mark" android:contentDescription="@string/widget_mark" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/compact_day" style="@style/WidgetText"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/widget_preview_day" android:fontFamily="serif"
+                android:textSize="28sp" android:textStyle="bold" />
+            <ImageView android:id="@+id/compact_dot" android:layout_width="5dp" android:layout_height="5dp"
+                android:layout_marginStart="9dp" android:src="@drawable/widget_quote" android:visibility="gone"
+                android:importantForAccessibility="no" />
+            <TextView android:id="@+id/compact_time" style="@style/WidgetText"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="5dp" android:fontFamily="monospace" android:textSize="12sp"
+                android:textColor="@color/agenda_secondary" android:visibility="gone" />
+        </LinearLayout>
+        <TextView android:id="@+id/compact_detail" style="@style/WidgetText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/widget_empty" android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:orientation="horizontal">
+        <TextView android:id="@+id/compact_write" style="@style/WidgetPill"
+            android:layout_width="0dp" android:layout_weight="1" android:text="@string/widget_write" />
+        <TextView android:id="@+id/compact_ai" style="@style/WidgetPill"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="5dp"
+            android:background="@drawable/widget_soft_button" android:text="@string/widget_ask"
+            android:textColor="@color/agenda_ink" />
+    </LinearLayout>
+</LinearLayout>

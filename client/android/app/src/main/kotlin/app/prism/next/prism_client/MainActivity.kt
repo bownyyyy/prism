@@ -241,7 +241,7 @@ class MainActivity : FlutterActivity() {
                     reply.success(null)
                 }
                 "widget.publish" -> background(reply) {
-                    AgendaWidgetProvider.publish(applicationContext, checkNotNull(call.argument<String>("snapshot")))
+                    WidgetSuite.publish(applicationContext, checkNotNull(call.argument<String>("snapshot")))
                     null
                 }
                 "audio.start" -> audio.start(reply)

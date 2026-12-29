@@ -33,6 +33,29 @@ internal object BoundedCopy {
     }
 }
 
+/** One closed set for both the launcher PendingIntents and the inbound channel. */
+internal enum class WidgetAction(val value: String, val requestCode: Int) {
+    TODAY("today", 31),
+    WRITE("write", 32),
+    VOICE("voice", 33),
+    ASK_AI("ask_ai", 34),
+    NOTES("notes", 35);
+
+    companion object {
+        const val EXTRA = "widget_action"
+
+        fun event(action: String?, capture: Boolean, share: Boolean): Map<String, Any>? {
+            if (share) return null
+            val allowed = entries.firstOrNull { it.value == action }
+            return when {
+                allowed != null -> mapOf("type" to EXTRA, "action" to allowed.value)
+                capture -> mapOf("capture" to true)
+                else -> null
+            }
+        }
+    }
+}
+
 /** Activity recreation keeps pending cold intents. Never retain an Activity. */
 internal object ShareInbox : EventChannel.StreamHandler {
     private val io = Executors.newSingleThreadExecutor()
@@ -57,9 +80,10 @@ internal object ShareInbox : EventChannel.StreamHandler {
     fun accept(app: Context, intent: Intent) {
         // Copy only granted content streams, never external file paths,
         // EXTRA_HTML_TEXT or command-line options from another application.
-        val capture = intent.getBooleanExtra("capture", false)
         val share = intent.action == Intent.ACTION_SEND
-        if (!capture && !share) return
+        val widget = WidgetAction.event(intent.getStringExtra(WidgetAction.EXTRA),
+            intent.getBooleanExtra("capture", false), share)
+        if (widget == null && !share) return
         val mime = intent.type.orEmpty()
         val text = if (share) intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() else null
         @Suppress("DEPRECATION")
@@ -71,8 +95,7 @@ internal object ShareInbox : EventChannel.StreamHandler {
             intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri else null
         io.execute {
             val event = try {
-                if (!share && capture) mapOf("capture" to true)
-                else {
+                widget ?: run {
                     require(mime == "text/plain" || mime.startsWith("image/"))
                     require((text?.length ?: 0) <= 512 * 1024)
                     val paths = if (mime == "text/plain") emptyList()
