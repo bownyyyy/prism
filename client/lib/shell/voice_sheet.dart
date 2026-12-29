@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_client/data/voice/xfyun_iat.dart';
+import 'package:prism_client/shell/interactive_sheet.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/capture.dart';
@@ -26,26 +26,19 @@ Future<void> openVoiceSheet(
   final navigator = Navigator.of(context, rootNavigator: true);
   if (_showing[navigator] == true) return;
   dismissEditor();
-  final spring = PrismMotion.sheetFor(context);
-  final physics = spring == null ? null : SpringSimulation(spring, 0, 1, 0);
   final t = context.prism;
   _showing[navigator] = true;
   try {
     final router = GoRouter.of(context);
     final scope = ProviderScope.containerOf(context, listen: false);
-    final settings = await showGeneralDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: '收起听写',
-      barrierColor: t.subtle.withValues(alpha: .86),
-      transitionDuration: PrismMotion.duration(context, const Duration(milliseconds: 390)),
-      transitionBuilder: (context, animation, _, child) {
-        final pos = animation.isCompleted || physics == null
-            ? 1.0
-            : physics.x(animation.value * .39);
-        return FractionalTranslation(translation: Offset(0, 1 - pos), child: child);
-      },
-      pageBuilder: (context, _, _) => VoiceSheet(insert: insert, autoDictate: autoDictate),
+    final settings = await navigator.push(
+      PrismSheetRoute<bool>(
+        context: context,
+        axis: Axis.vertical,
+        label: '收起听写',
+        scrim: t.subtle.withValues(alpha: .86),
+        child: VoiceSheet(insert: insert, autoDictate: autoDictate),
+      ),
     );
     if (settings == true && navigator.mounted) {
       final current = router.routeInformationProvider.value.uri;
@@ -245,6 +238,182 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
     final t = context.prism;
     final draft = ref.watch(captureProvider(_key));
     final insert = widget.insert != null;
+    final contents = SingleChildScrollView(
+      primary: false,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: label(
+                  switch (_phase) {
+                    VoicePhase.connecting => '正在连接讯飞…',
+                    VoicePhase.listening => '正在听写 · 讯飞流式',
+                    VoicePhase.draining => '正在收尾…',
+                    VoicePhase.idle => '听写内容',
+                  },
+                  size: 12,
+                  medium: true,
+                  color: t.ink2,
+                  lines: 2,
+                ),
+              ),
+              ValueListenableBuilder<int>(
+                valueListenable: _elapsed,
+                builder: (context, n, _) => label(
+                  '${two(n ~/ 60)}:${two(n % 60)}',
+                  size: 11.5,
+                  strong: true,
+                  color: t.accentInk,
+                ),
+              ),
+              SizedBox(
+                width: 28,
+                height: 28,
+                child: PrismIconButton(
+                  icon: PrismIcons.close,
+                  label: '收起听写',
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+            ],
+          ),
+          PrismPressable(
+            key: const ValueKey('voice-wave'),
+            onPressed: !draft.ready || draft.busy || _phase == VoicePhase.draining
+                ? null
+                : _active
+                ? _finish
+                : _start,
+            label: switch (_phase) {
+              VoicePhase.connecting => '取消连接',
+              VoicePhase.listening => '停止听写',
+              VoicePhase.draining => '正在收尾',
+              VoicePhase.idle => '继续听写',
+            },
+            builder: (context, state) => RepaintBoundary(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 9,
+                children: [
+                  if (!_active) PrismIcon(PrismIcons.microphone, size: 16, color: t.ink2),
+                  CustomPaint(
+                    size: const Size(79, 36),
+                    painter: _WavePainter(
+                      _phase == VoicePhase.listening && !MediaQuery.disableAnimationsOf(context)
+                          ? _bars
+                          : null,
+                      _active ? t.accent : t.ink2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_issue != null || draft.error != null)
+            Semantics(
+              liveRegion: true,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(color: t.subtle, borderRadius: BorderRadius.circular(10)),
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    label(_issue ?? failureText(draft.error!), color: t.ink2, lines: null),
+                    if (_configure)
+                      PrismButton(
+                        label: '去设置配置',
+                        style: PrismButtonStyle.secondary,
+                        onPressed: () => Navigator.pop(context, true),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          TextField(
+            key: const ValueKey('transcript'),
+            focusNode: _focus,
+            controller: _text,
+            minLines: 2,
+            maxLines: 6,
+            readOnly: !draft.ready || draft.busy,
+            keyboardType: TextInputType.multiline,
+            style: PrismTypography.serif(16, weight: FontWeight.w500, height: 1.7, color: t.ink1),
+            decoration: InputDecoration.collapsed(
+              hintText: _active ? '听写后可以在这里修改…' : '直接输入，或点击波形听写…',
+              hintStyle: PrismTypography.serif(16, weight: FontWeight.w500, color: t.ink3),
+            ),
+            onChanged: (s) {
+              _stop();
+              draft.update({'text': s});
+            },
+          ),
+          if (!insert)
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PrismFilterChip(
+                  label: '仅存本机',
+                  selected: draft.local,
+                  onSelected: draft.busy ? null : (v) => draft.update({'local': v}),
+                ),
+                PrismFilterChip(
+                  label: draft.attachment ?? '+ 添加照片',
+                  selected: draft.hasMedia,
+                  onSelected: draft.busy
+                      ? null
+                      : (v) async {
+                          _stop();
+                          if (!v) {
+                            draft.update({}, clearMedia: true);
+                            return;
+                          }
+                          await attempt(context, () => draft.attach(images: true));
+                        },
+                ),
+              ],
+            ),
+          Container(
+            padding: const EdgeInsets.only(top: 9),
+            decoration: BoxDecoration(border: Border(top: context.edge)),
+            child: Row(
+              spacing: 8,
+              children: [
+                if (!insert)
+                  Expanded(
+                    child: PrismButton(
+                      key: const ValueKey('voice-save'),
+                      label: '存为笔记',
+                      style: PrismButtonStyle.secondary,
+                      stretch: true,
+                      onPressed: !_active && draft.canSave ? () => _submit(false) : null,
+                    ),
+                  ),
+                Expanded(
+                  child: PrismButton(
+                    key: const ValueKey('voice-send'),
+                    stretch: true,
+                    label: insert ? '插入正文' : '发给助手 ↑',
+                    onPressed: !_active && (insert ? draft.canSave : draft.canSend)
+                        ? () => _submit(true)
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
     return PopScope<bool>(
       onPopInvokedWithResult: (popped, _) {
         if (popped) _stop();
@@ -258,208 +427,33 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
               alignment: Alignment.bottomCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 500),
-                child: CustomPaint(
-                  foregroundPainter: context.topLight(26, elevated: true),
-                  child: Container(
-                    decoration: context.surface(
-                      fill: t.pane,
-                      stroke: t.line2,
-                      radius: 26,
-                      shadow: t.floatShadow,
-                    ),
-                    child: SingleChildScrollView(
-                      primary: false,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                child: PrismSheetSurface(
+                  onDismiss: _stop,
+                  child: CustomPaint(
+                    key: const ValueKey('voice-surface'),
+                    foregroundPainter: context.topLight(26, elevated: true),
+                    child: Container(
+                      decoration: context.surface(
+                        fill: t.pane,
+                        stroke: t.line2,
+                        radius: 26,
+                        shadow: t.floatShadow,
+                      ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 10,
                         children: [
-                          Row(
-                            spacing: 8,
-                            children: [
-                              Expanded(
-                                child: label(
-                                  switch (_phase) {
-                                    VoicePhase.connecting => '正在连接讯飞…',
-                                    VoicePhase.listening => '正在听写 · 讯飞流式',
-                                    VoicePhase.draining => '正在收尾…',
-                                    VoicePhase.idle => '听写内容',
-                                  },
-                                  size: 12,
-                                  medium: true,
-                                  color: t.ink2,
-                                  lines: 2,
-                                ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 9, bottom: 5),
+                            child: DecoratedBox(
+                              key: const ValueKey('voice-handle'),
+                              decoration: BoxDecoration(
+                                color: t.line2,
+                                borderRadius: BorderRadius.circular(999),
                               ),
-                              ValueListenableBuilder<int>(
-                                valueListenable: _elapsed,
-                                builder: (context, n, _) => label(
-                                  '${two(n ~/ 60)}:${two(n % 60)}',
-                                  size: 11.5,
-                                  strong: true,
-                                  color: t.accentInk,
-                                ),
-                              ),
-                              SizedBox(
-                                width: 28,
-                                height: 28,
-                                child: PrismIconButton(
-                                  icon: PrismIcons.close,
-                                  label: '收起听写',
-                                  onPressed: () => Navigator.pop(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                          PrismPressable(
-                            key: const ValueKey('voice-wave'),
-                            onPressed: !draft.ready || draft.busy || _phase == VoicePhase.draining
-                                ? null
-                                : _active
-                                ? _finish
-                                : _start,
-                            label: switch (_phase) {
-                              VoicePhase.connecting => '取消连接',
-                              VoicePhase.listening => '停止听写',
-                              VoicePhase.draining => '正在收尾',
-                              VoicePhase.idle => '继续听写',
-                            },
-                            builder: (context, state) => RepaintBoundary(
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                spacing: 9,
-                                children: [
-                                  if (!_active)
-                                    PrismIcon(PrismIcons.microphone, size: 16, color: t.ink2),
-                                  CustomPaint(
-                                    size: const Size(79, 36),
-                                    painter: _WavePainter(
-                                      _phase == VoicePhase.listening &&
-                                              !MediaQuery.disableAnimationsOf(context)
-                                          ? _bars
-                                          : null,
-                                      _active ? t.accent : t.ink2,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              child: const SizedBox(width: 34, height: 4),
                             ),
                           ),
-                          if (_issue != null || draft.error != null)
-                            Semantics(
-                              liveRegion: true,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                                decoration: BoxDecoration(
-                                  color: t.subtle,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Wrap(
-                                  spacing: 10,
-                                  runSpacing: 6,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  alignment: WrapAlignment.spaceBetween,
-                                  children: [
-                                    label(
-                                      _issue ?? failureText(draft.error!),
-                                      color: t.ink2,
-                                      lines: null,
-                                    ),
-                                    if (_configure)
-                                      PrismButton(
-                                        label: '去设置配置',
-                                        style: PrismButtonStyle.secondary,
-                                        onPressed: () => Navigator.pop(context, true),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          TextField(
-                            key: const ValueKey('transcript'),
-                            focusNode: _focus,
-                            controller: _text,
-                            minLines: 2,
-                            maxLines: 6,
-                            readOnly: !draft.ready || draft.busy,
-                            keyboardType: TextInputType.multiline,
-                            style: PrismTypography.serif(
-                              16,
-                              weight: FontWeight.w500,
-                              height: 1.7,
-                              color: t.ink1,
-                            ),
-                            decoration: InputDecoration.collapsed(
-                              hintText: _active ? '听写后可以在这里修改…' : '直接输入，或点击波形听写…',
-                              hintStyle: PrismTypography.serif(
-                                16,
-                                weight: FontWeight.w500,
-                                color: t.ink3,
-                              ),
-                            ),
-                            onChanged: (s) {
-                              _stop();
-                              draft.update({'text': s});
-                            },
-                          ),
-                          if (!insert)
-                            Wrap(
-                              spacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                PrismFilterChip(
-                                  label: '仅存本机',
-                                  selected: draft.local,
-                                  onSelected: draft.busy ? null : (v) => draft.update({'local': v}),
-                                ),
-                                PrismFilterChip(
-                                  label: draft.attachment ?? '+ 添加照片',
-                                  selected: draft.hasMedia,
-                                  onSelected: draft.busy
-                                      ? null
-                                      : (v) async {
-                                          _stop();
-                                          if (!v) {
-                                            draft.update({}, clearMedia: true);
-                                            return;
-                                          }
-                                          await attempt(context, () => draft.attach(images: true));
-                                        },
-                                ),
-                              ],
-                            ),
-                          Container(
-                            padding: const EdgeInsets.only(top: 9),
-                            decoration: BoxDecoration(border: Border(top: context.edge)),
-                            child: Row(
-                              spacing: 8,
-                              children: [
-                                if (!insert)
-                                  Expanded(
-                                    child: PrismButton(
-                                      key: const ValueKey('voice-save'),
-                                      label: '存为笔记',
-                                      style: PrismButtonStyle.secondary,
-                                      stretch: true,
-                                      onPressed: !_active && draft.canSave
-                                          ? () => _submit(false)
-                                          : null,
-                                    ),
-                                  ),
-                                Expanded(
-                                  child: PrismButton(
-                                    key: const ValueKey('voice-send'),
-                                    stretch: true,
-                                    label: insert ? '插入正文' : '发给助手 ↑',
-                                    onPressed: !_active && (insert ? draft.canSave : draft.canSend)
-                                        ? () => _submit(true)
-                                        : null,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          Flexible(child: contents),
                         ],
                       ),
                     ),

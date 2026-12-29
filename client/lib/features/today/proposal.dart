@@ -44,7 +44,7 @@ class _ProposalState extends ConsumerState<Proposal> {
           .request(AdoptSchedule(_slots, proposal: widget.source));
       if (!mounted) return;
       setState(() => _adopted = result.length == _slots.length);
-      if (context.handset) await HapticFeedback.lightImpact();
+      if (_adopted && context.handset) await HapticFeedback.lightImpact();
     } catch (_) {
       if (mounted) notice(context, '排期发生变化或时间重叠，请调整后再采纳。');
     } finally {

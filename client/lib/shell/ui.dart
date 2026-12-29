@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show FlexParentData, RenderFlex;
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/design_system/components/prism_buttons.dart';
 import 'package:prism_client/design_system/components/prism_pane.dart';
+import 'package:prism_client/design_system/components/prism_pull_refresh.dart';
 import 'package:prism_client/design_system/prism_icons.dart';
 import 'package:prism_client/design_system/prism_motion.dart';
 import 'package:prism_client/design_system/prism_tokens.dart';
@@ -146,24 +149,27 @@ class HoverTile extends StatelessWidget {
     final t = context.prism;
     final tile = PrismPressable(
       touchTarget: touch,
+      pressScale: .985,
       onPressed: onTap,
       radius: radius,
       selected: active,
       label: hint,
       builder: (context, state) {
-        final base = fill ?? (active ? t.subtle : Colors.transparent);
+        final base = fill ?? (active ? t.subtle : t.subtle.withValues(alpha: 0));
+        final hover = state == PrismInteraction.hovered || state == PrismInteraction.pressed;
         return AnimatedContainer(
           duration: PrismMotion.duration(context, PrismMotion.hover),
           curve: PrismMotion.hoverCurve,
           padding: padding,
           decoration: context.surface(
-            fill: Color.alphaBlend(switch (state) {
-              PrismInteraction.hovered => t.hover,
-              PrismInteraction.pressed => t.line,
-              _ => Colors.transparent,
-            }, base),
+            fill: base,
             stroke: stroke ?? (active ? t.line : Colors.transparent),
             radius: radius,
+          ),
+          // Keep translucent hover ink separate from a changing paper fill.
+          foregroundDecoration: BoxDecoration(
+            color: t.hover.withValues(alpha: hover ? t.hover.a : 0),
+            borderRadius: BorderRadius.circular(radius),
           ),
           child: child,
         );
@@ -280,25 +286,24 @@ class Segments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.prism;
-    Widget tab(int i) {
+    Widget tab(int i, double position) {
       final active = i == index;
+      final highlight = (1 - (i - position).abs()).clamp(0.0, 1.0);
       final child = PrismPressable(
         touchTarget: false,
         radius: 6,
         selected: active,
-        onPressed: () => onSelect(i),
+        onPressed: () {
+          if (i != index && context.handset) unawaited(HapticFeedback.selectionClick());
+          onSelect(i);
+        },
         builder: (context, state) => AnimatedContainer(
           duration: PrismMotion.duration(context, PrismMotion.hover),
           curve: PrismMotion.hoverCurve,
           alignment: expand ? Alignment.center : null,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(6),
-            color: active
-                ? (inverse ? t.primary : t.pane)
-                : state == PrismInteraction.hovered
-                ? t.hover
-                : Colors.transparent,
-            boxShadow: active ? t.paneShadow : null,
+            color: !active && state == PrismInteraction.hovered ? t.hover : Colors.transparent,
           ),
           padding: EdgeInsets.symmetric(
             horizontal: expand ? 3 : 11,
@@ -309,7 +314,7 @@ class Segments extends StatelessWidget {
             strong: active,
             medium: true,
             size: fontSize,
-            color: active ? (inverse ? t.onPrimary : t.ink1) : t.ink2,
+            color: Color.lerp(t.ink2, inverse ? t.onPrimary : t.ink1, highlight),
             height: 1.25,
             lines: expand ? 2 : 1,
             align: TextAlign.center,
@@ -325,13 +330,166 @@ class Segments extends StatelessWidget {
         color: inverse ? t.pane : t.subtle,
         borderRadius: BorderRadius.circular(9),
       ),
-      child: Row(
-        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-        spacing: 3,
-        children: [for (var i = 0; i < items.length; i++) tab(i)],
+      child: TweenAnimationBuilder<double>(
+        duration: PrismMotion.duration(context, PrismMotion.selection),
+        curve: PrismMotion.ease,
+        tween: Tween(end: index.toDouble()),
+        builder: (context, position, _) => _SegmentRow(
+          position: position,
+          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+          thumb: BoxDecoration(
+            borderRadius: BorderRadius.circular(6),
+            color: inverse ? t.primary : t.pane,
+            boxShadow: t.paneShadow,
+          ),
+          children: [for (var i = 0; i < items.length; i++) tab(i, position)],
+        ),
       ),
     );
   }
+}
+
+/// Read the actual row geometry at paint time. Intrinsic-width segments,
+/// text scaling and two-line labels don't need a second layout or a GlobalKey.
+class _SegmentRow extends Row {
+  const _SegmentRow({
+    required this.position,
+    required this.thumb,
+    required super.mainAxisSize,
+    required super.children,
+  }) : super(spacing: 3);
+
+  final double position;
+  final BoxDecoration thumb;
+
+  @override
+  RenderFlex createRenderObject(BuildContext context) {
+    final row = _SegmentFlex();
+    updateRenderObject(context, row);
+    return row;
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, _SegmentFlex renderObject) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.update(position, thumb);
+  }
+}
+
+class _SegmentFlex extends RenderFlex {
+  double _position = -1;
+  BoxDecoration? _thumb;
+  BoxPainter? _painter;
+
+  void update(double position, BoxDecoration thumb) {
+    if (_position == position && _thumb == thumb) return;
+    if (_thumb != thumb) {
+      _painter?.dispose();
+      _painter = thumb.createBoxPainter();
+      _thumb = thumb;
+    }
+    _position = position;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_position >= 0 && _position <= childCount - 1) {
+      Rect bounds(RenderBox child) => (child.parentData! as FlexParentData).offset & child.size;
+      var child = firstChild!;
+      for (var i = 0; i < _position.floor(); i++) {
+        child = childAfter(child)!;
+      }
+      final rect = Rect.lerp(bounds(child), bounds(childAfter(child) ?? child), _position % 1)!;
+      _painter!.paint(context.canvas, offset + rect.topLeft, ImageConfiguration(size: rect.size));
+    }
+    super.paint(context, offset);
+  }
+
+  @override
+  void dispose() {
+    _painter?.dispose();
+    super.dispose();
+  }
+}
+
+/// Clip a full-sized pane as it enters or leaves. Its controls never need to
+/// lay out at a fraction of their minimum width.
+class PaneReveal extends StatelessWidget {
+  const PaneReveal({super.key, required this.visible, required this.child, this.leading = false});
+  final bool visible, leading;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: visible ? 1.0 : 0.0),
+    duration: PrismMotion.duration(context, PrismMotion.sidebar),
+    curve: PrismMotion.sidebarCurve,
+    child: child,
+    builder: (context, progress, child) {
+      if (!visible && progress == 0) return const SizedBox.shrink();
+      return ClipRect(
+        clipBehavior: progress == 1 ? Clip.none : Clip.hardEdge,
+        child: Align(
+          alignment: leading ? Alignment.centerRight : Alignment.centerLeft,
+          widthFactor: progress,
+          child: IgnorePointer(ignoring: !visible, child: child),
+        ),
+      );
+    },
+  );
+}
+
+/// A temporary side pane stays mounted through its exit. The transparent
+/// portion and the dismissed drawer never intercept the workspace.
+class OverlayPane extends StatelessWidget {
+  const OverlayPane({
+    super.key,
+    required this.open,
+    required this.onDismiss,
+    required this.width,
+    required this.child,
+    this.leading = false,
+  });
+  final bool open, leading;
+  final VoidCallback onDismiss;
+  final double width;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: open ? 1.0 : 0.0),
+    duration: PrismMotion.duration(context, PrismMotion.drawer),
+    curve: PrismMotion.ease,
+    builder: (context, progress, child) {
+      if (progress == 0 && !open) return const SizedBox.shrink();
+      return IgnorePointer(
+        ignoring: !open,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: onDismiss,
+                child: ColoredBox(color: context.prism.ink1.withValues(alpha: .1 * progress)),
+              ),
+            ),
+            Positioned(
+              left: leading ? 0 : null,
+              right: leading ? null : 0,
+              top: 0,
+              bottom: 0,
+              width: width,
+              child: FractionalTranslation(
+                translation: Offset(leading ? progress - 1 : 1 - progress, 0),
+                child: child,
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+    child: child,
+  );
 }
 
 class WorkspacePane extends StatelessWidget {
@@ -495,15 +653,39 @@ class _WindowControlsState extends ConsumerState<WindowControls> {
   }
 }
 
+/// Local-only profiles still get a quiet elastic return, with no network
+/// request. A paired pull uses the same sync controller as the device panel.
+class SyncList extends ConsumerWidget {
+  const SyncList({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!context.handset) return child;
+    final paired = ref.watch(statusProvider.select((value) => value.valueOrNull?.paired == true));
+    return PrismPullRefresh(
+      onRefresh: paired ? () => attempt(context, ref.read(syncEngineProvider).refresh) : null,
+      child: child,
+    );
+  }
+}
+
 class NoticeView extends StatelessWidget {
-  const NoticeView(this.title, {super.key, this.detail, this.action, this.icon});
+  const NoticeView(
+    this.title, {
+    super.key,
+    this.detail,
+    this.action,
+    this.icon,
+    this.pullable = false,
+  });
+  final bool pullable;
   final String title;
   final String? detail;
   final Widget? action, icon;
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      primary: false,
+  Widget build(BuildContext context) {
+    final content = Padding(
       padding: const EdgeInsets.all(18),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -520,8 +702,17 @@ class NoticeView extends StatelessWidget {
           ?action,
         ],
       ),
-    ),
-  );
+    );
+    if (pullable && context.handset) {
+      return CustomScrollView(
+        primary: false,
+        physics: const AlwaysScrollableScrollPhysics(),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [SliverFillRemaining(hasScrollBody: false, child: Center(child: content))],
+      );
+    }
+    return Center(child: SingleChildScrollView(primary: false, child: content));
+  }
 }
 
 Future<T?> sheetDialog<T>(BuildContext context, Widget child, {double width = 434}) =>
@@ -530,7 +721,9 @@ Future<T?> sheetDialog<T>(BuildContext context, Widget child, {double width = 43
       barrierDismissible: true,
       barrierLabel: '关闭',
       barrierColor: context.prism.ink1.withValues(alpha: context.prism.isDark ? .10 : .14),
-      transitionDuration: PrismMotion.duration(context, const Duration(milliseconds: 140)),
+      transitionDuration: PrismMotion.duration(context, PrismMotion.dialog),
+      transitionBuilder: (context, animation, _, child) =>
+          PrismMotion.dialogTransition(context, animation, child),
       pageBuilder: (context, _, _) => Dialog(
         insetPadding: const EdgeInsets.all(16),
         elevation: 0,

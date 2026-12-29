@@ -39,12 +39,14 @@ class NotesScreen extends ConsumerWidget {
             hit: hit,
             third: ask && context.wide,
           );
-    if (context.narrow && !ask) return selected == null ? list : reading;
+    if (context.narrow && selected == null) return list;
     final main = Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!context.narrow) ...[
-          SizedBox(
+          AnimatedContainer(
+            duration: PrismMotion.duration(context, PrismMotion.sidebar),
+            curve: PrismMotion.sidebarCurve,
             width: ask || !context.wide
                 ? 276
                 : context.screenWidth >= 1440
@@ -55,33 +57,32 @@ class NotesScreen extends ConsumerWidget {
           const SizedBox(width: 7),
         ],
         Expanded(child: reading),
-        if (ask && context.wide) ...[
-          const SizedBox(width: 7),
-          SizedBox(
-            width: (context.screenWidth * .226).clamp(264.0, 312.0),
-            child: AskPane(id: selected),
+        if (context.wide && selected != null)
+          PaneReveal(
+            visible: ask,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 7),
+              child: SizedBox(
+                width: (context.screenWidth * .226).clamp(264.0, 312.0),
+                child: AskPane(id: selected),
+              ),
+            ),
           ),
-        ],
       ],
     );
-    if (!ask || context.wide) return main;
+    if (context.wide || selected == null) return main;
     return Stack(
       children: [
         main,
         Positioned.fill(
-          child: GestureDetector(
-            onTap: () => context.go(notePath(selected)),
-            child: ColoredBox(color: context.prism.ink1.withValues(alpha: .1)),
-          ),
-        ),
-        Positioned(
-          right: 0,
-          top: 0,
-          bottom: 0,
-          width: context.handset ? context.screenWidth : math.min(370, context.screenWidth - 94),
-          child: ColoredBox(
-            color: context.prism.pane,
-            child: AskPane(id: selected),
+          child: OverlayPane(
+            open: ask,
+            onDismiss: () => context.go(notePath(selected)),
+            width: context.handset ? context.screenWidth : math.min(370, context.screenWidth - 94),
+            child: ColoredBox(
+              color: context.prism.pane,
+              child: AskPane(id: selected),
+            ),
           ),
         ),
       ],
@@ -311,6 +312,7 @@ class _NoteListState extends ConsumerState<NoteList> {
     final content = rows.isEmpty
         ? NoticeView(
             empty,
+            pullable: true,
             action: state.error != null
                 ? PrismButton(
                     label: '重试',
@@ -321,6 +323,8 @@ class _NoteListState extends ConsumerState<NoteList> {
           )
         : ListView.builder(
             controller: _scroll,
+            physics: mobile ? const AlwaysScrollableScrollPhysics() : null,
+            keyboardDismissBehavior: mobile ? ScrollViewKeyboardDismissBehavior.onDrag : null,
             padding: EdgeInsets.fromLTRB(mobile ? 13 : 8, 6, mobile ? 13 : 8, 16),
             itemCount: rows.length + (state.more ? 1 : 0),
             itemBuilder: (context, index) {
@@ -368,7 +372,7 @@ class _NoteListState extends ConsumerState<NoteList> {
               constraints: BoxConstraints(maxHeight: box.maxHeight * .7),
               child: SingleChildScrollView(primary: false, child: header),
             ),
-            Expanded(child: content),
+            Expanded(child: SyncList(child: content)),
           ],
         ),
       ),

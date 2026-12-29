@@ -7,9 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
-- Settings now offers quiet daily update checks, an optional HTTPS mirror, release notes and resumable downloads verified with SHA-256.
-- Windows can install a smaller delta when available, fall back to the full installer and restore the previous application files after a failed start. Android verifies the package, version and installed signing certificate before opening the system installer.
-- GitHub Actions verifies changes and publishes tag-based Windows and Android releases with a release manifest and checksums.
+- Quiet daily in-app OTA update checks in Settings with an optional HTTPS mirror, release notes, and resumable SHA-256 verified downloads.
+- Windows incremental file-level delta updates with automatic fallback to the full installer, guarded exit, and boot-crash rollback; Android pre-install validation of package ID, version code, and signing certificate via scoped `FileProvider`.
+- GitHub Actions CI (`ci.yml`) and tag-driven release pipeline (`release.yml`) publishing signed Windows/Android releases, file-level deltas, `release-manifest.json`, and `SHA256SUMS`.
+- Android floating dock icons, horizontal dock drag-scrubbing, directional tab & detail page transitions, interactive swipe-back gestures, finger-following swipe-to-dismiss sheets (VoiceSheet and HistoryDrawer), and pull-to-sync on Today and Notes.
+
+### Fixed
+- Eliminated Windows sidebar navigation icon and label flicker by keeping nav elements mounted with stable keys and smooth selection/hover continuity.
+- Refined desktop transition rhythm across workspace panes, keyboard command highlights, dialogs, narrow overlay sidebar, Today focus mode, and the Notes assistant pane while respecting reduced motion.
 
 ## [2.0.0] - 2026-12-29
 

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kPrimaryButton, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:prism_client/design_system/prism_icons.dart';
@@ -23,6 +24,7 @@ class PrismPressable extends StatefulWidget {
     this.expanded,
     this.focusNode,
     this.touchTarget = true,
+    this.pressScale = 1,
   });
 
   final VoidCallback? onPressed;
@@ -34,6 +36,7 @@ class PrismPressable extends StatefulWidget {
   final bool? expanded;
   final FocusNode? focusNode;
   final bool touchTarget;
+  final double pressScale;
 
   @override
   State<PrismPressable> createState() => _PrismPressableState();
@@ -43,6 +46,12 @@ class _PrismPressableState extends State<PrismPressable> {
   bool _hover = false;
   bool _press = false;
   bool _focus = false;
+  Offset? _down;
+
+  void _release() {
+    _down = null;
+    if (_press) setState(() => _press = false);
+  }
 
   @override
   void didUpdateWidget(PrismPressable oldWidget) {
@@ -114,11 +123,42 @@ class _PrismPressableState extends State<PrismPressable> {
         child: GestureDetector(
           excludeFromSemantics: true,
           behavior: HitTestBehavior.opaque,
-          onTapDown: enabled ? (_) => setState(() => _press = true) : null,
-          onTapUp: enabled ? (_) => setState(() => _press = false) : null,
-          onTapCancel: enabled ? () => setState(() => _press = false) : null,
+          onTapDown: enabled && widget.pressScale == 1
+              ? (_) => setState(() => _press = true)
+              : null,
+          onTapUp: enabled ? (_) => _release() : null,
+          onTapCancel: enabled ? _release : null,
           onTap: widget.onPressed,
-          child: child,
+          child: widget.pressScale == 1
+              ? child
+              : Listener(
+                  behavior: HitTestBehavior.opaque,
+                  // onTapDown alone waits for the tap deadline. Reflect contact
+                  // immediately without claiming a surrounding list's drag.
+                  onPointerDown: enabled
+                      ? (event) {
+                          if (event.buttons != kPrimaryButton) return;
+                          _down = event.position;
+                          setState(() => _press = true);
+                        }
+                      : null,
+                  onPointerMove: (event) {
+                    if (_down != null && (event.position - _down!).distance > kTouchSlop) {
+                      _release();
+                    }
+                  },
+                  onPointerCancel: (_) => _release(),
+                  onPointerUp: (_) => _release(),
+                  child: AnimatedScale(
+                    scale: _press ? widget.pressScale : 1,
+                    duration: PrismMotion.duration(
+                      context,
+                      _press ? PrismMotion.press : PrismMotion.hover,
+                    ),
+                    curve: PrismMotion.ease,
+                    child: child,
+                  ),
+                ),
         ),
       ),
     );
@@ -171,12 +211,12 @@ class PrismButton extends StatelessWidget {
         : PrismGeometry.button;
     final button = PrismPressable(
       onPressed: onPressed,
+      pressScale: .985,
       focusNode: focusNode,
       radius: radius,
       selected: selected,
       builder: (context, state) {
-        final hovered = state == PrismInteraction.hovered;
-        final pressed = state == PrismInteraction.pressed;
+        final hovered = state == PrismInteraction.hovered || state == PrismInteraction.pressed;
         final disabled = state == PrismInteraction.disabled;
         final (base, fg, stroke) = switch (style) {
           PrismButtonStyle.primary => (t.primary, t.onPrimary, null),
@@ -191,23 +231,8 @@ class PrismButton extends StatelessWidget {
           PrismButtonStyle.voice => (t.subtle, t.ink1, t.line2),
         };
         final fill = style == PrismButtonStyle.primary
-            ? Color.lerp(
-                base,
-                fg,
-                pressed
-                    ? .22
-                    : hovered
-                    ? .12
-                    : 0,
-              )!
-            : Color.alphaBlend(
-                pressed
-                    ? t.line
-                    : hovered
-                    ? t.hover
-                    : Colors.transparent,
-                base,
-              );
+            ? Color.lerp(base, fg, hovered ? .12 : 0)!
+            : Color.alphaBlend(hovered ? t.hover : Colors.transparent, base);
         return AnimatedOpacity(
           opacity: disabled ? .48 : 1,
           duration: PrismMotion.duration(context, PrismMotion.hover),
@@ -294,6 +319,7 @@ class PrismIconButton extends StatelessWidget {
       excludeFromSemantics: true,
       child: PrismPressable(
         onPressed: onPressed,
+        pressScale: .985,
         label: label,
         focusNode: focusNode,
         builder: (context, state) => AnimatedContainer(
@@ -303,8 +329,7 @@ class PrismIconButton extends StatelessWidget {
           height: 28,
           decoration: BoxDecoration(
             color: switch (state) {
-              PrismInteraction.hovered => t.hover,
-              PrismInteraction.pressed => t.line,
+              PrismInteraction.hovered || PrismInteraction.pressed => t.hover,
               _ => Colors.transparent,
             },
             borderRadius: BorderRadius.circular(PrismGeometry.button),

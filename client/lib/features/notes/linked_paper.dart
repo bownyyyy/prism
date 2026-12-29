@@ -101,6 +101,7 @@ class _LinkedPaperState extends ConsumerState<LinkedPaper> {
       ),
       child: SingleChildScrollView(
         key: const ValueKey('paper-scroll'),
+        keyboardDismissBehavior: context.handset ? ScrollViewKeyboardDismissBehavior.onDrag : null,
         primary: false,
         padding: EdgeInsets.symmetric(horizontal: context.narrow ? 19 : 32, vertical: 24),
         child: Center(

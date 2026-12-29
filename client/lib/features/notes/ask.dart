@@ -59,6 +59,9 @@ class AskPane extends ConsumerWidget {
                   child: Align(
                     alignment: Alignment.topCenter,
                     child: ListView(
+                      keyboardDismissBehavior: context.handset
+                          ? ScrollViewKeyboardDismissBehavior.onDrag
+                          : null,
                       shrinkWrap: true,
                       reverse: true,
                       padding: const EdgeInsets.all(14),

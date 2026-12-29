@@ -41,6 +41,20 @@ String settingsPath(int index) => switch (index) {
 };
 
 extension ShellRoutes on Uri {
+  int get tabIndex =>
+      destinations.indexWhere((d) => selected(d.path) || d.path == '/notes' && collectionArea);
+
+  bool get detail => path.startsWith('/notes/') || collectionArea || path == '/settings';
+
+  bool isChildOf(Uri parent) =>
+      path == '/settings' && parent.path != path ||
+      parent.path == '/notes' && (path.startsWith('/notes/') || path == '/collections') ||
+      parent.path == '/collections' && collectionArea && path != parent.path ||
+      path == '/extensions' &&
+          parent.path == path &&
+          queryParameters.containsKey('id') &&
+          !parent.queryParameters.containsKey('id');
+
   List<String> get graphTrail =>
       queryParameters['trail']?.split(',').where((s) => s.isNotEmpty).toList() ?? const [];
   String get previousGraph {
@@ -82,12 +96,19 @@ void dismissEditor() {
 
 void navigate(BuildContext context, WidgetRef ref, String path) {
   final current = GoRouterState.of(context).uri;
-  if (Uri.parse(path).path == '/settings' && current.path != '/settings') {
+  final target = Uri.parse(path);
+  if (target.path == '/settings' && current.path != '/settings') {
     ref.read(returnPathProvider.notifier).state = current.toString();
   }
   ref.read(overlayRailProvider.notifier).state = false;
   dismissEditor();
-  context.go(path);
+  if (context.handset && target.isChildOf(current)) {
+    // A live parent lets the system back gesture and the in-app swipe
+    // reveal the same scroll position, without rebuilding a second list.
+    unawaited(context.push<void>(path));
+  } else {
+    context.go(path);
+  }
 }
 
 void toggleRail(BuildContext context, WidgetRef ref) {

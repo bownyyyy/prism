@@ -151,7 +151,7 @@ class AssistantPane extends ConsumerWidget {
                         child: const SingleChildScrollView(primary: false, child: NeedBanner()),
                       ),
                     ),
-                  const Expanded(child: _StreamBody()),
+                  const Expanded(child: SyncList(child: _StreamBody())),
                   ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: math.max(0, room * (tight ? .86 : .63))),
                     child: SingleChildScrollView(
@@ -231,12 +231,14 @@ class _StreamBodyState extends ConsumerState<_StreamBody> {
       if (data.hasError) {
         return NoticeView(
           '暂时无法读取对话',
+          pullable: true,
           action: PrismButton(label: '重试', onPressed: ref.read(todayProvider.notifier).refresh),
         );
       }
       if (data.isLoading) return const SizedBox.shrink();
       return NoticeView(
         '主对话',
+        pullable: true,
         detail: '可以直接写下笔记，也可以发给助手。',
         icon: const PrismLogo(width: 23),
         action: mobile
@@ -261,6 +263,8 @@ class _StreamBodyState extends ConsumerState<_StreamBody> {
         },
         child: SingleChildScrollView(
           controller: _scroll,
+          physics: mobile ? const AlwaysScrollableScrollPhysics() : null,
+          keyboardDismissBehavior: mobile ? ScrollViewKeyboardDismissBehavior.onDrag : null,
           padding: mobile
               ? const EdgeInsets.fromLTRB(14, 6, 14, 12)
               : const EdgeInsets.fromLTRB(24, 18, 24, 12),

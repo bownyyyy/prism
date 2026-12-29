@@ -26,14 +26,18 @@ import 'package:prism_client/features/today/today.dart';
 import 'package:prism_client/platform/client_host.dart';
 import 'package:prism_client/platform/window_bridge.dart';
 import 'package:prism_client/shell/adaptive_shell.dart';
+import 'package:prism_client/shell/page_motion.dart';
 import 'package:prism_client/state/session.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final path = ref.watch(initialPathProvider);
+  final motion = PrismPageMotion();
+  // Native capture and share events consult the visible URI, including a
+  // handset detail pushed above its parent.
+  GoRouter.optionURLReflectsImperativeAPIs = true;
   GoRoute route(String path, Widget Function(GoRouterState state) build, {String? key}) => GoRoute(
     path: path,
-    pageBuilder: (context, state) =>
-        NoTransitionPage<void>(key: ValueKey(key ?? path), child: build(state)),
+    pageBuilder: (context, state) => motion.page(context, state, key ?? path, build(state)),
   );
   final router = GoRouter(
     initialLocation: path,
@@ -42,6 +46,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/', redirect: (_, _) => '/today'),
       ShellRoute(
+        observers: [motion],
         pageBuilder: (context, state, child) => NoTransitionPage<void>(
           key: const ValueKey('shell'),
           child: AdaptiveShell(uri: state.uri, child: child),

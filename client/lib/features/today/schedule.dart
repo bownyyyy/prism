@@ -287,15 +287,28 @@ class _SchedulePaneState extends ConsumerState<SchedulePane> {
                 else
                   Expanded(
                     child: LayoutBuilder(
-                      builder: (context, box) =>
-                          SingleChildScrollView(primary: false, child: timeline(box.maxHeight)),
+                      builder: (context, box) => SyncList(
+                        child: SingleChildScrollView(
+                          primary: false,
+                          physics: context.handset ? const AlwaysScrollableScrollPhysics() : null,
+                          child: timeline(box.maxHeight),
+                        ),
+                      ),
                     ),
                   ),
                 ?bottom,
               ],
             ),
           );
-          return short ? SingleChildScrollView(primary: false, child: content) : content;
+          return short
+              ? SyncList(
+                  child: SingleChildScrollView(
+                    primary: false,
+                    physics: context.handset ? const AlwaysScrollableScrollPhysics() : null,
+                    child: content,
+                  ),
+                )
+              : content;
         },
       ),
     );
@@ -322,13 +335,14 @@ class _ScheduleCard extends ConsumerWidget {
           };
     void open() => unawaited(editSchedule(context, item: item, reminder: reminder));
     Future<void> complete(bool value) async {
-      await attempt(
+      final mobile = context.handset;
+      final saved = await attempt(
         context,
         () => ref
             .read(libraryProvider)
             .save(Edit('action', {'done': value}, id: item.id, expected: item.v)),
       );
-      if (context.mounted && context.handset) await HapticFeedback.selectionClick();
+      if (saved != null && mobile) await HapticFeedback.lightImpact();
     }
 
     return GestureDetector(
