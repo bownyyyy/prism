@@ -30,12 +30,14 @@ Future<void> createChat(BuildContext context, WidgetRef ref, ValueChanged<String
 Future<void> conversationMenu(
   BuildContext context,
   WidgetRef ref,
-  ConversationObject chat, {
+  ConversationObject? chat, {
   required VoidCallback onRemoved,
+  List<PrismActionItem> extra = const [],
   Offset? at,
 }) async {
-  if (chat.id == PrismConstants.mainConversationId) return;
-  final box = context.findRenderObject()! as RenderBox;
+  if (chat == null || chat.id == PrismConstants.mainConversationId) {
+    return showPrismActionSheet(context, actions: extra, anchor: at);
+  }
   final library = ref.read(libraryProvider);
   Future<void> update({String? title, String? status, bool? pinned}) async {
     final saved = await attempt(
@@ -47,35 +49,56 @@ Future<void> conversationMenu(
     if (context.mounted && saved != null && status != null) onRemoved();
   }
 
-  await contextMenu(context, at ?? box.localToGlobal(box.size.bottomRight(Offset.zero)), {
-    '重命名': () async {
-      final title = await sheetDialog<String>(
-        context,
-        TextPrompt('重命名', initial: chat.title, hint: '对话标题'),
-      );
-      if (context.mounted && title != null) await update(title: title);
-    },
-    chat.pinned ? '取消置顶' : '置顶': () => unawaited(update(pinned: !chat.pinned)),
-    chat.archived ? '恢复' : '归档': () =>
-        unawaited(update(status: chat.archived ? 'active' : 'archived')),
-    '彻底删除': () async {
-      if (!await confirmChoice(
+  await showPrismActionSheet(
+    context,
+    anchor: at,
+    actions: [
+      ...extra,
+      PrismActionItem(
+        label: '重命名',
+        icon: PrismIcons.edit,
+        onTap: () async {
+          final title = await showPrismModalSheet<String>(
             context,
-            '彻底删除这段对话？',
-            '“${conversationTitle(chat)}”的消息和关联任务将一并删除，无法恢复。已存入个人笔记的内容会保留。',
-            '彻底删除',
-          ) ||
-          !context.mounted) {
-        return;
-      }
-      try {
-        await library.request(Erase(chat.id, expected: chat.v));
-        if (context.mounted) onRemoved();
-      } catch (e) {
-        if (context.mounted) notice(context, failureText(e));
-      }
-    },
-  });
+            TextPrompt('重命名', initial: chat.title, hint: '对话标题'),
+          );
+          if (context.mounted && title != null) await update(title: title);
+        },
+      ),
+      PrismActionItem(
+        label: chat.pinned ? '取消置顶' : '置顶',
+        icon: PrismIcons.pin,
+        onTap: () => update(pinned: !chat.pinned),
+      ),
+      PrismActionItem(
+        label: chat.archived ? '恢复' : '归档',
+        icon: chat.archived ? PrismIcons.restore : PrismIcons.archive,
+        onTap: () => update(status: chat.archived ? 'active' : 'archived'),
+      ),
+      PrismActionItem(
+        label: '彻底删除',
+        icon: PrismIcons.trash,
+        destructive: true,
+        onTap: () async {
+          if (!await confirmChoice(
+                context,
+                '彻底删除这段对话？',
+                '“${conversationTitle(chat)}”的消息和关联任务将一并删除，无法恢复。已存入的笔记会保留。',
+                '彻底删除',
+              ) ||
+              !context.mounted) {
+            return;
+          }
+          try {
+            await library.request(Erase(chat.id, expected: chat.v));
+            if (context.mounted) onRemoved();
+          } catch (e) {
+            if (context.mounted) notice(context, failureText(e));
+          }
+        },
+      ),
+    ],
+  );
 }
 
 class ConversationActions extends ConsumerWidget {
@@ -101,12 +124,12 @@ class ConversationList extends ConsumerStatefulWidget {
     required this.open,
     this.selectedId,
     this.onRemoved,
-    this.history = false,
+    this.inSheet = false,
   });
   final ValueChanged<ConversationSummary> open;
   final String? selectedId;
   final ValueChanged<String>? onRemoved;
-  final bool history;
+  final bool inSheet;
 
   @override
   ConsumerState<ConversationList> createState() => _ConversationListState();
@@ -142,22 +165,11 @@ class _ConversationListState extends ConsumerState<ConversationList> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 10,
           children: [
-            Field(
+            PrismSearchBar(
               key: const ValueKey('chat-search'),
               controller: _search,
-              leading: PrismIcon(PrismIcons.search, color: t.ink3),
               hint: '搜索对话与消息',
               onChanged: _change,
-              end: _query.isEmpty
-                  ? null
-                  : PrismIconButton(
-                      icon: PrismIcons.close,
-                      label: '清除搜索',
-                      onPressed: () {
-                        _search.clear();
-                        _change('');
-                      },
-                    ),
             ),
             Segments(
               items: const ['活跃', '已归档'],
@@ -177,7 +189,7 @@ class _ConversationListState extends ConsumerState<ConversationList> {
               constraints: BoxConstraints(maxHeight: box.maxHeight * .52),
               child: SingleChildScrollView(
                 primary: false,
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                padding: EdgeInsets.symmetric(horizontal: widget.inSheet ? 0 : 16, vertical: 10),
                 child: tools,
               ),
             ),
@@ -203,7 +215,12 @@ class _ConversationListState extends ConsumerState<ConversationList> {
                   : ListView.builder(
                       key: ValueKey((_query, _archived)),
                       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 18),
+                      padding: EdgeInsets.fromLTRB(
+                        widget.inSheet ? 0 : 6,
+                        0,
+                        widget.inSheet ? 0 : 6,
+                        18,
+                      ),
                       itemCount: rows.length + (rows.length == _limit && _limit < 1000 ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index == rows.length) {
@@ -222,8 +239,8 @@ class _ConversationListState extends ConsumerState<ConversationList> {
                           conversationMenu(context, ref, chat, onRemoved: removed, at: p),
                         );
                         return GestureDetector(
-                          onSecondaryTapDown: widget.history ? null : (e) => menu(e.globalPosition),
-                          onLongPressStart: widget.history ? null : (e) => menu(e.globalPosition),
+                          onSecondaryTapDown: (e) => menu(e.globalPosition),
+                          onLongPressStart: (e) => menu(e.globalPosition),
                           child: HoverTile(
                             key: ValueKey('conversation-${row.id}'),
                             active: widget.selectedId == row.id,
@@ -237,10 +254,14 @@ class _ConversationListState extends ConsumerState<ConversationList> {
                                   spacing: 5,
                                   children: [
                                     if (row.pinned)
-                                      label('置顶', color: t.accentInk, size: PrismSize.badge),
+                                      PrismIcon(
+                                        PrismIcons.pin,
+                                        size: PrismIcon.small,
+                                        color: t.accentInk,
+                                        semanticLabel: '已置顶',
+                                      ),
                                     Expanded(child: label(conversationTitle(chat), strong: true)),
-                                    if (!widget.history)
-                                      ConversationActions(chat, onRemoved: removed),
+                                    ConversationActions(chat, onRemoved: removed),
                                   ],
                                 ),
                                 if (preview.isNotEmpty)

@@ -5,24 +5,19 @@ import 'package:prism_client/core/ids.dart';
 import 'package:prism_client/data/db/local_store.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/assistant.dart';
+import 'package:prism_client/features/assistant/date_time_button.dart';
 import 'package:prism_client/features/assistant/labels.dart';
 import 'package:prism_client/features/shared/linked_objects.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
 
 const _frequencies = {'once': '仅一次', 'daily': '每天', 'weekly': '每周'};
-String _time(DateTime value) => '${isoDate(value)} ${PrismClock.hhmm(value)}';
-DateTime? parseLocalMinute(String input) {
-  final s = input.trim();
-  final stamp = DateTime.tryParse(s);
-  return stamp != null && _time(stamp) == s ? stamp : null;
-}
 
 class AutomationList extends StatelessWidget {
   const AutomationList(this.items, {super.key});
   final List<AutomationObject> items;
   @override
-  Widget build(BuildContext context) => CardFrame(
+  Widget build(BuildContext context) => PrismCard(
     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -34,16 +29,16 @@ class AutomationList extends StatelessWidget {
           spacing: 6,
           runSpacing: 4,
           children: [
-            Text('持续自动化', style: PrismTypography.cardTitle),
+            Text('定时任务', style: PrismTypography.cardTitle),
             PrismButton(
               label: '添加定时任务',
               style: PrismButtonStyle.ghost,
               leading: PrismIcons.plus,
-              onPressed: () => sheetDialog<void>(context, const _AutomationEdit(null)),
+              onPressed: () => showPrismModalSheet<void>(context, const _AutomationEdit(null)),
             ),
           ],
         ),
-        if (items.isEmpty) label('还没有定时任务。', color: context.prism.ink2),
+        if (items.isEmpty) label('暂无定时任务', color: context.prism.ink2),
         for (final item in items) _AutomationTile(item, key: ValueKey('automation-${item.id}')),
       ],
     ),
@@ -62,8 +57,7 @@ class _AutomationTileState extends ConsumerState<_AutomationTile> {
   Future<void> _toggle(bool enabled, {bool stop = false}) async {
     final a = widget.item;
     if (_busy) return;
-    if (stop &&
-        (!await confirmChoice(context, '停止自动化？', '停止后将不再按期执行，历史活动仍会保留。', '确认停止') || !mounted)) {
+    if (stop && (!await confirmChoice(context, '停止定时任务？', '已完成的记录将保留。', '确认停止') || !mounted)) {
       return;
     }
     setState(() => _busy = true);
@@ -100,9 +94,8 @@ class _AutomationTileState extends ConsumerState<_AutomationTile> {
       _ => at == null ? '每周' : '每周${weekday(at)} ${PrismClock.hhmm(at)}',
     };
     final enabled = a.enabled && a.status != 'disabled';
-    return CardFrame(
+    return PrismCard(
       subtle: true,
-      radius: 9,
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -133,7 +126,9 @@ class _AutomationTileState extends ConsumerState<_AutomationTile> {
                   PrismButton(
                     label: '修改周期',
                     style: PrismButtonStyle.ghost,
-                    onPressed: _busy ? null : () => sheetDialog<void>(context, _AutomationEdit(a)),
+                    onPressed: _busy
+                        ? null
+                        : () => showPrismModalSheet<void>(context, _AutomationEdit(a)),
                   ),
                   PrismButton(
                     label: '停止',
@@ -160,12 +155,14 @@ class _AutomationEdit extends ConsumerStatefulWidget {
 class _AutomationEditState extends ConsumerState<_AutomationEdit> {
   late final _title = TextEditingController(text: widget.item?.title);
   late final _body = TextEditingController(text: widget.item?.text);
-  late final _timeInput = TextEditingController(
-    text: _time(wall(widget.item?.at) ?? ref.read(clockProvider).now.add(const Duration(days: 1))),
-  );
-  late final _expiry = TextEditingController(
-    text: widget.item?.expiresAt == null ? '' : _time(wall(widget.item!.expiresAt)!),
-  );
+  late DateTime _at = wall(widget.item?.at) ?? _tomorrow();
+  late DateTime? _expiry = wall(widget.item?.expiresAt);
+
+  DateTime _tomorrow() {
+    final now = ref.read(clockProvider).now.toLocal();
+    return DateTime(now.year, now.month, now.day + 1, now.hour, now.minute);
+  }
+
   late final _zone = TextEditingController(
     text: widget.item?.zone ?? ref.read(clockProvider).zoneId ?? 'UTC',
   );
@@ -174,7 +171,7 @@ class _AutomationEditState extends ConsumerState<_AutomationEdit> {
   String? _error;
   @override
   void dispose() {
-    for (final c in [_title, _body, _timeInput, _expiry, _zone]) {
+    for (final c in [_title, _body, _zone]) {
       c.dispose();
     }
     super.dispose();
@@ -183,12 +180,10 @@ class _AutomationEditState extends ConsumerState<_AutomationEdit> {
   Future<void> _save() async {
     if (_busy) return;
     final a = widget.item;
-    final at = parseLocalMinute(_timeInput.text), end = parseLocalMinute(_expiry.text);
+    final at = _at, end = _expiry;
     final zone = _zone.text.trim();
-    if (at == null ||
-        _body.text.trim().isEmpty ||
-        _expiry.text.trim().isNotEmpty && (end == null || !end.isAfter(at))) {
-      setState(() => _error = '请填写交代和有效时间。到期时间需晚于第一次执行。');
+    if (_body.text.trim().isEmpty || end != null && !end.isAfter(at)) {
+      setState(() => _error = _body.text.trim().isEmpty ? '请填写任务内容' : '到期时间需晚于首次执行');
       return;
     }
     try {
@@ -251,8 +246,18 @@ class _AutomationEditState extends ConsumerState<_AutomationEdit> {
         minLines: 2,
         lines: 6,
       ),
-      label('第一次执行 · 本机时间', medium: true),
-      Field(key: const ValueKey('automation-at'), controller: _timeInput, hint: '年-月-日 时:分'),
+      AssistantDateTimeButton(
+        key: const ValueKey('automation-at'),
+        title: '首次执行',
+        value: _at,
+        initial: _at,
+        onChanged: _busy
+            ? null
+            : (date) => setState(() {
+                _at = date;
+                _error = null;
+              }),
+      ),
       Wrap(
         spacing: 6,
         runSpacing: 4,
@@ -265,10 +270,39 @@ class _AutomationEditState extends ConsumerState<_AutomationEdit> {
             ),
         ],
       ),
-      label('按此时区重复', medium: true),
-      Field(controller: _zone, hint: '例如 Asia/Shanghai'),
-      label('到期时间 · 本机时间（选填）', medium: true, lines: null),
-      Field(controller: _expiry, hint: '年-月-日 时:分'),
+      if (_repeat != 'once') ...[
+        label('重复时区', medium: true),
+        Field(controller: _zone, hint: '例如 Asia/Shanghai'),
+      ],
+      Row(
+        children: [
+          Expanded(
+            child: AssistantDateTimeButton(
+              key: const ValueKey('automation-expiry'),
+              title: _expiry == null ? '添加到期时间' : '到期',
+              value: _expiry,
+              initial: _at.add(const Duration(days: 1)),
+              onChanged: _busy
+                  ? null
+                  : (date) => setState(() {
+                      _expiry = date;
+                      _error = null;
+                    }),
+            ),
+          ),
+          if (_expiry != null)
+            PrismIconButton(
+              icon: PrismIcons.close,
+              label: '移除到期时间',
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _expiry = null;
+                      _error = null;
+                    }),
+            ),
+        ],
+      ),
       if (_error != null) label(_error!, lines: null, color: context.prism.sigErr),
       Wrap(
         alignment: WrapAlignment.end,

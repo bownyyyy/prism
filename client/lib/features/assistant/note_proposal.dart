@@ -1,16 +1,13 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_client/data/db/local_store.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/design_system/components/prism_markdown.dart';
-import 'package:prism_client/design_system/components/schedule_proposal.dart';
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/features/assistant/controller.dart';
-import 'package:prism_client/features/notes/writing.dart';
+import 'package:prism_client/features/assistant/date_time_button.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
@@ -45,63 +42,116 @@ Future<bool> requestNoteProposal(
 
 Future<bool> curateMessages(BuildContext context, List<MessageObject> messages) async {
   if (messages.isEmpty) return false;
-  final note = await sheetDialog<RecordObject>(
-    context,
-    _NoteEditor(messages: messages),
-    width: 620,
-  );
+  return _editNote(context, _NoteEditor(messages: messages));
+}
+
+Future<bool> _editNote(BuildContext context, _NoteEditor editor) async {
+  final note = await showPrismModalSheet<RecordObject>(context, editor, desktopWidth: 620);
   if (note != null && context.mounted) notice(context, note.local ? '已存为仅本机笔记' : '已存入个人笔记');
   return note != null;
 }
 
-class NoteProposalCard extends ConsumerWidget {
+class NoteProposalCard extends ConsumerStatefulWidget {
   const NoteProposalCard(this.proposal, {super.key});
   final ArtifactObject proposal;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NoteProposalCard> createState() => _NoteProposalCardState();
+}
+
+class _NoteProposalCardState extends ConsumerState<NoteProposalCard> {
+  bool _busy = false;
+
+  Future<void> _resolve({required bool save}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final proposal = widget.proposal;
+    final library = ref.read(libraryProvider);
+    try {
+      if (save) {
+        await library.request(
+          AdoptNoteProposal(proposal.id, proposal.v, text: proposal.text, just: false),
+        );
+        if (mounted) notice(context, '已存入个人笔记');
+      } else {
+        await library.request(DismissNoteProposal(proposal.id, proposal.v));
+      }
+    } catch (e) {
+      if (mounted) notice(context, failureText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final proposal = widget.proposal;
     if (!proposal.isNoteProposal || proposal.proposalStatus == 'dismissed') {
       return const SizedBox.shrink();
     }
-    final t = context.prism;
     final saved = proposal.proposalStatus == 'adopted';
     final noteId = saved ? ref.watch(adoptedNoteProvider(proposal.id)).valueOrNull : null;
-    return CustomPaint(
-      foregroundPainter: PrismProposalBorder(
-        color: saved ? t.line : t.line2,
-        width: saved ? context.hairline : 1,
-        radius: 12,
-        progress: saved ? 1 : 0,
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: t.elevated, borderRadius: BorderRadius.circular(12)),
-        child: saved
-            ? Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const PrismStatusPill(
-                    label: '已存入个人笔记',
-                    status: PrismStatus.verified,
-                    icon: PrismIcons.check,
+    return PrismCard(
+      child: saved
+          ? Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const PrismStatusPill(
+                  label: '已存入个人笔记',
+                  status: PrismStatus.verified,
+                  icon: PrismIcons.check,
+                ),
+                if (noteId != null)
+                  PrismButton(
+                    label: '查看笔记',
+                    trailing: PrismIcons.chevronRight,
+                    style: PrismButtonStyle.ghost,
+                    onPressed: () => context.go(notePath(noteId)),
                   ),
-                  if (noteId != null)
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                label(proposal.title.trim().isEmpty ? '笔记提案' : proposal.title, strong: true),
+                PrismMarkdown(
+                  text: proposal.text,
+                  mode: PrismMarkdownMode.compact,
+                  previewLines: 3,
+                ),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  children: [
                     PrismButton(
-                      label: '查看笔记 ›',
+                      label: '忽略',
                       style: PrismButtonStyle.ghost,
-                      onPressed: () => context.go(notePath(noteId)),
+                      onPressed: _busy ? null : () => _resolve(save: false),
                     ),
-                ],
-              )
-            : _NoteEditor(key: ValueKey((proposal.id, proposal.v)), proposal: proposal),
-      ),
+                    PrismButton(
+                      label: '编辑并存入',
+                      style: PrismButtonStyle.secondary,
+                      onPressed: _busy
+                          ? null
+                          : () => _editNote(context, _NoteEditor(proposal: proposal)),
+                    ),
+                    PrismButton(
+                      label: '直接存入',
+                      onPressed: _busy ? null : () => _resolve(save: true),
+                    ),
+                  ],
+                ),
+              ],
+            ),
     );
   }
 }
 
 class _NoteEditor extends ConsumerStatefulWidget {
-  const _NoteEditor({super.key, this.proposal, this.messages = const []});
+  const _NoteEditor({this.proposal, this.messages = const []});
   final ArtifactObject? proposal;
   final List<MessageObject> messages;
 
@@ -113,15 +163,12 @@ class _NoteEditorState extends ConsumerState<_NoteEditor> {
   late final _title = TextEditingController(text: widget.proposal?.title);
   late final _text = PrismMarkdownEditingController(
     mode: PrismMarkdownMode.proposal,
-    text: widget.proposal?.text ?? _words(true),
+    text:
+        widget.proposal?.text ??
+        widget.messages.map((m) => m.text.trim()).where((s) => s.isNotEmpty).join('\n\n'),
   );
   late String? _occurred = widget.proposal?.occurred;
-  bool _preview = false, _just = true, _local = false, _busy = false;
-  String _words(bool owner) => widget.messages
-      .where((m) => (m.role == 'user') == owner)
-      .map((m) => m.text.trim())
-      .where((s) => s.isNotEmpty)
-      .join('\n\n');
+  bool _preview = false, _just = false, _local = false, _busy = false;
 
   @override
   void dispose() {
@@ -130,51 +177,39 @@ class _NoteEditorState extends ConsumerState<_NoteEditor> {
     super.dispose();
   }
 
-  Future<void> _date() async {
-    final selected = await sheetDialog<DateTime>(
-      context,
-      RecordDateInput(wall(_occurred) ?? ref.read(clockProvider).now.toLocal(), title: '发生时间'),
-    );
-    if (mounted && selected != null) setState(() => _occurred = selected.toUtc().toIso8601String());
-  }
-
-  Future<void> _submit({bool dismiss = false}) async {
+  Future<void> _submit() async {
     final proposal = widget.proposal;
-    if (_busy || !dismiss && _text.text.trim().isEmpty) return;
+    if (_busy || _text.text.trim().isEmpty) return;
     for (final value in [_text.value, _title.value]) {
       if (value.isComposingRangeValid && !value.composing.isCollapsed) return;
     }
     setState(() => _busy = true);
     final library = ref.read(libraryProvider);
     try {
-      if (dismiss && proposal != null) {
-        await library.request(DismissNoteProposal(proposal.id, proposal.v));
-      } else if (proposal != null) {
-        await library.request(
-          AdoptNoteProposal(
-            proposal.id,
-            proposal.v,
-            title: _title.text,
-            text: _text.text,
-            occurred: _occurred,
-            local: _local,
-            just: _just,
-          ),
-        );
-      } else {
-        final note = await library.request(
-          SaveMessagesAsNote(
-            conversationId: widget.messages.first.conversationId!,
-            messageRefs: [for (final m in widget.messages) m.ref],
-            text: _text.text,
-            title: _title.text,
-            occurred: _occurred,
-            local: _local,
-            just: _just,
-          ),
-        );
-        if (mounted) Navigator.pop(context, note);
-      }
+      final note = proposal != null
+          ? await library.request(
+              AdoptNoteProposal(
+                proposal.id,
+                proposal.v,
+                title: _title.text,
+                text: _text.text,
+                occurred: _occurred,
+                local: _local,
+                just: _just,
+              ),
+            )
+          : await library.request(
+              SaveMessagesAsNote(
+                conversationId: widget.messages.first.conversationId!,
+                messageRefs: [for (final m in widget.messages) m.ref],
+                text: _text.text,
+                title: _title.text,
+                occurred: _occurred,
+                local: _local,
+                just: _just,
+              ),
+            );
+      if (mounted) Navigator.pop(context, note);
     } catch (e) {
       if (mounted) notice(context, failureText(e));
     } finally {
@@ -227,38 +262,24 @@ class _NoteEditorState extends ConsumerState<_NoteEditor> {
             controller: _text,
             lines: 12,
             minLines: 4,
-            hint: '用自己的话记下要点…',
+            hint: '正文',
             active: !_busy,
             style: PrismTypography.chat.copyWith(color: t.ink1),
             onChanged: (_) => setState(() {}),
           ),
-          if (!proposal && _words(false).isNotEmpty)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: PrismButton(
-                label: '插入选中的 AI 回复',
-                style: PrismButtonStyle.ghost,
-                onPressed: _busy
-                    ? null
-                    : () => setState(() {
-                        _text.text = [
-                          if (_text.text.trim().isNotEmpty) _text.text,
-                          _words(false),
-                        ].join('\n\n');
-                      }),
-              ),
-            ),
         ],
         Wrap(
           spacing: 5,
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            PrismButton(
-              label: date == null ? '发生时间' : shortDate(date),
-              leading: PrismIcons.calendar,
-              style: PrismButtonStyle.ghost,
-              onPressed: _busy ? null : _date,
+            AssistantDateTimeButton(
+              title: '发生时间',
+              value: date,
+              initial: ref.read(clockProvider).now.toLocal(),
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() => _occurred = value.toUtc().toIso8601String()),
             ),
             PrismFilterChip(
               label: '仅本机',
@@ -278,11 +299,9 @@ class _NoteEditorState extends ConsumerState<_NoteEditor> {
           runSpacing: 6,
           children: [
             PrismButton(
-              label: proposal ? '忽略' : '取消',
+              label: '取消',
               style: PrismButtonStyle.ghost,
-              onPressed: _busy
-                  ? null
-                  : () => proposal ? unawaited(_submit(dismiss: true)) : Navigator.pop(context),
+              onPressed: _busy ? null : () => Navigator.pop(context),
             ),
             PrismButton(
               label: '存入个人笔记',

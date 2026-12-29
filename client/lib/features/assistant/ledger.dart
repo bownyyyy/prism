@@ -86,14 +86,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
       spacing: 8,
       runSpacing: 10,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 5,
-          children: [
-            Text('活动记录', style: PrismTypography.heading),
-            label('按任务或操作查看修改、依据和可撤销的内容。', color: t.ink2, lines: null),
-          ],
-        ),
+        Text('活动记录', style: PrismTypography.heading),
         SingleChildScrollView(
           primary: false,
           scrollDirection: Axis.horizontal,
@@ -145,7 +138,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     return ListView(
       primary: false,
       padding: mobile
-          ? const EdgeInsets.fromLTRB(13, 0, 13, 16)
+          ? const EdgeInsets.fromLTRB(16, 12, 16, 16)
           : const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       children: [
         header,
@@ -179,7 +172,7 @@ class _Filter extends StatelessWidget {
     style: selected == null ? PrismButtonStyle.secondary : PrismButtonStyle.capsule,
     onPressed: () async {
       final choices = options.toList()..sort();
-      final result = await sheetDialog<String>(
+      final result = await showPrismModalSheet<String>(
         context,
         Builder(
           builder: (c) => Column(
@@ -191,6 +184,7 @@ class _Filter extends StatelessWidget {
               for (final option in ['', ...choices])
                 HoverTile(
                   key: ValueKey('filter-$name-$option'),
+                  touch: true,
                   onTap: () => Navigator.pop(c, option),
                   active: option == (selected ?? ''),
                   padding: const EdgeInsets.all(9),
@@ -241,16 +235,11 @@ class _GroupState extends ConsumerState<_Group> {
     final t = context.prism;
     final changes = items.where((i) => i.eligible).toList();
     final sourceCount = items.expand((i) => i.sources.keys).toSet().length;
-    final usage = items.where((i) => i.event.usage != null).firstOrNull?.event.usage;
     final heading = group.title?.isNotEmpty == true ? group.title! : _summary(item);
     final info = [
       dateTimeText(items.first.event.at, timeOnly: true),
       if (items.length > 1) '${items.length} 步',
       if (event.trigger != null) triggerLabel(event.trigger),
-      if (usage?.model case final String model) model,
-      if (event.author == 'bot' || usage != null) '用量 · ${tokenText(usage)}',
-      if (changes.length == 1 && event.operationId != null && event.operationId!.length < 15)
-        '回执 #${event.operationId}',
       resultLabel(items.first.event.result),
     ];
     final actions = Wrap(
@@ -263,8 +252,9 @@ class _GroupState extends ConsumerState<_Group> {
             key: ValueKey('undo-${group.key}'),
             label: '撤销',
             style: PrismButtonStyle.secondary,
-            onPressed: () =>
-                unawaited(sheetDialog<void>(context, _UndoDialog(changes), width: 490)),
+            onPressed: () => unawaited(
+              showPrismModalSheet<void>(context, _UndoDialog(changes), desktopWidth: 490),
+            ),
           ),
         PrismButton(
           label: _open ? '收起' : '详情',
@@ -295,10 +285,10 @@ class _GroupState extends ConsumerState<_Group> {
           ),
           if (!_open && (changes.length > 1 || sourceCount > 0))
             Container(
-              decoration: context.surface(radius: 7, fill: t.subtle, stroke: Colors.transparent),
+              decoration: context.surface(radius: 7, fill: t.subtle, stroke: t.subtle),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               child: label(
-                sourceCount > 0 ? '引用 $sourceCount 份原件 · 查看依据 ›' : '${changes.length} 项修改 · 查看依据 ›',
+                sourceCount > 0 ? '引用 $sourceCount 份原件' : '${changes.length} 项修改',
                 size: PrismSize.caption,
                 color: t.ink2,
                 lines: null,
@@ -419,6 +409,7 @@ class _Detail extends StatelessWidget {
           ),
           if (e.targetId != null)
             HoverTile(
+              touch: true,
               onTap: path == null ? null : () => context.go(path),
               child: label(
                 '${targetName(item)}${path == null ? '' : ' ›'}',
@@ -445,17 +436,19 @@ class _Detail extends StatelessWidget {
             ),
           for (final source in item.sources.entries)
             HoverTile(
+              touch: true,
               onTap: citationAction(context, source.key, source.value),
               child: label('来源 · ${source.value.title} ›', color: t.ink2, lines: null),
             ),
-          UsageLine(e.usage),
+          if (e.usage != null) UsageLine(e.usage),
           if (item.eligible)
             Align(
               alignment: Alignment.centerRight,
               child: PrismButton(
                 label: '撤销这一步',
                 style: PrismButtonStyle.secondary,
-                onPressed: () => sheetDialog<void>(context, _UndoDialog([item]), width: 490),
+                onPressed: () =>
+                    showPrismModalSheet<void>(context, _UndoDialog([item]), desktopWidth: 490),
               ),
             ),
         ],

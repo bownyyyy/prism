@@ -145,6 +145,13 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
       _text.text = draft.text;
       _ready = true;
     }
+    if (compact && current?.pending == true) {
+      return PrismCard(
+        subtle: true,
+        onTap: widget.onOpen,
+        child: label('待同步', size: PrismSize.caption, color: t.ink2),
+      );
+    }
     final enabled = _ready && !_sending && !stale && !current.pending;
     if (!widget.focus) _focused = false;
     if (enabled && widget.focus && !_focused) {
@@ -173,7 +180,7 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
           ),
         PrismButton(
           key: const ValueKey('work-send'),
-          label: reply ? '发送回答' : '提交改口',
+          label: reply ? '发送回答' : '提交补充',
           trailing: PrismIcons.arrowRight,
           onPressed: enabled && draft.text.trim().isNotEmpty ? _submit : null,
         ),
@@ -186,15 +193,18 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
       children: [
         if (reply) ...[
           label(
-            compact ? '等我回答 · 版本 v${w.v}' : '助手提问',
+            compact ? '待回答' : '助手提问',
             size: PrismSize.caption,
             strong: true,
             color: t.sigNeed,
             lines: null,
           ),
-          if (widget.onOpen != null) HoverTile(onTap: widget.onOpen, child: title) else title,
+          if (widget.onOpen != null)
+            HoverTile(touch: true, onTap: widget.onOpen, child: title)
+          else
+            title,
         ] else
-          Text('改口', style: PrismTypography.section),
+          Text('补充说明', style: PrismTypography.section),
         Field(
           key: ValueKey(reply ? 'reply-field' : 'amend-field'),
           controller: _text,
@@ -208,7 +218,7 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
           style: PrismTypography.input.copyWith(color: t.ink1),
           onChanged: (s) => draft.update({'text': s}),
         ),
-        if (stale || _error != null || draft.error != null)
+        if (stale && current != null || _error != null || draft.error != null)
           label(stale ? '问题已更新，请查看最新' : _error ?? '草稿暂未保存，请重试。', color: t.sigErr, lines: null),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
@@ -222,13 +232,18 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
                     ? '正在提交…'
                     : draft.writing
                     ? '正在保存…'
-                    : '草稿仅保存在本机 · v${w.v}',
+                    : '本机草稿',
                 size: PrismSize.caption,
                 color: t.ink2,
                 lines: null,
               ),
             if (compact && widget.onOpen != null)
-              PrismButton(label: '任务详情 ›', style: PrismButtonStyle.ghost, onPressed: widget.onOpen),
+              PrismButton(
+                label: '任务详情',
+                trailing: PrismIcons.chevronRight,
+                style: PrismButtonStyle.ghost,
+                onPressed: widget.onOpen,
+              ),
             actions,
           ],
         ),
@@ -282,6 +297,7 @@ class _OlderRepliesState extends ConsumerState<OlderReplies> {
           if (older.isNotEmpty)
             HoverTile(
               key: const ValueKey('older-drafts'),
+              touch: true,
               onTap: () => setState(() => _open = !_open),
               child: Row(
                 spacing: 6,
@@ -295,7 +311,7 @@ class _OlderRepliesState extends ConsumerState<OlderReplies> {
           if (_open)
             for (final d in older) ...[
               label(
-                'v${d.version} · ${d.action == 'amend' ? '改口' : '回答'}',
+                d.action == 'amend' ? '补充说明' : '回答',
                 color: t.ink2,
                 size: PrismSize.caption,
                 lines: null,

@@ -1,10 +1,9 @@
-import 'package:go_router/go_router.dart';
-import 'package:prism_client/features/assistant/conversation_list.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
+import 'package:go_router/go_router.dart';
+import 'package:prism_client/features/assistant/conversation_list.dart';
 import 'package:prism_client/shell/interactive_sheet.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
@@ -30,6 +29,8 @@ class HistoryDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.prism;
+    final uri = GoRouter.of(context).routeInformationProvider.value.uri;
+    final selected = uri.path == '/assistant' ? uri.queryParameters['chat'] : null;
     void back() => Navigator.pop(context);
     return CallbackShortcuts(
       bindings: {
@@ -66,7 +67,10 @@ class HistoryDrawer extends StatelessWidget {
                         ),
                         Expanded(
                           child: ConversationList(
-                            history: true,
+                            selectedId: selected,
+                            onRemoved: (id) {
+                              if (id == selected) Navigator.pop(context, '/assistant');
+                            },
                             open: (row) => Navigator.pop(
                               context,
                               chatPath(row.id, message: row.matchedMessageId),

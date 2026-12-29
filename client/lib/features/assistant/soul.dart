@@ -28,9 +28,9 @@ class _SoulScreenState extends ConsumerState<SoulScreen> {
   bool get _retired => _tier == null;
 
   Future<void> _addMemory() async {
-    final text = await sheetDialog<String>(
+    final text = await showPrismModalSheet<String>(
       context,
-      const TextPrompt('添加个人原则/认知', hint: '希望 AI 长期记住什么？', lines: 8, action: '添加'),
+      const TextPrompt('添加记忆', hint: '希望 AI 长期记住什么？', lines: 8, action: '添加'),
     );
     if (text == null || !mounted) return;
     final result = await attempt(
@@ -42,6 +42,20 @@ class _SoulScreenState extends ConsumerState<SoulScreen> {
           ),
     );
     if (mounted && result != null) setState(() => _tier = MemoryTier.core);
+  }
+
+  Future<void> _deleteMemory(MemoryObject m) async {
+    // The tile disappears on deletion. Keep undo on the owning screen.
+    final library = ref.read(libraryProvider);
+    final undo = await attempt(context, () => _deleteWithUndo(library, m));
+    if (!mounted || undo == null) return;
+    final host = context;
+    notice(
+      context,
+      '已删除记忆',
+      actionLabel: '撤销',
+      onAction: () => attempt(host, () => library.request(undo)),
+    );
   }
 
   int _limit = 24;
@@ -69,7 +83,7 @@ class _SoulScreenState extends ConsumerState<SoulScreen> {
                   760.0,
                 ),
               ),
-              child: CardFrame(
+              child: PrismCard(
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -81,9 +95,9 @@ class _SoulScreenState extends ConsumerState<SoulScreen> {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        Text('认知与记忆', style: PrismTypography.cardTitle),
+                        Text('我的记忆', style: PrismTypography.cardTitle),
                         PrismButton(
-                          label: '添加个人原则/认知',
+                          label: '添加记忆',
                           leading: PrismIcons.plus,
                           style: PrismButtonStyle.secondary,
                           onPressed: _addMemory,
@@ -112,16 +126,13 @@ class _SoulScreenState extends ConsumerState<SoulScreen> {
                       ],
                     ),
                     if (data != null && data.memories.isEmpty)
-                      label(
-                        _retired ? '暂无已停用的记忆' : '暂无生效中的记忆',
-                        color: context.prism.ink2,
-                        lines: null,
-                      ),
+                      label(_retired ? '暂无已停用的记忆' : '暂无记忆', color: context.prism.ink2, lines: null),
                     for (final item in data?.memories ?? const <MemoryObject>[])
                       _MemoryTile(
                         item,
                         key: ValueKey(item.id),
                         retired: _retired,
+                        onDelete: () => _deleteMemory(item),
                         citations: data!.citations,
                       ),
                     if (data?.more == true)
@@ -140,7 +151,7 @@ class _SoulScreenState extends ConsumerState<SoulScreen> {
         return SingleChildScrollView(
           primary: false,
           padding: mobile
-              ? const EdgeInsets.fromLTRB(13, 0, 13, 16)
+              ? const EdgeInsets.fromLTRB(16, 12, 16, 16)
               : const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -176,158 +187,39 @@ class _Telemetry extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.prism;
     final state = ref.watch(statusProvider).valueOrNull;
-    final last = ref.watch(lastModelProvider).valueOrNull;
     final ready = state != null && state.online && state.bot;
     final semantic = state?.semantic;
     final disabled =
         policy?.background == false || policy?.disabledTools.contains('search_memory') == true;
     final mode = disabled ? 'disabled' : semantic?.string('state');
-    final status = switch (mode) {
-      'disabled' => '已停用',
-      'indexing' => '索引中',
-      'ready' => '已就绪',
-      'partial' => '部分完成',
-      _ => '暂不可用',
-    };
     final indexed = semantic?.number('ready'), total = semantic?.number('total');
-    final pct = indexed == null || total == null || total <= 0 || mode == 'disabled'
-        ? 0.0
-        : (indexed / total).clamp(0.0, 1.0);
     final name = soul?.name?.trim() ?? '';
-    final cells = [
-      Row(
-        spacing: 12,
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: context.surface(radius: 11, fill: t.pane),
-            child: const Center(child: PrismLogo(width: 21)),
+    return Row(
+      key: const ValueKey('telemetry'),
+      spacing: 8,
+      children: [
+        const PrismLogo(width: 19),
+        Flexible(
+          child: Text(
+            name.isEmpty ? 'Prism' : name,
+            style: PrismTypography.section,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 3,
-              children: [
-                if (name.isEmpty || name == 'Prism')
-                  Text('Prism', style: PrismTypography.mobileBrand)
-                else
-                  Text(name, style: PrismTypography.section),
-                label(
-                  state?.paired == true ? '个人 AI 助手 · 运行于自管服务器' : '个人 AI 助手 · 尚未配对服务器',
-                  size: PrismSize.caption,
-                  color: t.ink2,
-                  lines: null,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 3,
-        children: [
-          label('运行状态与最近模型', size: PrismSize.badge, color: t.ink2, lines: null),
-          Row(
-            spacing: 6,
-            children: [
-              dot(ready ? t.sigOk : t.ink3),
-              Expanded(
-                child: label(
-                  ready
-                      ? 'Codex 已就绪'
-                      : state?.online == true
-                      ? 'Codex 未连接'
-                      : 'Codex 离线',
-                  size: PrismSize.secondary,
-                  medium: true,
-                  lines: null,
-                ),
-              ),
-            ],
-          ),
-          label(
-            last == null ? '暂无运行记录' : '${last.usage!.model} · ${dateTimeText(last.at)}',
-            color: t.ink2,
-            size: PrismSize.caption,
-            lines: null,
-          ),
-        ],
-      ),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 5,
-        children: [
-          label('E1 语义索引 · $status', color: t.ink2, size: PrismSize.badge, lines: null),
-          label(
-            indexed == null || total == null
-                ? '暂无进度'
-                : '已索引 ${groupDigits(indexed)} / ${groupDigits(total)} 篇',
-            size: PrismSize.secondary,
-            medium: true,
-            lines: null,
-          ),
-          Semantics(
-            label: '语义索引进度',
-            value: status,
-            child: Container(
-              height: 4,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(color: t.line2, borderRadius: BorderRadius.circular(999)),
-              child: FractionallySizedBox(
-                alignment: Alignment.centerLeft,
-                widthFactor: pct,
-                child: ColoredBox(key: const ValueKey('e1-progress'), color: t.accent),
-              ),
-            ),
-          ),
-          if ((semantic?.number('partial') ?? 0) > 0)
-            label(
-              '其中 ${semantic!['partial']} 篇仅覆盖部分正文',
+        ),
+        Semantics(label: ready ? '在线' : '未连接', child: dot(ready ? t.sigOk : t.ink3)),
+        if (mode == 'indexing')
+          Flexible(
+            child: label(
+              indexed == null || total == null || total <= 0
+                  ? '索引中'
+                  : '索引中 ${groupDigits(indexed)} / ${groupDigits(total)}',
               size: PrismSize.caption,
               color: t.ink2,
-              lines: null,
+              lines: 2,
             ),
-        ],
-      ),
-    ];
-    return CardFrame(
-      key: const ValueKey('telemetry'),
-      subtle: true,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      child: LayoutBuilder(
-        builder: (context, b) {
-          if (b.maxWidth < 630 * context.scale) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 9,
-              children: [
-                for (final (i, cell) in cells.indexed) ...[
-                  if (i > 0) Divider(color: t.line, height: 1, thickness: context.hairline),
-                  cell,
-                ],
-              ],
-            );
-          }
-          return Row(
-            spacing: 16,
-            children: [
-              for (final (i, cell) in cells.indexed)
-                Expanded(
-                  flex: i == 0 ? 12 : 10,
-                  child: i == 0
-                      ? cell
-                      : Container(
-                          decoration: BoxDecoration(border: Border(left: context.edge)),
-                          padding: const EdgeInsets.only(left: 14),
-                          child: cell,
-                        ),
-                ),
-            ],
-          );
-        },
-      ),
+          ),
+      ],
     );
   }
 }
@@ -413,23 +305,13 @@ class _SoulEditorState extends ConsumerState<_SoulEditor> {
   Widget build(BuildContext context) {
     final t = context.prism;
     final lines = ((widget.height - 225) / (24 * context.scale)).floor().clamp(5, 20);
-    return CardFrame(
+    return PrismCard(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 11,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              Text('相处方式', style: PrismTypography.cardTitle),
-              if (_version > 0) label('版本 v$_version', size: PrismSize.caption, color: t.ink2),
-            ],
-          ),
-          label('设定称呼、语气与回复习惯，不影响访问权限', size: PrismSize.caption, color: t.ink2, lines: null),
+          Text('相处方式', style: PrismTypography.cardTitle),
           Row(
             spacing: 10,
             children: [
@@ -463,6 +345,7 @@ class _SoulEditorState extends ConsumerState<_SoulEditor> {
             children: [
               for (final phrase in ['先给结论', '简短直接', '注明原件日期'])
                 HoverTile(
+                  touch: true,
                   stroke: t.line2,
                   fill: t.pane,
                   radius: 999,
@@ -513,11 +396,45 @@ class _SoulEditorState extends ConsumerState<_SoulEditor> {
   }
 }
 
+Future<DataRequest<Object?>> _deleteWithUndo(Library library, MemoryObject m) async {
+  try {
+    final deleted = await library.request(
+      SoftDeleteObjects([(id: m.id, type: 'memory', expected: m.v)]),
+    );
+    return RestoreDeletedObjects(deleted.undo);
+  } on WorkerFailure catch (error) {
+    // Older stores report stale for memory because it isn't a trash type.
+    // Re-read the visible head and retain both revision checks on that path.
+    if (error.code != FailureCode.stale) rethrow;
+    final current = await library.request(GetObject(m.id));
+    if (current is! MemoryObject || current.v != m.v || current.deferred != null) rethrow;
+    final deleted = await library.save(
+      Edit('memory', const {}, id: m.id, expected: m.v, deleted: true),
+    );
+    return SaveEdits([
+      Edit(
+        'memory',
+        {...current.data, 'ownerLocked': current.ownerLocked},
+        id: m.id,
+        expected: deleted.v,
+        refs: current.refs,
+      ),
+    ]);
+  }
+}
+
 class _MemoryTile extends ConsumerStatefulWidget {
-  const _MemoryTile(this.item, {super.key, required this.retired, required this.citations});
+  const _MemoryTile(
+    this.item, {
+    super.key,
+    required this.retired,
+    required this.citations,
+    required this.onDelete,
+  });
   final MemoryObject item;
   final Map<String, CitedObject> citations;
   final bool retired;
+  final Future<void> Function() onDelete;
   @override
   ConsumerState<_MemoryTile> createState() => _MemoryTileState();
 }
@@ -534,7 +451,7 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
 
   Future<void> _move() async {
     final m = widget.item;
-    final topic = await sheetDialog<String>(
+    final topic = await showPrismModalSheet<String>(
       context,
       TextPrompt('移入专题', initial: m.topic ?? '', hint: '专题名称'),
     );
@@ -564,16 +481,68 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
     }
   }
 
+  Future<void> _menu(BuildContext button) async {
+    final m = widget.item;
+    final retired = widget.retired;
+    // Keep each action bound to the revision visible when the menu opened.
+    VoidCallback checked(VoidCallback action) => () {
+      if (widget.item.v != m.v) {
+        notice(context, '记忆已更新，请重新核对。');
+        return;
+      }
+      action();
+    };
+    await showPrismActionSheet(
+      button,
+      actions: [
+        PrismActionItem(
+          label: m.ownerLocked ? '解锁' : '锁定',
+          icon: PrismIcons.lock,
+          onTap: checked(() => _save({'ownerLocked': !m.ownerLocked})),
+        ),
+        if (!retired && m.tier != MemoryTier.core)
+          PrismActionItem(
+            label: '升为核心',
+            icon: PrismIcons.pin,
+            onTap: checked(() => _save({'tier': 'core', 'status': 'active', 'topic': null})),
+          ),
+        if (!retired)
+          PrismActionItem(label: '移入专题', icon: PrismIcons.folder, onTap: checked(_move)),
+        PrismActionItem(
+          label: '在图谱中查看',
+          icon: PrismIcons.graph,
+          onTap: () => navigate(context, ref, graphPath(m.id)),
+        ),
+        PrismActionItem(
+          label: retired ? '恢复' : '停用',
+          icon: retired ? PrismIcons.restore : PrismIcons.archive,
+          onTap: checked(
+            () => _save({'enabled': retired, 'status': retired ? 'active' : 'archived'}),
+          ),
+        ),
+        PrismActionItem(
+          label: '删除',
+          icon: PrismIcons.trash,
+          destructive: true,
+          onTap: checked(() async {
+            setState(() => _busy = true);
+            await widget.onDelete();
+            if (mounted) setState(() => _busy = false);
+          }),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = widget.item, t = context.prism;
     final sources = {for (final r in m.evidence) r.id: r};
     final basis = m.basis?.list<Json>('basis').map((v) => v.string('id')).nonNulls.toSet() ?? {};
     final summary = m.data['basis'];
-    return CardFrame(
+    return PrismCard(
       key: ValueKey('memory-${m.id}'),
       subtle: true,
-      radius: 9,
       padding: const EdgeInsets.fromLTRB(12, 10, 10, 7),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -616,10 +585,11 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               HoverTile(
+                touch: true,
                 onTap: () => setState(() => _details = !_details),
                 padding: const EdgeInsets.symmetric(vertical: 5),
                 child: label(
-                  '${sources.length} 处来源 · 依据 ${_details ? '收起' : '›'}',
+                  '${sources.length} 处来源',
                   size: PrismSize.caption,
                   color: t.ink2,
                   lines: null,
@@ -635,14 +605,14 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
                       onPressed: () => setState(() => _editing = false),
                     ),
                     PrismButton(
-                      label: '保存纠正',
+                      label: '保存',
                       onPressed: _busy || _text.text.trim().isEmpty
                           ? null
                           : () => _save({'text': _text.text}),
                     ),
                   ] else ...[
                     PrismButton(
-                      label: '纠正',
+                      label: '编辑',
                       style: PrismButtonStyle.ghost,
                       onPressed: _busy
                           ? null
@@ -652,39 +622,13 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
                               _editing = true;
                             }),
                     ),
-                    PrismButton(
-                      label: m.ownerLocked ? '解锁' : '锁定',
-                      style: PrismButtonStyle.ghost,
-                      onPressed: _busy ? null : () => _save({'ownerLocked': !m.ownerLocked}),
-                    ),
-                    if (!widget.retired && m.tier != MemoryTier.topic)
-                      PrismButton(
-                        label: '移入专题',
-                        style: PrismButtonStyle.ghost,
-                        onPressed: _busy ? null : _move,
+                    Builder(
+                      builder: (button) => PrismIconButton(
+                        key: ValueKey('memory-more-${m.id}'),
+                        icon: PrismIcons.more,
+                        label: '更多',
+                        onPressed: _busy ? null : () => _menu(button),
                       ),
-                    if (!widget.retired && m.tier != MemoryTier.core)
-                      PrismButton(
-                        label: '升为核心',
-                        style: PrismButtonStyle.ghost,
-                        onPressed: _busy
-                            ? null
-                            : () => _save({'tier': 'core', 'status': 'active', 'topic': null}),
-                      ),
-                    PrismButton(
-                      label: '在图谱中查看',
-                      style: PrismButtonStyle.ghost,
-                      onPressed: () => navigate(context, ref, graphPath(m.id)),
-                    ),
-                    PrismButton(
-                      label: widget.retired ? '恢复' : '停用',
-                      style: PrismButtonStyle.ghost,
-                      onPressed: _busy
-                          ? null
-                          : () => _save({
-                              'enabled': widget.retired,
-                              'status': widget.retired ? 'active' : 'archived',
-                            }),
                     ),
                   ],
                 ],
@@ -698,12 +642,13 @@ class _MemoryTileState extends ConsumerState<_MemoryTile> {
             if (sources.isEmpty) label('未记录来源', color: t.ink2),
             for (final r in sources.values)
               HoverTile(
+                touch: true,
                 fill: t.pane,
                 stroke: t.line,
                 padding: const EdgeInsets.all(8),
                 onTap: citationAction(context, r.id, widget.citations[r.id]),
                 child: label(
-                  '${basis.contains(r.id) ? '依据' : '来源'} · ${widget.citations[r.id]?.title ?? '不可用'}${r.v == null ? '' : ' · v${r.v}'}',
+                  '${basis.contains(r.id) ? '依据' : '来源'} · ${widget.citations[r.id]?.title ?? '不可用'}',
                   color: t.ink2,
                   size: PrismSize.caption,
                   lines: null,

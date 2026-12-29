@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/data/db/dao_search.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/assistant.dart';
@@ -10,6 +11,7 @@ import 'package:prism_client/features/assistant/controller.dart';
 import 'package:prism_client/features/assistant/conversation_list.dart';
 import 'package:prism_client/features/assistant/message_turn.dart';
 import 'package:prism_client/features/assistant/note_proposal.dart';
+import 'package:prism_client/features/assistant/reply.dart';
 import 'package:prism_client/features/shared/text_prompt.dart';
 import 'package:prism_client/features/today/composer.dart';
 import 'package:prism_client/features/today/proposal.dart';
@@ -28,34 +30,77 @@ class ChatWorkspace extends ConsumerStatefulWidget {
 
 class _ChatWorkspaceState extends ConsumerState<ChatWorkspace> {
   SearchHit? _match;
-  String? _last;
 
   void _open(String id, {SearchHit? hit}) {
     _match = hit;
-    _last = id;
+    ref.read(activeChatProvider.notifier).state = id;
     navigate(context, ref, chatPath(id, message: hit?.type == 'message' ? hit!.id : null));
   }
 
+  Future<void> _switchChat(String id) async {
+    dismissEditor();
+    await showPrismModalSheet<void>(
+      context,
+      Builder(
+        builder: (sheet) {
+          final media = MediaQuery.of(sheet);
+          return SizedBox(
+            height: ((media.size.height - media.viewInsets.bottom) * .78).clamp(220, 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text('切换对话', style: PrismTypography.section)),
+                    PrismButton(
+                      key: const ValueKey('chat-create'),
+                      label: '新建对话',
+                      leading: PrismIcons.plus,
+                      style: PrismButtonStyle.secondary,
+                      onPressed: () {
+                        Navigator.pop(sheet);
+                        unawaited(createChat(context, ref, _open));
+                      },
+                    ),
+                  ],
+                ),
+                Expanded(
+                  child: ConversationList(
+                    inSheet: true,
+                    selectedId: id,
+                    open: (row) {
+                      Navigator.pop(sheet);
+                      _open(row.id, hit: row.match);
+                    },
+                    onRemoved: (removed) {
+                      if (removed == id) {
+                        Navigator.pop(sheet);
+                        _back();
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _back() {
-    setState(() {
-      _match = null;
-      _last = null;
-    });
+    _match = null;
+    ref.invalidate(activeChatProvider);
     navigate(context, ref, '/assistant');
   }
 
   @override
   Widget build(BuildContext context) {
-    final rows = ref
-        .watch(conversationsProvider((query: '', archived: false, limit: 60)))
-        .valueOrNull;
-    // New messages or a pin can reorder the sidebar. Do not silently switch
-    // the composer to a different conversation under the user's hands.
-    if (rows != null && !rows.any((row) => row.id == _last)) _last = rows.firstOrNull?.id;
+    final last = ref.watch(activeChatProvider);
+    final id = widget.conversationId ?? last ?? PrismConstants.mainConversationId;
     return LayoutBuilder(
       builder: (context, box) {
         final split = box.maxWidth >= 720 && !context.narrow && context.scale <= 1.5;
-        final id = widget.conversationId ?? (split ? _last : null);
         void create() => unawaited(createChat(context, ref, _open));
         final sidebar = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -89,22 +134,16 @@ class _ChatWorkspaceState extends ConsumerState<ChatWorkspace> {
             ),
           ],
         );
-        final content = id == null
-            ? NoticeView(
-                '从一段新对话开始',
-                icon: const PrismLogo(width: 24),
-                action: PrismButton(label: '新建对话', onPressed: create),
-              )
-            : ConversationPane(
-                key: ValueKey((id, widget.messageId)),
-                id: id,
-                messageId: widget.messageId,
-                match: _match,
-                back: split ? null : _back,
-                onRemoved: _back,
-                create: create,
-              );
-        if (!split) return id == null ? sidebar : content;
+        final content = ConversationPane(
+          key: ValueKey((id, widget.messageId)),
+          id: id,
+          messageId: widget.messageId,
+          match: _match,
+          switchChat: split ? null : () => _switchChat(id),
+          onRemoved: _back,
+          create: create,
+        );
+        if (!split) return content;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -129,7 +168,7 @@ class ConversationPane extends ConsumerStatefulWidget {
     required this.id,
     this.messageId,
     this.match,
-    this.back,
+    this.switchChat,
     this.onRemoved,
     this.create,
     this.contextComposer,
@@ -138,7 +177,7 @@ class ConversationPane extends ConsumerStatefulWidget {
   final String id;
   final String? messageId;
   final SearchHit? match;
-  final VoidCallback? back, onRemoved, create;
+  final VoidCallback? switchChat, onRemoved, create;
   final Widget? contextComposer, contextSummary;
   @override
   ConsumerState<ConversationPane> createState() => _ConversationPaneState();
@@ -186,17 +225,10 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
     final initial = _multi
         ? selected.map((m) => m.text.trim()).join('\n\n')
         : selected.lastOrNull?.text ?? '';
-    final draft = await sheetDialog<String>(
+    final draft = await showPrismModalSheet<String>(
       context,
-      TextPrompt(
-        '新开续聊',
-        initial: initial,
-        hint: '概括想继续讨论的背景…',
-        lines: 7,
-        action: '创建并带入草稿',
-        description: '核对要带入的背景。新对话只保留这段本机草稿，点击发送后 AI 才会收到。',
-      ),
-      width: 540,
+      TextPrompt('新开续聊', initial: initial, hint: '概括想继续讨论的背景…', lines: 7, action: '创建并带入草稿'),
+      desktopWidth: 540,
     );
     if (draft == null || !mounted) return;
     setState(() => _busy = true);
@@ -208,6 +240,18 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
     setState(() => _busy = false);
     if (next != null) navigate(context, ref, chatPath(next.id));
   }
+
+  Future<void> _start(String prompt) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    await attempt(context, () => sendQuestion(ref, widget.id, prompt));
+    if (mounted) setState(() => _busy = false);
+  }
+
+  void _toggleSelection() => setState(() {
+    _multi = !_multi;
+    _selected.clear();
+  });
 
   List<MessageObject> get _ordered =>
       _selected.values.toList()..sort((a, b) => a.created.compareTo(b.created));
@@ -243,23 +287,29 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
     final ready = status?.online == true && status?.bot == true;
     final t = context.prism;
     final compact = widget.contextComposer != null;
-    if (detail == null) {
+    // The main thread is materialized by the first saved message.
+    final error = state.error;
+    final emptyMain =
+        widget.id == PrismConstants.mainConversationId &&
+        (state.isLoading || error is WorkerFailure && error.code == FailureCode.stale);
+    if (detail == null && !emptyMain) {
       return state.hasError
           ? NoticeView(
               '对话已移除或暂时不可用',
-              action: PrismButton(label: '返回', onPressed: widget.onRemoved ?? widget.back),
+              action: PrismButton(label: '返回', onPressed: widget.onRemoved),
             )
           : const SizedBox.shrink();
     }
-    final chat = detail.conversation;
-    final messages = detail.messages;
+    final chat = detail?.conversation;
+    final archived = chat?.archived ?? false;
+    final messages = detail?.messages ?? const <MessageObject>[];
+    final artifacts = detail?.artifacts ?? const <ArtifactObject>[];
+    final works = detail?.works ?? const <WorkObject>[];
     final plans = [
-      for (final item in detail.artifacts)
-        if (item.kind == 'plan') (artifact: item, adopted: detail.adoptedPlans.contains(item.id)),
+      for (final item in artifacts)
+        if (item.kind == 'plan') (artifact: item, adopted: detail!.adoptedPlans.contains(item.id)),
     ];
-    final proposals = detail.artifacts.where(
-      (a) => a.isNoteProposal && a.proposalStatus != 'dismissed',
-    );
+    final proposals = artifacts.where((a) => a.isNoteProposal && a.proposalStatus != 'dismissed');
     final targets = <String, List<ArtifactObject>>{};
     final trailing = <ArtifactObject>[];
     for (final proposal in proposals) {
@@ -272,12 +322,12 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
               .firstOrNull;
       if (match != null) {
         (targets[match.id] ??= []).add(proposal);
-      } else if (detail.offset == 0) {
+      } else if (detail?.offset == 0) {
         trailing.add(proposal);
       }
     }
     final hit = widget.match;
-    final latest = detail.offset == 0;
+    final latest = (detail?.offset ?? 0) == 0;
     _locate();
     final stream = NotificationListener<ScrollMetricsNotification>(
       onNotification: (event) {
@@ -296,14 +346,14 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
               ? ScrollViewKeyboardDismissBehavior.onDrag
               : null,
           padding: EdgeInsets.symmetric(
-            horizontal: compact || context.narrow ? 14 : 24,
+            horizontal: compact || context.narrow ? 16 : 24,
             vertical: 14,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 14,
             children: [
-              if (detail.more)
+              if (detail != null && detail.more)
                 Align(
                   child: PrismButton(
                     label: '查看更早的消息',
@@ -311,11 +361,31 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                     onPressed: () => _page(detail.offset + 60),
                   ),
                 ),
-              if (messages.isEmpty && detail.works.isEmpty && trailing.isEmpty)
+              if (!state.isLoading && messages.isEmpty && works.isEmpty && trailing.isEmpty)
                 widget.contextSummary ??
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 28),
-                      child: Center(child: label('在这里开始一段独立对话', color: t.ink3)),
+                      child: Column(
+                        spacing: 18,
+                        children: [
+                          const PrismLogo(width: 30),
+                          if (!archived)
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                for (final prompt in ['梳理今日安排', '回顾最近笔记', '帮我想一个问题'])
+                                  PrismButton(
+                                    pill: true,
+                                    label: prompt,
+                                    style: PrismButtonStyle.secondary,
+                                    onPressed: _busy ? null : () => _start(prompt),
+                                  ),
+                              ],
+                            ),
+                        ],
+                      ),
                     ),
               for (final message in messages) ...[
                 Container(
@@ -326,15 +396,16 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                   padding: message.id == _anchor ? const EdgeInsets.all(8) : null,
                   child: MessageTurn(
                     message,
-                    activity: detail.activity,
+                    activity: detail!.activity,
                     plans: plans,
                     compact: compact,
-                    canAsk: !chat.archived,
+                    canAsk: !archived,
                     highlight: hit?.id == message.id && hit?.v == message.v ? hit?.passage : null,
                     selected: _multi ? _selected.containsKey(message.id) : null,
                     onSelect: _busy
                         ? null
                         : () => setState(() {
+                            _multi = true;
                             if (_selected.remove(message.id) == null) {
                               _selected[message.id] = message;
                             }
@@ -345,14 +416,16 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                   NoteProposalCard(proposal, key: ValueKey(proposal.id)),
               ],
               if (latest) ...[
-                for (final w in detail.works)
-                  if (w.status == 'waiting')
+                for (final w in works)
+                  if (w.asksQuestion)
+                    WorkEditor(w, compact: true, onOpen: () => context.go(taskPath(w.id)))
+                  else if (w.status == 'waiting')
                     Align(
                       alignment: Alignment.centerLeft,
                       child: PrismButton(
-                        label: w.asksQuestion ? '查看待答任务 ›' : '查看等待条件 ›',
+                        label: '查看等待条件',
                         style: PrismButtonStyle.secondary,
-                        onPressed: () => context.go(taskPath(w.id, reply: w.asksQuestion)),
+                        onPressed: () => context.go(taskPath(w.id)),
                       ),
                     )
                   else
@@ -377,7 +450,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                     PrismButton(
                       label: '查看较新消息',
                       style: PrismButtonStyle.ghost,
-                      onPressed: () => _page(detail.offset - 60),
+                      onPressed: () => _page(detail!.offset - 60),
                     ),
                     PrismButton(
                       label: '回到最新',
@@ -391,44 +464,84 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
         ),
       ),
     );
-    final header = PaneBar(
-      leading: widget.back == null
-          ? null
-          : PrismIconButton(icon: PrismIcons.arrowLeft, label: '返回对话列表', onPressed: widget.back),
-      title: Row(
-        spacing: 6,
-        children: [
-          Semantics(label: ready ? '助手在线' : '助手未连接', child: dot(ready ? t.sigOk : t.ink3)),
-          Expanded(child: label(conversationTitle(chat), strong: true)),
-        ],
-      ),
+    final title = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 7,
       children: [
-        PrismButton(
-          label: _multi ? '取消多选' : '多选整理',
-          style: PrismButtonStyle.ghost,
-          onPressed: _busy
-              ? null
-              : () => setState(() {
-                  _multi = !_multi;
-                  _selected.clear();
-                }),
-        ),
-        if (!_multi && messages.isNotEmpty)
-          if (context.narrow || context.scale > 1.3)
-            PrismIconButton(
-              icon: PrismIcons.arrowRight,
-              label: '新开续聊',
-              onPressed: _busy ? null : () => _continue(messages),
-            )
-          else
-            PrismButton(
-              label: '新开续聊',
-              style: PrismButtonStyle.ghost,
-              onPressed: _busy ? null : () => _continue(messages),
+        Semantics(label: ready ? '助手在线' : '助手未连接', child: dot(ready ? t.sigOk : t.ink3)),
+        Flexible(child: label(chat == null ? '主对话' : conversationTitle(chat), strong: true)),
+        if (widget.switchChat != null)
+          PrismIcon(PrismIcons.chevronDown, size: PrismIcon.small, color: t.ink3),
+      ],
+    );
+    final header = PaneBar(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      title: widget.switchChat == null
+          ? title
+          : Align(
+              alignment: Alignment.centerLeft,
+              child: HoverTile(
+                key: const ValueKey('chat-switch'),
+                hint: '切换对话',
+                touch: true,
+                radius: 999,
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+                fill: t.subtle,
+                onTap: widget.switchChat,
+                child: title,
+              ),
             ),
-        if (widget.create != null)
-          PrismIconButton(icon: PrismIcons.plus, label: '新建对话', onPressed: widget.create),
-        ConversationActions(chat, onRemoved: widget.onRemoved ?? () {}),
+      children: [
+        if (_multi)
+          PrismButton(
+            label: '取消多选',
+            style: PrismButtonStyle.ghost,
+            onPressed: _busy ? null : _toggleSelection,
+          )
+        else ...[
+          if (widget.switchChat != null && widget.create != null)
+            PrismIconButton(icon: PrismIcons.plus, label: '新建对话', onPressed: widget.create),
+          if (messages.isNotEmpty ||
+              widget.switchChat != null ||
+              widget.id != PrismConstants.mainConversationId)
+            Builder(
+              builder: (button) => PrismIconButton(
+                key: ValueKey('chat-more-${widget.id}'),
+                icon: PrismIcons.more,
+                label: '更多',
+                onPressed: _busy
+                    ? null
+                    : () => conversationMenu(
+                        button,
+                        ref,
+                        chat,
+                        onRemoved: widget.onRemoved ?? () {},
+                        extra: [
+                          if (messages.isNotEmpty) ...[
+                            PrismActionItem(
+                              label: '多选整理为笔记',
+                              icon: PrismIcons.selectAll,
+                              onTap: _toggleSelection,
+                            ),
+                            PrismActionItem(
+                              label: '新开续聊',
+                              icon: PrismIcons.plus,
+                              onTap: () => _continue(messages),
+                            ),
+                          ],
+                          if (widget.switchChat != null &&
+                              messages.isEmpty &&
+                              widget.id == PrismConstants.mainConversationId)
+                            PrismActionItem(
+                              label: '历史会话',
+                              icon: PrismIcons.history,
+                              onTap: () => openHistory(context),
+                            ),
+                        ],
+                      ),
+              ),
+            ),
+        ],
       ],
     );
     final footer = _multi
@@ -437,6 +550,12 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (compact)
+                PrismButton(
+                  label: '取消多选',
+                  style: PrismButtonStyle.ghost,
+                  onPressed: _busy ? null : _toggleSelection,
+                ),
               label('已选 ${_selected.length} 条', color: t.ink2, size: PrismSize.caption),
               PrismButton(
                 label: '整理为笔记',
@@ -447,15 +566,15 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                 style: PrismButtonStyle.ghost,
                 onPressed: _busy || _selected.isEmpty ? null : () => _continue(_ordered),
               ),
-              if (!chat.archived)
+              if (!archived)
                 PrismButton(
-                  label: '请 AI 提炼提案',
+                  label: '请 AI 提炼为笔记',
                   style: PrismButtonStyle.secondary,
                   onPressed: _busy || _selected.isEmpty ? null : () => _organize(true),
                 ),
             ],
           )
-        : chat.archived
+        : archived
         ? Center(
             child: PrismButton(
               label: '恢复对话',
@@ -464,14 +583,14 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                 context,
                 () => ref
                     .read(libraryProvider)
-                    .request(UpdateConversation(chat.id, chat.v, status: 'active')),
+                    .request(UpdateConversation(chat!.id, chat.v, status: 'active')),
               ),
             ),
           )
         : widget.contextComposer ??
               MainComposer(
-                key: ValueKey('composer-${chat.id}'),
-                conversationId: chat.id,
+                key: ValueKey('composer-${widget.id}'),
+                conversationId: widget.id,
                 onSent: () => _page(0),
               );
     return LayoutBuilder(
@@ -497,7 +616,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                 ),
                 child: SingleChildScrollView(
                   primary: false,
-                  padding: compact ? EdgeInsets.zero : const EdgeInsets.fromLTRB(14, 5, 14, 12),
+                  padding: compact ? EdgeInsets.zero : const EdgeInsets.fromLTRB(16, 5, 16, 12),
                   child: footer,
                 ),
               ),

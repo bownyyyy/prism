@@ -91,7 +91,12 @@ class MessageTurn extends ConsumerWidget {
             ],
           ),
         if (message.text.isNotEmpty)
-          PrismMarkdown(text: message.text, mode: PrismMarkdownMode.chat, highlight: highlight),
+          PrismMarkdown(
+            text: message.text,
+            mode: PrismMarkdownMode.chat,
+            highlight: highlight,
+            selectable: !context.handset,
+          ),
         if (hasAttachments(message)) Attachments(message, compact: true),
         if (refs.isNotEmpty)
           Wrap(
@@ -165,36 +170,72 @@ class MessageTurn extends ConsumerWidget {
         ),
       );
     }
-    final actions = <String, VoidCallback>{
+    final actions = [
       if (message.text.isNotEmpty)
-        '复制': () => unawaited(Clipboard.setData(ClipboardData(text: message.text))),
-      '整理为笔记': () => unawaited(curateMessages(context, [message])),
-      if (canAsk) '请 AI 提炼提案': () => unawaited(requestNoteProposal(context, ref, [message])),
-    };
-    void menu(Offset point) => unawaited(contextMenu(context, point, actions));
-    return GestureDetector(
-      onLongPressStart: (details) => menu(details.globalPosition),
-      onSecondaryTapDown: (details) => menu(details.globalPosition),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          turn,
-          Wrap(
-            alignment: me ? WrapAlignment.end : WrapAlignment.start,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final entry in actions.entries)
-                HoverTile(
-                  touch: mobile,
-                  onTap: entry.value,
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-                  child: label(entry.key, color: t.ink2, size: PrismSize.caption),
-                ),
-            ],
-          ),
-        ],
+        PrismActionItem(
+          label: '复制',
+          icon: PrismIcons.copy,
+          onTap: () async {
+            await Clipboard.setData(ClipboardData(text: message.text));
+            if (context.mounted) notice(context, '已复制');
+          },
+        ),
+      PrismActionItem(
+        label: '存为笔记',
+        icon: PrismIcons.notes,
+        onTap: () => curateMessages(context, [message]),
+      ),
+      if (canAsk)
+        PrismActionItem(
+          label: '请 AI 提炼为笔记',
+          icon: PrismIcons.sparkles,
+          onTap: () => requestNoteProposal(context, ref, [message]),
+        ),
+      if (onSelect != null)
+        PrismActionItem(label: '多选整理', icon: PrismIcons.selectAll, onTap: onSelect!),
+    ];
+    void menu([Offset? at]) =>
+        unawaited(showPrismActionSheet(context, actions: actions, anchor: at));
+    final more = Builder(
+      builder: (button) => PrismIconButton(
+        icon: PrismIcons.more,
+        size: PrismIcon.small,
+        label: '消息操作',
+        onPressed: () => showPrismActionSheet(button, actions: actions),
       ),
     );
+    final interactive = GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPressStart: (details) => menu(details.globalPosition),
+      onSecondaryTapDown: (details) => menu(details.globalPosition),
+      child: context.handset
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                turn,
+                if (!me) Align(alignment: Alignment.centerLeft, child: more),
+              ],
+            )
+          : _HoverActions(
+              turn: turn,
+              alignment: me ? Alignment.centerRight : Alignment.centerLeft,
+              buttons: [
+                for (final item in actions.where(
+                  (a) => a.icon == PrismIcons.copy || a.icon == PrismIcons.notes,
+                ))
+                  PrismIconButton(
+                    icon: item.icon!,
+                    label: item.label,
+                    onPressed: item.onTap,
+                    size: PrismIcon.small,
+                  ),
+                more,
+              ],
+            ),
+    );
+    // Put text selection outside the menu recognizer. A nested selection
+    // region otherwise consumes right-clicks on the Markdown itself.
+    return context.handset ? interactive : SelectionArea(child: interactive);
   }
 
   String _operation(String op) => switch (op) {
@@ -206,8 +247,50 @@ class MessageTurn extends ConsumerWidget {
     'read_objects' => '读取原件',
     'create_object' => '写入资料',
     'search' => '查找资料',
-    _ => op,
+    _ => '使用工具',
   };
+}
+
+/// Reserve a fixed footer so hovering never moves a message or the scroll anchor.
+class _HoverActions extends StatefulWidget {
+  const _HoverActions({required this.turn, required this.alignment, required this.buttons});
+  final Widget turn;
+  final Alignment alignment;
+  final List<Widget> buttons;
+
+  @override
+  State<_HoverActions> createState() => _HoverActionsState();
+}
+
+class _HoverActionsState extends State<_HoverActions> {
+  bool _hover = false, _focus = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => _hover = true),
+    onExit: (_) => setState(() => _hover = false),
+    child: Focus(
+      canRequestFocus: false,
+      onFocusChange: (v) => setState(() => _focus = v),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          widget.turn,
+          Align(
+            alignment: widget.alignment,
+            child: IgnorePointer(
+              ignoring: !_hover && !_focus,
+              child: AnimatedOpacity(
+                opacity: _hover || _focus ? 1 : 0,
+                duration: PrismMotion.duration(context, PrismMotion.hover),
+                child: Row(mainAxisSize: MainAxisSize.min, children: widget.buttons),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Citation extends ConsumerWidget {
@@ -233,6 +316,7 @@ class _Citation extends ConsumerWidget {
         : item.text.split('\n').first;
     return HoverTile(
       key: ValueKey('citation-${item.id}'),
+      touch: true,
       fill: t.subtle,
       stroke: t.line,
       radius: 7,

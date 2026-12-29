@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/data/db/local_store.dart';
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
-import 'package:prism_client/features/assistant/automation.dart';
+import 'package:prism_client/features/assistant/date_time_button.dart';
 import 'package:prism_client/features/assistant/labels.dart';
 import 'package:prism_client/features/shared/linked_objects.dart';
 import 'package:prism_client/shell/ui.dart';
@@ -13,27 +13,27 @@ import 'package:prism_client/state/session.dart';
 /// another device are preserved when changing a built-in tool.
 const toolGroups = <String, Map<String, (String, String)>>{
   '读写资料': {
-    'read_evidence': ('读取原件', '按版本核对获准的原话和出处'),
-    'prism:read_file': ('读取附件', '读取获准的图片和文件'),
-    'apply_change': ('修改资料', '保存笔记整理结果、主题与联系'),
-    'checkpoint': ('保存交接', '保留下一轮需要的决定和依据'),
+    'read_evidence': ('读取原件', '核对原话与出处'),
+    'prism:read_file': ('读取附件', '图片和文件'),
+    'apply_change': ('修改资料', '整理笔记、主题与联系'),
+    'checkpoint': ('保存进度', '保留决定和依据'),
   },
   '检索与语义': {
-    'search_memory': ('语义搜索与资料检索', '关闭会暂停按意思查找和静默探索'),
-    'follow_links': ('查看知识图谱', '沿已知联系查找出处和反例'),
-    'discover': ('查找扩展', '按需查找集合、视图与工具'),
+    'search_memory': ('语义搜索', '按意思查找相关资料'),
+    'follow_links': ('查看知识图谱', '查找出处与反例'),
+    'discover': ('查找扩展', '集合、视图与工具'),
   },
   '日程与提醒': {
-    'get_day_context': ('查阅日程', '读取日程与待准备事项'),
-    'record_decision': ('登记待办事项', '从手记中提取明确交代的事'),
-    'prism:decision': ('采纳日程', '按已确认的要求安排时间'),
-    'request_wait': ('等待与定时唤醒', '等你回答、到时或资料变化后继续'),
+    'get_day_context': ('查阅日程', '日程与准备事项'),
+    'record_decision': ('登记待办事项', '提取笔记中的待办'),
+    'prism:decision': ('采纳日程', '安排已确认的事项'),
+    'request_wait': ('继续任务', '按回答、时间或资料变化触发'),
   },
   '外部搜索与扩展': {
-    'prism:search': ('公开搜索', '在隔离的会话中检索公开信息'),
-    'prism:open': ('读取外部网页', '读取网页后不发起新的搜索'),
-    'describe': ('读取扩展说明', '查看指定版本的功能与用法'),
-    'invoke': ('调用扩展', '使用已获准的工具与计算插件'),
+    'prism:search': ('公开搜索', '检索公开信息'),
+    'prism:open': ('读取外部网页', '仅打开指定网页'),
+    'describe': ('读取扩展说明', '查看功能与用法'),
+    'invoke': ('调用扩展', '使用工具与计算插件'),
   },
 };
 
@@ -77,7 +77,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
   Future<void> _tool(PolicyObject? policy, String name, bool enable) async {
     if (name == 'search_memory' &&
         !enable &&
-        (!await confirmChoice(context, '关闭语义搜索？', '按意思查找和静默探索都会暂停，服务器会清除语义索引。本机文字搜索仍可用。', '确认关闭') ||
+        (!await confirmChoice(context, '关闭语义搜索？', '将清除语义索引并暂停后台探索，本机文字搜索仍可用。', '确认关闭') ||
             !mounted)) {
       return;
     }
@@ -92,10 +92,10 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
 
   Future<void> _edit(PolicyObject? policy, [int? index]) async {
     final rules = [...?policy?.rules];
-    final result = await sheetDialog<Json>(
+    final result = await showPrismModalSheet<Json>(
       context,
       _RuleEdit(index == null ? null : rules[index]),
-      width: 505,
+      desktopWidth: 505,
     );
     if (result == null || !mounted) return;
     if (index == null) {
@@ -139,7 +139,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
     Widget card(int i) {
       final group = groups[i];
       final active = group.value.keys.where((k) => !disabled.contains(k)).length;
-      return CardFrame(
+      return PrismCard(
         key: ValueKey('tool-group-$i'),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Column(
@@ -202,7 +202,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
     return SingleChildScrollView(
       primary: false,
       padding: mobile
-          ? const EdgeInsets.fromLTRB(13, 0, 13, 16)
+          ? const EdgeInsets.fromLTRB(16, 12, 16, 16)
           : const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,7 +221,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
                 children: [
                   Text('权限与工具', style: PrismTypography.serif(PrismSize.heading.sp, height: 1.2)),
                   label(
-                    '${rules.isNotEmpty ? '自定义例外 · ${rules.length} 条' : '默认权限'} · 自动保存 · v${policy?.v ?? 0}',
+                    rules.isNotEmpty ? '访问例外 · ${rules.length} 条' : '默认权限',
                     color: t.ink2,
                     lines: null,
                   ),
@@ -234,7 +234,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
                 children: [
                   master('默认完全访问', rules.isEmpty, (v) => _default(policy, !v), 'policy-mode'),
                   master(
-                    '允许后台主动整理',
+                    '后台整理',
                     policy?.background ?? true,
                     (v) => _write(policy, {'background': v}),
                     'policy-background',
@@ -243,8 +243,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
               ),
             ],
           ),
-          if (disabled.contains('search_memory'))
-            label('按意思查找和静默探索已暂停，本机文字搜索仍可用。', lines: null, color: t.ink2),
+          if (disabled.contains('search_memory')) label('语义搜索已暂停', lines: null, color: t.ink2),
           LayoutBuilder(
             builder: (context, b) => b.maxWidth >= 660 * context.scale
                 ? Column(
@@ -269,9 +268,8 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
                     children: [for (var i = 0; i < groups.length; i++) card(i)],
                   ),
           ),
-          CardFrame(
+          PrismCard(
             subtle: true,
-            radius: 11,
             padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -293,12 +291,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen> {
                     ),
                   ],
                 ),
-                label(
-                  '多条例外重叠时按最严格的一条执行。仅本机资料始终保留在本机。',
-                  size: PrismSize.caption,
-                  color: t.ink2,
-                  lines: null,
-                ),
+                label('多条例外重叠时，以最严格的为准。', size: PrismSize.caption, color: t.ink2, lines: null),
                 if (rules.isNotEmpty)
                   Wrap(
                     spacing: 8,
@@ -330,6 +323,7 @@ class _RuleTag extends ConsumerWidget {
     final t = context.prism;
     final name = ruleTitle(ref, rule), ro = rule['mode'] == 'read_only';
     return HoverTile(
+      touch: true,
       onTap: onTap,
       fill: t.pane,
       stroke: t.line2,
@@ -390,21 +384,10 @@ class _RuleEditState extends ConsumerState<_RuleEdit> {
   late String _mode = widget.original?.string('mode') ?? 'denied';
   late String _type = widget.original?.string('type') ?? 'record';
   late String? _id = widget.original?.string('id') ?? widget.original?.string('collectionId');
-  late final _from = TextEditingController(text: _minute(widget.original?.string('from')));
-  late final _to = TextEditingController(text: _minute(widget.original?.string('to')));
+  late DateTime? _from = wall(widget.original?.string('from'));
+  late DateTime? _to = wall(widget.original?.string('to'));
   String? _error;
   bool _scopeDirty = false;
-  String _minute(String? value) {
-    final d = wall(value);
-    return d == null ? '' : '${isoDate(d)} ${two(d.hour)}:${two(d.minute)}';
-  }
-
-  @override
-  void dispose() {
-    _from.dispose();
-    _to.dispose();
-    super.dispose();
-  }
 
   Future<void> _choose() async {
     final choice = await chooseObject(context, scope: _scope == 'id' ? 'record' : 'collection');
@@ -423,9 +406,9 @@ class _RuleEditState extends ConsumerState<_RuleEdit> {
       Navigator.pop(context, <String, Object?>{...original, 'mode': _mode});
       return;
     }
-    final start = parseLocalMinute(_from.text), end = parseLocalMinute(_to.text);
+    final start = _from, end = _to;
     if (_scope == 'time' && (start == null || end == null || !end.isAfter(start))) {
-      setState(() => _error = '请输入有效的起止时间，结束时间需晚于开始时间。');
+      setState(() => _error = '请选择起止时间，结束时间需晚于开始时间。');
       return;
     }
     if ((_scope == 'id' || _scope == 'collectionId') && _id == null) {
@@ -498,22 +481,33 @@ class _RuleEditState extends ConsumerState<_RuleEdit> {
               ],
             )
           else if (_scope == 'time') ...[
-            label('按资料创建时间筛选 · 本机时间', color: t.ink2, lines: null),
-            Field(
+            label('资料创建时间', color: t.ink2, lines: null),
+            AssistantDateTimeButton(
               key: const ValueKey('rule-from'),
-              controller: _from,
-              hint: '开始 2026-12-01 00:00',
-              onChanged: (_) => _scopeDirty = true,
+              title: '开始',
+              value: _from,
+              initial: DateUtils.dateOnly(ref.read(clockProvider).now.toLocal()),
+              onChanged: (date) => setState(() {
+                _from = date;
+                _scopeDirty = true;
+                _error = null;
+              }),
             ),
-            Field(
+            AssistantDateTimeButton(
               key: const ValueKey('rule-to'),
-              controller: _to,
-              hint: '结束 2026-12-31 23:59',
-              onChanged: (_) => _scopeDirty = true,
+              title: '结束',
+              value: _to,
+              initial: DateUtils.addDaysToDate(_from ?? ref.read(clockProvider).now.toLocal(), 1),
+              onChanged: (date) => setState(() {
+                _to = date;
+                _scopeDirty = true;
+                _error = null;
+              }),
             ),
           ] else
             HoverTile(
               key: const ValueKey('rule-target'),
+              touch: true,
               onTap: _choose,
               fill: t.subtle,
               padding: const EdgeInsets.all(11),

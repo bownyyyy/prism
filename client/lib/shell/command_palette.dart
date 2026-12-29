@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
+import 'package:prism_client/features/assistant/controller.dart';
 import 'package:prism_client/features/assistant/conversation_list.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
@@ -180,6 +182,26 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
   }
 
   bool _creating = false;
+
+  // Keep Enter bound to local results. Only an explicit action sends a search.
+  Future<void> _ask() async {
+    final value = _input.value;
+    final query = value.text.trim();
+    if (_creating || query.isEmpty || value.isComposingRangeValid && !value.composing.isCollapsed) {
+      return;
+    }
+    setState(() => _creating = true);
+    try {
+      const id = PrismConstants.mainConversationId;
+      await sendQuestion(ref, id, query);
+      if (mounted && ModalRoute.isCurrentOf(context) == true) Navigator.pop(context, chatPath(id));
+    } catch (e) {
+      if (mounted) notice(context, failureText(e));
+    } finally {
+      if (mounted) setState(() => _creating = false);
+    }
+  }
+
   Future<void> _choose(_Choice item) async {
     if (_creating) return;
     if (item.path != 'newChat') {
@@ -214,6 +236,8 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     final t = context.prism;
     final choices = _choices;
     final size = MediaQuery.sizeOf(context);
+    final mobile = context.handset;
+    final query = _input.text.trim();
     final extent = _extent;
     return CallbackShortcuts(
       bindings: {
@@ -230,7 +254,11 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             16,
-            context.ime ? 12 : size.height * _topFraction,
+            mobile
+                ? MediaQuery.paddingOf(context).top + 16
+                : context.ime
+                ? 12
+                : size.height * _topFraction,
             16,
             16 + MediaQuery.viewInsetsOf(context).bottom,
           ),
@@ -238,26 +266,43 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
             alignment: Alignment.topCenter,
             child: Container(
               key: const ValueKey('palette'),
-              constraints: const BoxConstraints(maxWidth: 526, maxHeight: 415),
+              constraints: BoxConstraints(
+                maxWidth: mobile ? double.infinity : 526,
+                maxHeight: mobile ? size.height : 415,
+              ),
               padding: const EdgeInsets.all(10),
               decoration: context.surface(radius: 15, shadow: t.floatShadow),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Field(
+                  PrismSearchBar(
                     controller: _input,
                     hint: _stacked ? '搜索或跳转…' : '搜索笔记、日程、集合或 AI 对话…',
                     autofocus: true,
-                    leading: const PrismIcon(PrismIcons.search),
                     onChanged: (q) => unawaited(_search(q)),
                     onSubmitted: (_) => _submit(),
                   ),
                   const SizedBox(height: 8),
-                  if (choices.isEmpty)
+                  if (query.isNotEmpty)
+                    HoverTile(
+                      key: const ValueKey('palette-ask'),
+                      touch: true,
+                      onTap: _creating ? null : _ask,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      child: Row(
+                        spacing: 10,
+                        children: [
+                          PrismIcon(PrismIcons.sparkles, color: t.accentInk),
+                          Expanded(child: label('问 AI：「$query」', medium: true, color: t.accentInk)),
+                          PrismIcon(PrismIcons.arrowRight, color: t.ink3),
+                        ],
+                      ),
+                    ),
+                  if (_loading && choices.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: label(_loading ? '正在查找…' : '没有匹配的本机内容', color: t.ink2),
+                      padding: const EdgeInsets.all(12),
+                      child: label('正在查找…', color: t.ink2),
                     ),
                   Flexible(
                     child: Stack(
@@ -303,8 +348,8 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                             final item = choices[i];
                             final tile = HoverTile(
                               active: i == _selected,
-                              fill: Colors.transparent,
-                              stroke: Colors.transparent,
+                              fill: t.subtle.withValues(alpha: 0),
+                              stroke: t.subtle.withValues(alpha: 0),
                               onTap: () => _choose(item),
                               padding: const EdgeInsets.symmetric(horizontal: 10),
                               child: Row(
