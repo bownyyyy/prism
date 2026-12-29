@@ -1,5 +1,16 @@
 # 客户端工具
 
+## 发布与更新
+
+- 从仓库根目录运行 `pwsh scripts/release.ps1 -Version 2.1.0 -DryRun` 可检查干净的工作树、版本号和发布标签。去掉 `-DryRun` 后会更新版本与变更记录，创建提交和注释标签。只有显式使用 `-Push` 才会推送主分支及标签。
+- 标签推送会复用完整 CI。手动运行 Release 时请选择现有标签，或填写与所选提交相同的标签。预发布标签支持 `-alpha.1`、`-beta.1`、`-rc.1` 等后缀，稳定版客户端只检查正式发布。
+- 在 GitHub Actions 中配置 `PRISM_SIGNING_P12_BASE64`、`PRISM_SIGNING_PASSWORD` 两项机密。证书指纹默认沿用原有 Android 安装身份。需要覆盖时将 64 位小写十六进制指纹写入仓库变量 `PRISM_EXPECTED_CERT_SHA256`。签名仅在构建完成后执行。
+- 本地从 `client/` 运行 `pwsh tool/build_release.ps1 -WindowsOnly` 构建和审计 Windows 包。可加 `-PreviousManifest <path>`，旧清单缺少文件哈希表时再加 `-PreviousZip <path>`。跨平台签名工具读取 `JAVA_HOME`、`ANDROID_HOME`、`PRISM_STORE` 和 `PRISM_STORE_PASS`，可用 `PRISM_PREVIOUS_APK` 额外比对旧版证书。请勿将签名配置写入项目文件。
+- 双端产物准备好后，`python tool/build_manifest.py --reuse-delta` 会校验现有增量包并生成 `dist/release-manifest.json` 和 `dist/SHA256SUMS`。增量包只包含新增或变化的文件，移除文件时仅提供完整安装包。
+- 可选镜像按 GitHub 路径转发。客户端在镜像前缀下请求 `bownyyyy/prism/releases/latest/download/release-manifest.json`，并对 GitHub 安装包使用相同前缀。镜像可以提供清单和软件，务必使用可信来源。更新偏好和临时文件只保存在本机。
+
+## 本地验证
+
 在 `generation/client/` 下用 PowerShell 7 运行。当前正式分发和验收入口见 [Phase 6](../verification/PHASE-6-VOICE-CLEANUP.md)。历史阶段的对照图、测试记录仍可在 `verification/` 查阅。
 
 | 命令 | 用途 |

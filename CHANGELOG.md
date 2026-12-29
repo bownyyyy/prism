@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Settings now offers quiet daily update checks, an optional HTTPS mirror, release notes and resumable downloads verified with SHA-256.
+- Windows can install a smaller delta when available, fall back to the full installer and restore the previous application files after a failed start. Android verifies the package, version and installed signing certificate before opening the system installer.
+- GitHub Actions verifies changes and publishes tag-based Windows and Android releases with a release manifest and checksums.
+
 ## [2.0.0] - 2026-12-29
 
 ### Added
