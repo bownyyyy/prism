@@ -75,7 +75,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     _selected ??= visible.firstOrNull?.id;
     final id = widget.workId ?? (split ? _selected : null);
     final detail = id == null
-        ? const NoticeView('选择一项任务', detail: '在这里查看交代和成果。')
+        ? const NoticeView('选择一项任务')
         : TaskDetail(
             key: ValueKey('task-$id'),
             id: id,
@@ -104,6 +104,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
           section.add(
             HoverTile(
               key: const ValueKey('task-history'),
+              touch: true,
               fill: t.pane,
               stroke: t.line,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -205,42 +206,36 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
         primary: false,
         slivers: [
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(mobile ? 13 : 12, mobile ? 0 : 12, mobile ? 13 : 12, 0),
+            padding: EdgeInsets.fromLTRB(mobile ? 16 : 12, 12, mobile ? 16 : 12, 0),
             sliver: SliverList.list(
               children: [
                 if (searchVisible || query.isNotEmpty) ...[
-                  Field(
-                    focus: _searchFocus,
+                  PrismSearchBar(
+                    focusNode: _searchFocus,
                     key: const ValueKey('task-search'),
                     controller: _search,
-                    leading: PrismIcon(PrismIcons.search, color: t.ink3, size: 13.5),
-                    fill: mobile ? t.subtle : t.pane,
-                    hint: '搜索任务或问题…',
+                    hint: '搜索任务或问题',
                     onChanged: (_) => setState(() {
                       _limit = 30;
                       if (widget.workId == null) _selected = null;
                     }),
-                    end: query.isEmpty && !mobile
-                        ? null
-                        : PrismIconButton(
+                    trailing: mobile && query.isEmpty
+                        ? PrismIconButton(
                             icon: PrismIcons.close,
-                            label: '清空搜索',
-                            onPressed: () => setState(() {
-                              _search.clear();
-                              if (mobile) ref.read(mobileTaskSearch.notifier).state = 0;
-                              _selected = null;
-                            }),
-                          ),
+                            label: '关闭搜索',
+                            onPressed: () {
+                              dismissEditor();
+                              ref.read(mobileTaskSearch.notifier).state = 0;
+                            },
+                          )
+                        : null,
                   ),
                   const SizedBox(height: 11),
                 ],
                 if (state.hasError)
                   label(failureText(state.error!), lines: null)
                 else if (groups != null && rows.isEmpty && footer.isEmpty)
-                  NoticeView(
-                    query.isEmpty ? '暂无任务' : '没有找到匹配的任务',
-                    detail: query.isEmpty ? '有事时，在今日告诉助手就好。' : null,
-                  ),
+                  NoticeView(query.isEmpty ? '暂无任务' : '没有找到匹配的任务'),
                 ...rows,
               ],
             ),
@@ -249,7 +244,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
             SliverFillRemaining(
               hasScrollBody: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                padding: EdgeInsets.fromLTRB(mobile ? 16 : 12, 0, mobile ? 16 : 12, 12),
                 child: Column(
                   mainAxisAlignment: mobile ? MainAxisAlignment.start : MainAxisAlignment.end,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,13 +303,13 @@ class _QueueTile extends StatelessWidget {
     final wait = tier == WorkTier.condition;
     final stamp = dateTimeText(w.updated, timeOnly: true);
     final subtitle = ask
-        ? '${workTitle(w)} · v${w.v}'
+        ? workTitle(w)
         : wait
-        ? '${w.wakeAt != null ? '定时触发' : conditionText(w)} · 无需回答'
+        ? w.wakeAt != null
+              ? '定时触发'
+              : conditionText(w)
         : w.reason?.trim().isNotEmpty == true
         ? w.reason
-        : tier == WorkTier.active
-        ? '可以补充要求'
         : null;
     return DecoratedBox(
       decoration: BoxDecoration(

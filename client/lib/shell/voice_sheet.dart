@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_client/core/constants.dart';
-import 'package:prism_client/core/ids.dart';
+import 'package:prism_client/data/voice/xfyun_iat.dart';
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/record.dart';
-import 'package:prism_client/data/voice/xfyun_iat.dart';
+import 'package:prism_client/features/assistant/controller.dart';
 import 'package:prism_client/shell/interactive_sheet.dart';
 import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
@@ -36,7 +36,11 @@ Future<void> openVoiceSheet(
     final router = GoRouter.of(context);
     final scope = ProviderScope.containerOf(context, listen: false);
     final uri = router.routeInformationProvider.value.uri;
-    final selected = uri.path == '/assistant' ? uri.queryParameters['chat'] : null;
+    final inChat =
+        uri.path == '/assistant' &&
+        !uri.queryParameters.containsKey('work') &&
+        (uri.queryParameters['tab'] ?? 'chat') == 'chat';
+    final selected = inChat ? uri.queryParameters['chat'] ?? scope.read(activeChatProvider) : null;
     String? sent;
     final settings = await navigator.push(
       PrismSheetRoute<bool>(
@@ -93,6 +97,8 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
   VoiceSession? _session;
   Timer? _timer;
   bool _initialized = false;
+  bool? _pendingSend;
+  bool get _submitting => _pendingSend != null || _draft.busy;
   VoicePhase _phase = VoicePhase.idle;
   bool get _active => _phase != VoicePhase.idle;
   String? _issue;
@@ -186,18 +192,29 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
           _draft.update({'text': _expected});
         }
         if (event.phase == VoicePhase.idle) {
-          _issue = event.issue?.message;
+          _issue = switch (event.issue) {
+            VoiceIssue.offline => '听写需要联网',
+            VoiceIssue.notConfigured => '尚未配置听写',
+            VoiceIssue.authFailed => '请检查设备配对和听写配置',
+            VoiceIssue.micPermissionDenied => '请允许使用麦克风',
+            VoiceIssue.micUnavailable => '麦克风不可用',
+            VoiceIssue.networkLost => '听写连接中断',
+            VoiceIssue.quotaExceeded => '今日听写次数已用完',
+            VoiceIssue.interrupted => '听写已暂停',
+            VoiceIssue.segmentLimitReached => '本段听写已结束',
+            null => null,
+          };
           _configure = event.issue == VoiceIssue.notConfigured;
-          _stop();
+          _complete();
         }
       },
       onDone: () {
-        if (_session == session) _stop();
+        if (_session == session) _complete();
       },
       onError: (Object _) {
         if (_session == session) {
-          _issue = VoiceIssue.networkLost.message;
-          _stop();
+          _issue = '听写连接中断';
+          _complete();
         }
       },
     );
@@ -212,7 +229,18 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
     }
   }
 
+  // A recognizer can revise the last phrase after the microphone stops.
+  // Only its terminal update consumes the queued action. Dismissal cancels it.
+  void _complete() {
+    final send = _pendingSend;
+    _stop();
+    if (mounted && send != null && ModalRoute.isCurrentOf(context) == true) {
+      unawaited(_submit(send));
+    }
+  }
+
   void _stop() {
+    _pendingSend = null;
     final session = _session;
     _session = null;
     _timer?.cancel();
@@ -239,33 +267,41 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
   }
 
   Future<void> _submit(bool send) async {
-    if (_text.value.isComposingRangeValid && !_text.value.composing.isCollapsed) return;
+    if (_submitting || _text.value.isComposingRangeValid && !_text.value.composing.isCollapsed) {
+      return;
+    }
+    if (_phase == VoicePhase.listening || _phase == VoicePhase.draining) {
+      setState(() => _pendingSend = send);
+      _finish();
+      return;
+    }
     _stop();
+    if (!(widget.insert != null || !send ? _draft.canSave : _draft.canSend)) return;
     try {
       if (widget.insert != null) {
         widget.insert!(_text.text);
         _draft.update({'text': ''});
       } else {
-        final selected = widget.conversationId;
-        final chat = selected == null ? null : ref.read(objectProvider(selected)).valueOrNull;
-        if (send && selected != null && (chat is! ConversationObject || chat.archived)) {
+        final target = widget.conversationId ?? PrismConstants.mainConversationId;
+        final chat = send && target != PrismConstants.mainConversationId
+            ? ref.read(objectProvider(target)).valueOrNull
+            : null;
+        if (send &&
+            target != PrismConstants.mainConversationId &&
+            (chat is! ConversationObject || chat.archived)) {
           setState(() => _issue = '当前对话不可用，请恢复或选择其他对话。');
           return;
         }
-        final create = send && selected == null;
-        final target =
-            selected ?? (create ? PrismIds.operationId() : PrismConstants.mainConversationId);
         final saved = await _draft.submit(
           send: send,
           conversationId: target,
-          createConversation: create,
           expressed: send ? null : ref.read(clockProvider).utcIso(),
           origin: send ? null : RecordOrigin.personal,
         );
         if (saved == null) return;
         if (send) widget.onSent?.call(target);
       }
-      if (mounted) Navigator.pop(context);
+      if (mounted && ModalRoute.isCurrentOf(context) == true) Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() => _issue = failureText(e));
     }
@@ -276,6 +312,8 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
     final t = context.prism;
     final draft = ref.watch(captureProvider(_key));
     final insert = widget.insert != null;
+    final canSave = !_submitting && (draft.canSave || draft.ready && _active);
+    final canSend = canSave && !draft.local && !draft.just;
     if (!insert && widget.conversationId != null) ref.watch(objectProvider(widget.conversationId!));
     final contents = SingleChildScrollView(
       primary: false,
@@ -290,8 +328,8 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
               Expanded(
                 child: label(
                   switch (_phase) {
-                    VoicePhase.connecting => '正在连接讯飞…',
-                    VoicePhase.listening => '正在听写 · 讯飞流式',
+                    VoicePhase.connecting => '连接中…',
+                    VoicePhase.listening => '聆听中…',
                     VoicePhase.draining => '正在收尾…',
                     VoicePhase.idle => '听写内容',
                   },
@@ -320,7 +358,7 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
           const SizedBox(height: 10),
           PrismPressable(
             key: const ValueKey('voice-wave'),
-            onPressed: !draft.ready || draft.busy || _phase == VoicePhase.draining
+            onPressed: !draft.ready || _submitting || _phase == VoicePhase.draining
                 ? null
                 : _active
                 ? _finish
@@ -366,7 +404,7 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                     label(_issue ?? failureText(draft.error!), color: t.ink2, lines: null),
                     if (_configure)
                       PrismButton(
-                        label: '去设置配置',
+                        label: '去设置',
                         style: PrismButtonStyle.secondary,
                         onPressed: () => Navigator.pop(context, true),
                       ),
@@ -377,7 +415,7 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
           ],
           EditorTarget(
             focus: _focus,
-            enabled: draft.ready && !draft.busy,
+            enabled: draft.ready && !_submitting,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: TextField(
@@ -386,8 +424,8 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                 controller: _text,
                 minLines: 2,
                 maxLines: 6,
-                readOnly: !draft.ready || draft.busy,
-                canRequestFocus: draft.ready && !draft.busy,
+                readOnly: !draft.ready || _submitting,
+                canRequestFocus: draft.ready && !_submitting,
                 keyboardType: TextInputType.multiline,
                 style: PrismTypography.serif(
                   PrismSize.reading.sp,
@@ -396,7 +434,7 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                   color: t.ink1,
                 ),
                 decoration: InputDecoration.collapsed(
-                  hintText: _active ? '听写后可以在这里修改…' : '直接输入，或点击波形听写…',
+                  hintText: _active ? '' : '听写或输入文字…',
                   hintStyle: PrismTypography.serif(
                     PrismSize.reading.sp,
                     weight: FontWeight.w500,
@@ -418,12 +456,12 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                 PrismFilterChip(
                   label: '仅存本机',
                   selected: draft.local,
-                  onSelected: draft.busy ? null : (v) => draft.update({'local': v}),
+                  onSelected: _submitting ? null : (v) => draft.update({'local': v}),
                 ),
                 PrismFilterChip(
                   label: draft.attachment ?? '+ 添加照片',
                   selected: draft.hasMedia,
-                  onSelected: draft.busy
+                  onSelected: _submitting
                       ? null
                       : (v) async {
                           _stop();
@@ -448,20 +486,19 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
                   Expanded(
                     child: PrismButton(
                       key: const ValueKey('voice-save'),
-                      label: '存为笔记',
+                      label: '存笔记',
+                      style: PrismButtonStyle.secondary,
                       stretch: true,
-                      onPressed: !_active && draft.canSave ? () => _submit(false) : null,
+                      onPressed: canSave ? () => _submit(false) : null,
                     ),
                   ),
                 Expanded(
                   child: PrismButton(
                     key: const ValueKey('voice-send'),
                     stretch: true,
-                    label: insert ? '插入正文' : '发给 AI',
-                    style: insert ? PrismButtonStyle.primary : PrismButtonStyle.secondary,
-                    onPressed: !_active && (insert ? draft.canSave : draft.canSend)
-                        ? () => _submit(true)
-                        : null,
+                    label: insert ? '插入正文' : '问 AI',
+                    leading: insert ? null : PrismIcons.sparkles,
+                    onPressed: (insert ? canSave : canSend) ? () => _submit(true) : null,
                   ),
                 ),
               ],
@@ -478,7 +515,7 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
         type: MaterialType.transparency,
         child: SafeArea(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(10, 10, 10, 12 + MediaQuery.viewInsetsOf(context).bottom),
+            padding: EdgeInsets.fromLTRB(16, 10, 16, 12 + MediaQuery.viewInsetsOf(context).bottom),
             child: Align(
               alignment: Alignment.bottomCenter,
               child: ConstrainedBox(

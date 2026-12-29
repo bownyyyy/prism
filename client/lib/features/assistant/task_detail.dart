@@ -23,11 +23,11 @@ class TaskDetail extends ConsumerStatefulWidget {
 
 class _TaskDetailState extends ConsumerState<TaskDetail> {
   WorkObject? _seen;
-  bool _changed = false, _busy = false;
+  bool _changed = false, _busy = false, _details = false;
   Future<void> _control(WorkObject w, WorkAction action) async {
     if (_busy) return;
     if (action == WorkAction.amend) {
-      await sheetDialog<void>(context, WorkEditor(w, action: action, focus: true));
+      await showPrismModalSheet<void>(context, WorkEditor(w, action: action, focus: true));
       return;
     }
     if (action == WorkAction.cancel &&
@@ -104,7 +104,7 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
           (WorkAction.pause, '暂停'),
           (WorkAction.resume, '恢复'),
           (WorkAction.cancel, '取消'),
-          (WorkAction.amend, '改口'),
+          (WorkAction.amend, '补充说明'),
         ])
           if (actions.contains(pair.$1) && !(waiting && pair.$1 == WorkAction.amend))
             PrismButton(
@@ -161,13 +161,8 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
                 style: PrismTypography.serif(PrismSize.section.sp, height: 1.55),
               ),
               if (w.eventId != null) _EventTarget(w.eventId!),
-              label(
-                w.expiresAt == null
-                    ? '没有截止时间 · 无需回答'
-                    : '截止 ${dateTimeText(w.data.string('expiresAt'))} · 无需回答',
-                lines: null,
-                color: t.ink2,
-              ),
+              if (w.expiresAt != null)
+                label('截止 ${dateTimeText(w.data.string('expiresAt'))}', lines: null, color: t.ink2),
             ],
           ),
         )
@@ -199,7 +194,19 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
               ),
             ],
           ),
-        _Trace(data),
+        if (data.events.isNotEmpty || w.receipts.isNotEmpty) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: PrismButton(
+              key: const ValueKey('task-trace'),
+              label: '详情',
+              trailing: _details ? PrismIcons.chevronDown : PrismIcons.chevronRight,
+              style: PrismButtonStyle.ghost,
+              onPressed: () => setState(() => _details = !_details),
+            ),
+          ),
+          if (_details) _Trace(data),
+        ],
       ],
     ];
     return ListView(
@@ -207,7 +214,7 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
       primary: false,
       key: const ValueKey('task-detail'),
       padding: mobile
-          ? const EdgeInsets.fromLTRB(13, 2, 13, 20)
+          ? const EdgeInsets.fromLTRB(16, 2, 16, 20)
           : const EdgeInsets.fromLTRB(24, 20, 24, 24),
       children: [
         for (final section in body)
@@ -238,6 +245,7 @@ class _SourceChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = itemPath(item), t = context.prism;
     return HoverTile(
+      touch: true,
       stroke: t.line2,
       fill: t.pane,
       radius: 8,
@@ -249,12 +257,7 @@ class _SourceChip extends StatelessWidget {
         children: [
           SizedBox(width: 2, height: 13, child: ColoredBox(color: t.sigQuote)),
           Flexible(
-            child: label(
-              '${objectTitle(item)} · v${item.v}',
-              lines: 2,
-              size: PrismSize.caption,
-              medium: true,
-            ),
+            child: label(objectTitle(item), lines: 2, size: PrismSize.caption, medium: true),
           ),
           if (path != null) PrismIcon(PrismIcons.chevronRight, color: t.ink2, size: 12),
         ],
@@ -304,15 +307,12 @@ class _Requirements extends StatelessWidget {
       ),
       if (w.status == 'completed' && data.sources.isNotEmpty)
         ('引用依据（${data.sources.length} 篇）', '')
-      else if (kinds.isNotEmpty || missing.isNotEmpty || w.asksQuestion)
+      else if (kinds.isNotEmpty || missing.isNotEmpty)
         (
           '完成条件',
           [
             if (kinds.isNotEmpty) '交付 · ${kinds.join('、')}',
-            if (w.asksQuestion)
-              '等你回答后继续。'
-            else if (missing.isNotEmpty)
-              '尚缺 · ${missing.map((v) => names[v] ?? '成果').join('、')}',
+            if (missing.isNotEmpty) '尚缺 · ${missing.map((v) => names[v] ?? '成果').join('、')}',
           ].join('\n'),
         ),
     ];
@@ -330,12 +330,9 @@ class _Requirements extends StatelessWidget {
           else
             for (final o in data.sources)
               HoverTile(
+                touch: true,
                 onTap: itemPath(o) == null ? null : () => context.go(itemPath(o)!),
-                child: label(
-                  '· ${objectTitle(o)}（v${o.v}）',
-                  lines: null,
-                  size: PrismSize.secondary,
-                ),
+                child: label(objectTitle(o), lines: null, size: PrismSize.secondary),
               ),
         ],
       ),
@@ -378,7 +375,7 @@ class _Deliverable extends StatelessWidget {
             PrismStatusPill(
               status: d.verified ? PrismStatus.verified : PrismStatus.neutral,
               label: d.verified
-                  ? '已核对 · v${d.version}'
+                  ? '已核对'
                   : o != null && o.v != d.version
                   ? '版本已变化'
                   : '待核对',
@@ -431,10 +428,7 @@ class _Trace extends StatelessWidget {
         spacing: 12,
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          label('暂无执行记录', color: t.ink2, size: PrismSize.caption),
-          const UsageLine(null),
-        ],
+        children: [label('暂无执行记录', color: t.ink2, size: PrismSize.caption)],
       );
     }
     return CardFrame(
@@ -458,7 +452,8 @@ class _Trace extends StatelessWidget {
               ),
               if (data.events.isNotEmpty)
                 PrismButton(
-                  label: '查看活动 ›',
+                  label: '查看活动',
+                  trailing: PrismIcons.chevronRight,
                   style: PrismButtonStyle.ghost,
                   onPressed: () => context.go(
                     Uri(
@@ -489,8 +484,10 @@ class _Trace extends StatelessWidget {
                 ),
               ],
             ),
-          Divider(height: 1, color: t.line, thickness: context.hairline),
-          UsageLine(usage),
+          if (usage != null) ...[
+            Divider(height: 1, color: t.line, thickness: context.hairline),
+            UsageLine(usage),
+          ],
         ],
       ),
     );

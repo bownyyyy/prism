@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_client/data/db/local_store.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/activity.dart';
 import 'package:prism_client/domain/models/knowledge.dart';
@@ -22,6 +23,19 @@ final conversationsProvider = StateNotifierProvider.autoDispose
         projectionTypes,
       ),
     );
+
+/// Keep the implicit selection stable across pins, inbound messages and
+/// other sidebar reordering. Global voice capture reads this same selection.
+final activeChatProvider = StateProvider.autoDispose<String?>((ref) {
+  final chats = conversationsProvider((query: '', archived: false, limit: 60));
+  ref.listen(chats, (_, next) {
+    final rows = next.valueOrNull;
+    if (rows != null && !rows.any((row) => row.id == ref.controller.state)) {
+      ref.controller.state = rows.firstOrNull?.id;
+    }
+  });
+  return ref.read(chats).valueOrNull?.firstOrNull?.id;
+});
 
 typedef ChatPage = ({String id, int offset, String? anchor});
 final conversationProvider = StateNotifierProvider.autoDispose
@@ -102,3 +116,17 @@ final ledgerProvider = StateNotifierProvider.autoDispose
         projectionTypes,
       ),
     );
+
+// Quick questions should never consume the user's in-progress composer draft.
+Future<void> sendQuestion(WidgetRef ref, String conversationId, String text) async {
+  await ref
+      .read(libraryProvider)
+      .save(
+        Edit('message', {
+          'conversationId': conversationId,
+          'role': 'user',
+          'mode': 'queue',
+          'text': text.trim(),
+        }),
+      );
+}

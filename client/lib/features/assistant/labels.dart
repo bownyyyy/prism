@@ -57,9 +57,9 @@ String triggerLabel(String? v) => switch (v) {
   'clock' || 'time' => '到达时间',
   'event' => '资料变化',
   'reply' => '本人回答',
-  'amend' => '本人改口',
+  'amend' => '补充说明',
   null || '' => '未注明',
-  _ => v,
+  _ => '其他',
 };
 String resultLabel(String? v) => switch (v) {
   'committed' => '已提交',
@@ -111,7 +111,7 @@ const tierNames = {
 String conditionText(WorkObject w) {
   if (w.wakeAt != null) return '定时触发 · ${dateTimeText(w.wakeAt)}';
   if (w.eventId != null) {
-    return '等待指定资料更新${w.data['eventVersion'] != null ? ' · 当前 v${w.data['eventVersion']}' : ''}';
+    return '等待指定资料更新';
   }
   return w.reason?.trim().isNotEmpty == true ? w.reason! : '等待设备就绪';
 }
@@ -134,7 +134,7 @@ PrismStatusPill workPill(
           : PrismStatus.neutral,
   };
   final text = switch (tier) {
-    WorkTier.ask => detail ? '等我回答 · 版本 v${w.v}' : '待回答',
+    WorkTier.ask => '待回答',
     WorkTier.active => resultLabel(w.status),
     WorkTier.condition => !detail && w.wakeAt != null ? dateTimeText(w.wakeAt) : '等待条件',
     WorkTier.history =>
