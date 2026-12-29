@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/design_system/components/prism_buttons.dart';
 import 'package:prism_client/design_system/components/prism_pane.dart';
+import 'package:prism_client/design_system/components/prism_pull_refresh.dart';
 import 'package:prism_client/design_system/prism_icons.dart';
 import 'package:prism_client/design_system/prism_motion.dart';
 import 'package:prism_client/design_system/prism_tokens.dart';
@@ -154,18 +155,21 @@ class HoverTile extends StatelessWidget {
       selected: active,
       label: hint,
       builder: (context, state) {
-        final base = fill ?? (active ? t.subtle : Colors.transparent);
+        final base = fill ?? (active ? t.subtle : t.subtle.withValues(alpha: 0));
+        final hover = state == PrismInteraction.hovered || state == PrismInteraction.pressed;
         return AnimatedContainer(
           duration: PrismMotion.duration(context, PrismMotion.hover),
           curve: PrismMotion.hoverCurve,
           padding: padding,
           decoration: context.surface(
-            fill: Color.alphaBlend(switch (state) {
-              PrismInteraction.hovered || PrismInteraction.pressed => t.hover,
-              _ => Colors.transparent,
-            }, base),
+            fill: base,
             stroke: stroke ?? (active ? t.line : Colors.transparent),
             radius: radius,
+          ),
+          // Keep translucent hover ink separate from a changing paper fill.
+          foregroundDecoration: BoxDecoration(
+            color: t.hover.withValues(alpha: hover ? t.hover.a : 0),
+            borderRadius: BorderRadius.circular(radius),
           ),
           child: child,
         );
@@ -282,8 +286,9 @@ class Segments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.prism;
-    Widget tab(int i) {
+    Widget tab(int i, double position) {
       final active = i == index;
+      final highlight = (1 - (i - position).abs()).clamp(0.0, 1.0);
       final child = PrismPressable(
         touchTarget: false,
         radius: 6,
@@ -309,7 +314,7 @@ class Segments extends StatelessWidget {
             strong: active,
             medium: true,
             size: fontSize,
-            color: active ? (inverse ? t.onPrimary : t.ink1) : t.ink2,
+            color: Color.lerp(t.ink2, inverse ? t.onPrimary : t.ink1, highlight),
             height: 1.25,
             lines: expand ? 2 : 1,
             align: TextAlign.center,
@@ -337,7 +342,7 @@ class Segments extends StatelessWidget {
             color: inverse ? t.primary : t.pane,
             boxShadow: t.paneShadow,
           ),
-          children: [for (var i = 0; i < items.length; i++) tab(i)],
+          children: [for (var i = 0; i < items.length; i++) tab(i, position)],
         ),
       ),
     );
@@ -648,15 +653,39 @@ class _WindowControlsState extends ConsumerState<WindowControls> {
   }
 }
 
+/// Local-only profiles still get a quiet elastic return, with no network
+/// request. A paired pull uses the same sync controller as the device panel.
+class SyncList extends ConsumerWidget {
+  const SyncList({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!context.handset) return child;
+    final paired = ref.watch(statusProvider.select((value) => value.valueOrNull?.paired == true));
+    return PrismPullRefresh(
+      onRefresh: paired ? () => attempt(context, ref.read(syncEngineProvider).refresh) : null,
+      child: child,
+    );
+  }
+}
+
 class NoticeView extends StatelessWidget {
-  const NoticeView(this.title, {super.key, this.detail, this.action, this.icon});
+  const NoticeView(
+    this.title, {
+    super.key,
+    this.detail,
+    this.action,
+    this.icon,
+    this.pullable = false,
+  });
+  final bool pullable;
   final String title;
   final String? detail;
   final Widget? action, icon;
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      primary: false,
+  Widget build(BuildContext context) {
+    final content = Padding(
       padding: const EdgeInsets.all(18),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -673,8 +702,17 @@ class NoticeView extends StatelessWidget {
           ?action,
         ],
       ),
-    ),
-  );
+    );
+    if (pullable && context.handset) {
+      return CustomScrollView(
+        primary: false,
+        physics: const AlwaysScrollableScrollPhysics(),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [SliverFillRemaining(hasScrollBody: false, child: Center(child: content))],
+      );
+    }
+    return Center(child: SingleChildScrollView(primary: false, child: content));
+  }
 }
 
 Future<T?> sheetDialog<T>(BuildContext context, Widget child, {double width = 434}) =>

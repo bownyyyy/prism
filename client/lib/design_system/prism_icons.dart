@@ -10,6 +10,7 @@ enum PrismIcons {
   today,
   notes,
   graph,
+  assistant,
   settings,
   check,
   microphone,
@@ -120,6 +121,15 @@ class _LinePainter extends CustomPainter {
         line(7.2, 7.8, 9.8, 10);
         line(16.8, 8.6, 14.5, 10.4);
         line(8.5, 17, 10.5, 14.5);
+      case PrismIcons.assistant:
+        p
+          ..moveTo(4, 20.5)
+          ..lineTo(5.2, 16)
+          ..quadraticBezierTo(3, 14, 3, 11.5)
+          ..cubicTo(3, 1, 21, 1, 21, 11.5)
+          ..quadraticBezierTo(21, 20, 10, 19)
+          ..close();
+        line(8.5, 11.5, 15.5, 11.5);
       case PrismIcons.settings:
         line(4, 7, 13, 7);
         line(17, 7, 20, 7);

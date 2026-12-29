@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:prism_client/design_system/components/prism_buttons.dart';
 import 'package:prism_client/design_system/prism_icons.dart';
 import 'package:prism_client/design_system/prism_motion.dart';
@@ -72,7 +75,15 @@ class PrismFilterChip extends StatelessWidget {
       selected: selected,
       focusNode: focusNode,
       radius: PrismGeometry.pill,
-      onPressed: onSelected == null ? null : () => onSelected!(!selected),
+      onPressed: onSelected == null
+          ? null
+          : () {
+              final platform = Theme.of(context).platform;
+              if (platform == TargetPlatform.android || platform == TargetPlatform.iOS) {
+                unawaited(HapticFeedback.selectionClick());
+              }
+              onSelected!(!selected);
+            },
       builder: (context, state) => AnimatedContainer(
         duration: PrismMotion.duration(context, PrismMotion.hover),
         curve: PrismMotion.hoverCurve,

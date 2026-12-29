@@ -135,7 +135,7 @@ class _ExtensionsScreenState extends ConsumerState<ExtensionsScreen> {
                               key: ValueKey('extension-${item.id}'),
                               active: selected?.id == item.id,
                               touch: true,
-                              onTap: () => context.go(extensionPath(item.id)),
+                              onTap: () => navigate(context, ref, extensionPath(item.id)),
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                               child: Row(
                                 spacing: 9,

@@ -197,6 +197,7 @@ class _TaskDetailState extends ConsumerState<TaskDetail> {
       ],
     ];
     return ListView(
+      keyboardDismissBehavior: context.handset ? ScrollViewKeyboardDismissBehavior.onDrag : null,
       primary: false,
       key: const ValueKey('task-detail'),
       padding: mobile

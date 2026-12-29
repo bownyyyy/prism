@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_client/features/notes/notes.dart';
 import 'package:prism_client/features/today/assistant.dart';
@@ -12,7 +12,6 @@ import 'package:prism_client/shell/command_palette.dart';
 import 'package:prism_client/shell/ui.dart';
 
 import '../helpers/component_pump.dart';
-
 import '../helpers/golden_fonts.dart';
 import '../helpers/phase2_app.dart';
 
@@ -330,6 +329,114 @@ void main() {
           await app.settle();
           expect(keyOf('ask-pane'), findsNothing);
           expect(t.element(paper), same(reader));
+        } finally {
+          await app.close();
+        }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+  }
+
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'both mobile tab icons and labels survive switches and IME, reduced=$reduced',
+      (t) async {
+        final app = PhaseApp(t);
+        try {
+          await app.start(size: const Size(390, 844), reduced: reduced);
+          final dock = keyOf('mobile-dock');
+          final today = keyOf('tab-icon-/today'), notes = keyOf('tab-icon-/notes');
+          final old = t.element(today), next = t.element(notes);
+          expect(old.widget, isA<PrismIcon>());
+          expect(next.widget, isA<PrismIcon>());
+          final todayLabel = find.descendant(of: dock, matching: find.text('今日'));
+          final notesLabel = find.descendant(of: dock, matching: find.text('笔记'));
+          final oldLabel = t.element(todayLabel), nextLabel = t.element(notesLabel);
+          final indicator = keyOf('dock-indicator');
+          final start = t.getCenter(indicator).dx;
+          await t.tap(keyOf('mobile-/notes'));
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 40));
+          final mid = t.getCenter(indicator).dx;
+          expect(t.element(today), same(old));
+          expect(t.element(notes), same(next));
+          expect(t.element(todayLabel), same(oldLabel));
+          expect(t.element(notesLabel), same(nextLabel));
+          if (!reduced) {
+            final tokens = old.prism;
+            expect(t.widget<PrismIcon>(today).color, isNot(anyOf(tokens.ink1, tokens.ink3)));
+          }
+          await app.settle();
+          final end = t.getCenter(indicator).dx;
+          expect(mid, reduced ? equals(end) : inExclusiveRange(start, end));
+          t.view.viewInsets = const FakeViewPadding(bottom: 300);
+          addTearDown(t.view.resetViewInsets);
+          await t.pump();
+          if (!reduced) {
+            await t.pump(const Duration(milliseconds: 54));
+            final opacity = find.ancestor(of: dock, matching: find.byType(Opacity)).first;
+            expect(t.widget<Opacity>(opacity).opacity, inExclusiveRange(0, 1));
+            await t.pump(PrismMotion.dock);
+          }
+          expect(dock, findsNothing);
+          t.view.resetViewInsets();
+          await app.settle();
+          expect(t.element(today), same(old));
+          expect(t.element(notes), same(next));
+          await app.click(keyOf('mobile-/today'));
+          expect(t.element(today), same(old));
+          expect(t.element(notes), same(next));
+        } finally {
+          await app.close();
+        }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
+
+  for (final mode in ['light', 'dark']) {
+    testWidgets(
+      'both painted sidebar glyphs remain visible through a rapid reversal, $mode',
+      (t) async {
+        final app = PhaseApp(t);
+        try {
+          await app.start(reduced: false, preferences: {'mode': mode, 'accent': 'cobalt'});
+          final boundary = t.renderObject<RenderRepaintBoundary>(keyOf('phase2-root'));
+          final icons = [keyOf('icon-/today'), keyOf('icon-/notes')];
+          final boxes = icons.map(t.getRect).toList();
+          final elements = icons.map(t.element).toList();
+          app.go('/notes');
+          for (var i = 0; i < 19; i++) {
+            if (i == 5) app.go('/today');
+            if (i == 8) app.go('/notes');
+            await t.pump(const Duration(milliseconds: 16));
+            for (final (index, icon) in icons.indexed) {
+              expect(t.element(icon), same(elements[index]));
+              expect(t.getRect(icon), boxes[index]);
+            }
+            final contrasts = await t.runAsync(() async {
+              final image = await boundary.toImage();
+              try {
+                final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+                return boxes.map((box) {
+                  int pixel(int x, int y) => data.getUint8(4 * (y * image.width + x) + 1);
+                  final paper = pixel(box.right.round() + 3, box.center.dy.round());
+                  var strokes = 0;
+                  for (var y = box.top.ceil(); y < box.bottom; y++) {
+                    for (var x = box.left.ceil(); x < box.right; x++) {
+                      if ((pixel(x, y) - paper).abs() > 30) strokes++;
+                    }
+                  }
+                  return strokes;
+                }).toList();
+              } finally {
+                image.dispose();
+              }
+            });
+            expect(contrasts, everyElement(greaterThan(18)), reason: 'lost a glyph on frame $i');
+          }
+          await app.settle();
+          expect(app.path, '/notes');
         } finally {
           await app.close();
         }

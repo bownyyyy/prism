@@ -131,6 +131,7 @@ class _ReadingPaperState extends ConsumerState<ReadingPaper> {
       ),
       child: SingleChildScrollView(
         key: const ValueKey('paper-scroll'),
+        keyboardDismissBehavior: context.handset ? ScrollViewKeyboardDismissBehavior.onDrag : null,
         controller: _scroll,
         padding: EdgeInsets.symmetric(horizontal: narrow ? 19 : 32, vertical: 24),
         child: Center(

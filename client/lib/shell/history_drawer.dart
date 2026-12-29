@@ -9,23 +9,18 @@ import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
+import 'package:prism_client/shell/interactive_sheet.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
 
-Future<void> openHistory(BuildContext context) => showGeneralDialog<void>(
-  context: context,
-  barrierDismissible: true,
-  barrierLabel: '关闭历史会话',
-  barrierColor: context.prism.ink1.withValues(alpha: .1),
-  transitionDuration: PrismMotion.duration(context, PrismMotion.sidebar),
-  transitionBuilder: (context, animation, _, child) => SlideTransition(
-    position: Tween(
-      begin: const Offset(1, 0),
-      end: Offset.zero,
-    ).chain(CurveTween(curve: PrismMotion.sidebarCurve)).animate(animation),
-    child: child,
+Future<void> openHistory(BuildContext context) => Navigator.of(context, rootNavigator: true).push(
+  PrismSheetRoute<void>(
+    context: context,
+    label: '关闭历史会话',
+    axis: Axis.horizontal,
+    scrim: context.prism.ink1.withValues(alpha: .1),
+    child: const HistoryDrawer(),
   ),
-  pageBuilder: (_, _, _) => const HistoryDrawer(),
 );
 
 class HistoryDrawer extends ConsumerStatefulWidget {
@@ -116,98 +111,104 @@ class _HistoryDrawerState extends ConsumerState<HistoryDrawer> {
           child: SafeArea(
             child: Align(
               alignment: Alignment.centerRight,
-              child: Container(
-                margin: const EdgeInsets.all(8),
-                width: math.min(398, context.screenWidth - 16),
-                clipBehavior: Clip.antiAlias,
-                decoration: context.surface(radius: 14, stroke: t.line2, shadow: t.floatShadow),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Column(
-                    children: [
-                      PaneBar(
-                        leading: current != null
-                            ? PrismIconButton(
-                                icon: PrismIcons.arrowLeft,
-                                label: '返回历史会话',
-                                onPressed: _back,
-                              )
-                            : null,
-                        title: label(current?.title ?? '历史会话', strong: true, size: 14),
-                        height: 48,
+              child: SizedBox(
+                width: math.min(414, context.screenWidth),
+                child: PrismSheetSurface(
+                  child: Container(
+                    key: const ValueKey('history-surface'),
+                    margin: const EdgeInsets.all(8),
+                    clipBehavior: Clip.antiAlias,
+                    decoration: context.surface(radius: 14, stroke: t.line2, shadow: t.floatShadow),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Column(
                         children: [
-                          PrismIconButton(
-                            icon: PrismIcons.close,
-                            label: '关闭历史会话',
-                            onPressed: () => Navigator.pop(context),
+                          PaneBar(
+                            leading: current != null
+                                ? PrismIconButton(
+                                    icon: PrismIcons.arrowLeft,
+                                    label: '返回历史会话',
+                                    onPressed: _back,
+                                  )
+                                : null,
+                            title: label(current?.title ?? '历史会话', strong: true, size: 14),
+                            height: 48,
+                            children: [
+                              PrismIconButton(
+                                icon: PrismIcons.close,
+                                label: '关闭历史会话',
+                                onPressed: () => Navigator.pop(context),
+                              ),
+                            ],
+                          ),
+                          Expanded(
+                            child: ListView(
+                              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: const EdgeInsets.all(12),
+                              children: [
+                                if (_rows.isEmpty && !_busy && _error == null)
+                                  const NoticeView('这里还没有会话'),
+                                if (_error != null)
+                                  label(failureText(_error!), lines: null, color: t.ink2),
+                                for (final entry in _rows) ...[
+                                  if (entry is MessageObject)
+                                    Container(
+                                      decoration: context.surface(
+                                        fill: entry.role == 'user' ? t.subtle : t.pane,
+                                      ),
+                                      padding: const EdgeInsets.all(12),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        spacing: 6,
+                                        children: [
+                                          label(
+                                            '${entry.role == 'user' ? '我' : 'Prism'} · ${_when(entry.created)}',
+                                            color: t.ink3,
+                                            size: 11,
+                                          ),
+                                          SelectableText(entry.text, style: PrismTypography.chat),
+                                        ],
+                                      ),
+                                    )
+                                  else
+                                    HoverTile(
+                                      onTap: () => _view(entry),
+                                      padding: const EdgeInsets.all(10),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        spacing: 6,
+                                        children: [
+                                          label(
+                                            entry.id == PrismConstants.mainConversationId
+                                                ? '主对话'
+                                                : entry.title.isEmpty
+                                                ? '未命名会话'
+                                                : entry.title,
+                                            size: 14,
+                                            medium: true,
+                                          ),
+                                          label(_when(entry.updated), size: 11, color: t.ink3),
+                                        ],
+                                      ),
+                                    ),
+                                  const SizedBox(height: 6),
+                                ],
+                                if (_more || _error != null)
+                                  PrismButton(
+                                    label: _busy ? '读取中…' : '查看更早的内容',
+                                    onPressed: _busy ? null : _load,
+                                    style: PrismButtonStyle.ghost,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: label('仅供查看，发送消息仍在主对话。', color: t.ink3, lines: null),
                           ),
                         ],
                       ),
-                      Expanded(
-                        child: ListView(
-                          padding: const EdgeInsets.all(12),
-                          children: [
-                            if (_rows.isEmpty && !_busy && _error == null)
-                              const NoticeView('这里还没有会话'),
-                            if (_error != null)
-                              label(failureText(_error!), lines: null, color: t.ink2),
-                            for (final entry in _rows) ...[
-                              if (entry is MessageObject)
-                                Container(
-                                  decoration: context.surface(
-                                    fill: entry.role == 'user' ? t.subtle : t.pane,
-                                  ),
-                                  padding: const EdgeInsets.all(12),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    spacing: 6,
-                                    children: [
-                                      label(
-                                        '${entry.role == 'user' ? '我' : 'Prism'} · ${_when(entry.created)}',
-                                        color: t.ink3,
-                                        size: 11,
-                                      ),
-                                      SelectableText(entry.text, style: PrismTypography.chat),
-                                    ],
-                                  ),
-                                )
-                              else
-                                HoverTile(
-                                  onTap: () => _view(entry),
-                                  padding: const EdgeInsets.all(10),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    spacing: 6,
-                                    children: [
-                                      label(
-                                        entry.id == PrismConstants.mainConversationId
-                                            ? '主对话'
-                                            : entry.title.isEmpty
-                                            ? '未命名会话'
-                                            : entry.title,
-                                        size: 14,
-                                        medium: true,
-                                      ),
-                                      label(_when(entry.updated), size: 11, color: t.ink3),
-                                    ],
-                                  ),
-                                ),
-                              const SizedBox(height: 6),
-                            ],
-                            if (_more || _error != null)
-                              PrismButton(
-                                label: _busy ? '读取中…' : '查看更早的内容',
-                                onPressed: _busy ? null : _load,
-                                style: PrismButtonStyle.ghost,
-                              ),
-                          ],
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: label('仅供查看，发送消息仍在主对话。', color: t.ink3, lines: null),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),

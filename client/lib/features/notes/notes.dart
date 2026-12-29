@@ -312,6 +312,7 @@ class _NoteListState extends ConsumerState<NoteList> {
     final content = rows.isEmpty
         ? NoticeView(
             empty,
+            pullable: true,
             action: state.error != null
                 ? PrismButton(
                     label: '重试',
@@ -322,6 +323,8 @@ class _NoteListState extends ConsumerState<NoteList> {
           )
         : ListView.builder(
             controller: _scroll,
+            physics: mobile ? const AlwaysScrollableScrollPhysics() : null,
+            keyboardDismissBehavior: mobile ? ScrollViewKeyboardDismissBehavior.onDrag : null,
             padding: EdgeInsets.fromLTRB(mobile ? 13 : 8, 6, mobile ? 13 : 8, 16),
             itemCount: rows.length + (state.more ? 1 : 0),
             itemBuilder: (context, index) {
@@ -369,7 +372,7 @@ class _NoteListState extends ConsumerState<NoteList> {
               constraints: BoxConstraints(maxHeight: box.maxHeight * .7),
               child: SingleChildScrollView(primary: false, child: header),
             ),
-            Expanded(child: content),
+            Expanded(child: SyncList(child: content)),
           ],
         ),
       ),

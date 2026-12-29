@@ -132,6 +132,7 @@ class _PrismPressableState extends State<PrismPressable> {
           child: widget.pressScale == 1
               ? child
               : Listener(
+                  behavior: HitTestBehavior.opaque,
                   // onTapDown alone waits for the tap deadline. Reflect contact
                   // immediately without claiming a surrounding list's drag.
                   onPointerDown: enabled

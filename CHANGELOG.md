@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Android dock icons, drag-to-switch tabs, directional page transitions, interactive back gestures and swipe dismissal for voice and history. Pull down in Today or Notes to sync a paired device.
+
 ### Fixed
 - Windows sidebar icons and labels stay in place when switching sections. Selection, keyboard highlights, dialogs, the narrow sidebar, Today focus mode and the Notes assistant pane now ease into position and respect reduced motion.
 
