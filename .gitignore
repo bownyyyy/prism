@@ -1,0 +1,60 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+
+# Secrets, Signing, Local Private Data (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+.secrets/
+.signing/
+.local/
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.dpapi
+*.pem
+*.key
+*.prismbak
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+local.properties
+key.properties
+
+# Build, Dependencies & Caches
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+.cache/
+dist/
+coverage/
+
+# Flutter / Dart
+client/.dart_tool/
+client/.flutter-plugins
+client/.flutter-plugins-dependencies
+client/build/
+client/dist/
+client/verification/
+client/android/.gradle/
+client/android/captures/
+client/android/gradlew.bat.bak
+client/android/app/debug/
+client/android/app/profile/
+client/android/app/release/
+client/windows/flutter/ephemeral/
+
+# Server Local Artifacts
+server/node_modules/
+server/dist/
+server/evidence/

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Prism</title>
+<style>
+html{background:#eff2ee;color:#1d2923}
+@media(prefers-color-scheme:dark){html{background:#141a17;color:#e6ece7}}
+</style>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="parts.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="chat.css">
+<link rel="stylesheet" href="empty.css">
+<link rel="stylesheet" href="welcome.css">
+<link rel="stylesheet" href="interaction.css">
+<script type="module" src="app.js"></script>
+</head><body>
+<svg hidden aria-hidden="true"><defs>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 4.8v13.4c3.5-.3 6.5.2 8.5 1.8 2-1.6 5-2.1 8.5-1.800V4.800C17 4.5 14 5 12 6.500zM12 6.500V20"/></symbol>
+<symbol id="layers" viewBox="0 0 24 24"><path d="M12 3.5 3 8.500l9 5 9-5zM3.5 13 12 17.7 20.5 13M3.5 17 12 21.500l8.5-4.5"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M20.5 11.500c0 4.4-3.8 7.5-8.5 7.5-1.2 0-2.3-.2-3.3-.6L4 20l1.3-3.700a7 7 0 0 1-1.8-4.800C3.5 7.1 7.3 4 12 4s8.5 3.1 8.5 7.500z"/></symbol>
+<symbol id="pen" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16.5 4a2 2 0 0 1 2.9 0l.6.600a2 2 0 0 1 0 2.900L8.5 19zM14.5 6l3.5 3.5"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M5 12.500l4.5 4.500L19 7.5"/></symbol>
+<symbol id="right" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/></symbol>
+<symbol id="image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-4 3.5 2.500L16 12l4.5 4"/></symbol>
+<symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></symbol>
+<symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.500a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="16" rx="1.5"/></symbol>
+<symbol id="prism" viewBox="0 0 28 26"><path d="M14 1 27 25H1z" fill="var(--pine)"/><path d="M14 1 27 25H17z" fill="var(--gold)"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>
+<symbol id="clip" viewBox="0 0 24 24"><path d="M20 11l-8.5 8.5a5.7 5.7 0 0 1-8-8L12 3a4.2 4.2 0 0 1 6 6l-8 8a2.1 2.1 0 0 1-3-3l7-7"/></symbol>
+</defs></svg>
+<div id="app"><div class="launch" role="status"><svg class="prism" aria-hidden="true"><use href="#prism"/></svg><span class="mark">Prism</span></div></div>
+<div id="notice" role="status" hidden></div>
+</body></html>

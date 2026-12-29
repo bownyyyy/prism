@@ -1,0 +1,90 @@
+/* No timer gates first use. The launch mark occupies only the actual load interval. */
+.launch{height:100%;display:flex;gap:var(--s3);align-items:center;justify-content:center}
+.launch .prism,.chat-first .prism{width:var(--s6);height:var(--s6)}
+.launch .mark,.chat-first .mark{font-size:2rem}
+.home-box{margin:0 auto var(--s6);display:grid;gap:var(--s1);max-width:800px}
+.today .head:has(+.home-box){margin-bottom:var(--s3)}
+.home-box>.split{flex-wrap:wrap}
+.profile-link,.resume{display:flex;align-items:center;gap:var(--s2);min-height:var(--hit);font:var(--t-ui-strong)}
+.profile-link .prism{width:20px;height:20px}
+.home-status{max-width:68%;overflow:hidden;color:var(--ink-2)}
+.home-status .link-pair,.resume{font:var(--t-note);text-align:end}
+.resume{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.resume .i{vertical-align:middle;margin-right:var(--s2)}
+.home-compose{background:var(--raised);border:1px solid var(--line);border-radius:24px;padding:var(--s4)}
+.home-compose:focus-within{border-color:var(--pine)}
+.home-text{display:block;border:0;resize:none;outline:none;background:none;font:var(--t-body);width:100%;min-height:3.5em;max-height:30dvh;padding:0 var(--s1)}
+.home-actions,.wiki-search,.bot-name,.bot-identity{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.home-actions{margin-top:var(--s2);justify-content:flex-end}
+.microphone{background:var(--pine-soft);color:var(--pine)}
+.microphone:is(:hover,[aria-pressed=true]),.home-box .microphone{background:var(--pine);color:var(--on-pine)}
+.home-box .microphone{width:52px;height:52px;margin-right:auto}
+.home-box .microphone .i{width:24px;height:24px}
+.home-box .microphone[aria-pressed=true]{background:var(--warn)}
+.home-box .btn.main:disabled{background:var(--ground);color:var(--ink-2);opacity:1}
+.home-box .btn.soft:disabled{background:none;color:var(--ink-2);opacity:1}
+.composer .microphone{margin:0}
+.composer{align-items:center}
+.chat-first>.flex{justify-content:center;margin-top:var(--s3);gap:var(--s2)}
+.chat-name>.profile-link{font-size:1rem}
+.chat-directory .find{margin-top:var(--s3)}
+.chat-directory .item:not(.chat-home){grid-template-columns:minmax(0,1fr)}
+.bot-identity{gap:var(--s4);padding:var(--s4);border-radius:var(--r-l);background:var(--ground)}
+.bot-identity .prism{width:40px;height:40px}
+.bot-identity .mark{margin-bottom:var(--s2)}
+.bot-name input{flex:1;min-width:7rem;padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:var(--r-m);background:var(--sheet)}
+.settings-list .nav .note{white-space:pre-wrap}
+.wiki-search{justify-content:space-between;gap:var(--s2);margin-bottom:var(--s3)}
+.wiki-search .find{margin:0;flex:1;min-width:8rem;max-width:420px;min-height:var(--hit);height:auto;padding-block:var(--s1)}
+.wiki-map{height:clamp(330px,46dvh,510px);position:relative;max-width:880px;margin-inline:auto;background:color-mix(in srgb,var(--ground) 55%,var(--sheet));border-radius:var(--r-l)}
+.wiki-map svg{position:absolute;width:100%;height:100%;stroke:color-mix(in srgb,var(--ink-2) 56%,transparent);stroke-width:1.3}
+.map-node{position:absolute;transform:translate(-50%,-50%);background:var(--raised);border-radius:var(--r-l);width:27%;max-width:170px;min-height:var(--s7);padding:var(--s2);text-align:center;font:var(--t-ui-strong);overflow-wrap:anywhere}
+.map-node:hover,.map-node:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+.map-node .note{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.map-node span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.map-source{background:var(--noon-soft)}
+.map-focus{background:var(--pine);color:var(--on-pine);border-radius:24px;padding:var(--s3);width:29%}
+.map-focus .note,button.map-focus:hover{color:var(--on-pine)}
+.wiki-map.compact{height:max(340px,20rem)}
+.compact .map-node{width:30%;padding:var(--s2) var(--s1)}
+.compact .map-node:nth-of-type(2),.compact .map-node:nth-of-type(3){width:58%}
+.wiki-view>.flex{justify-content:center;gap:var(--s1)}
+.wiki-detail{margin:var(--s4) auto 0;display:grid;gap:var(--s2);max-width:680px}
+.wiki-detail .split{flex-wrap:wrap}
+.wiki-detail .title{flex:1;min-width:min(10rem,100%)}
+:root[data-large=true] .map-node span{-webkit-line-clamp:1}
+@media(max-width:480px){
+  .home-compose{padding:var(--s3)}
+  .home-actions{gap:var(--s1)}
+  .home-actions .btn{padding:0 var(--s2)}
+  .home-text{resize:none}
+  .home-box .microphone{width:var(--s7);height:var(--s7)}
+  .home-status{max-width:62%}
+  .home-actions .btn.main .i{display:none}
+  .composer{gap:var(--s1)}
+  .composer .microphone{width:42px;height:42px}
+}
+@media(prefers-reduced-transparency:no-preference){
+  dialog::backdrop{backdrop-filter:blur(3px);background:color-mix(in srgb,var(--ink) 13%,transparent)}
+  dialog:has(~dialog[open])::backdrop{backdrop-filter:none}
+}
+dialog{border-radius:24px}
+@supports(corner-shape:squircle){
+  dialog,.composer,.map-node,.bot-identity,.home-compose,.sheet,.wiki-map{corner-shape:superellipse(1.5)}
+}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes arrive{from{opacity:0;translate:0 4px}to{opacity:1;translate:0 0}}
+  @keyframes reveal{from{opacity:0;translate:-7px 0}to{opacity:1;translate:0 0}}
+  .launch,.launched,.panel,.map-node{animation:arrive 150ms var(--ease)}
+  .chat-directory{animation:reveal 160ms var(--ease)}
+  :is(.btn,.icon-btn,.nav,.send,.tick,.map-node,.profile-link){transition:scale var(--quick) var(--ease),background-color var(--quick),color var(--quick)}
+  :is(.btn,.icon-btn,.nav,.send,.tick,.map-node,.profile-link):enabled:active{scale:.97}
+  .composer,.home-compose{transition:border-color var(--quick)}
+  dialog,dialog::backdrop{opacity:0;transition:opacity var(--quick),translate var(--quick) var(--ease),display var(--quick) allow-discrete,overlay var(--quick) allow-discrete}
+  dialog{translate:0 6px}
+  dialog[open],dialog[open]::backdrop{opacity:1;translate:0 0}
+  @starting-style{
+    dialog[open],dialog[open]::backdrop{opacity:0}
+    dialog[open]{translate:0 6px}
+  }
+}

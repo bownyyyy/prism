@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prism 03 · 笔记库 · 集合与主题</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gelasio:ital,wght@1,400;1,500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:var(--font-sans,"Noto Sans SC",system-ui,sans-serif);
+  background:var(--background,#ffffff);color:var(--foreground,#171717);
+  -webkit-font-smoothing:antialiased;
+}
+.board-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:8px 0 12px}
+.board-meta{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.board-num{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--muted-foreground,#71717a);font-variant-numeric:tabular-nums}
+.board-title{font-size:14px;font-weight:600;color:var(--foreground,#171717)}
+.board-sub{font-size:12px;color:var(--muted-foreground,#71717a)}
+.board-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--muted,#f4f4f5);border:1px solid var(--border,#e4e4e7)}
+.seg button{
+  appearance:none;border:0;background:transparent;cursor:pointer;padding:4.5px 10px;border-radius:7px;
+  font:500 12px/1.2 var(--font-sans,"Noto Sans SC",sans-serif);color:var(--muted-foreground,#52525b);
+}
+.seg button[aria-pressed="true"]{background:var(--card,#ffffff);color:var(--foreground,#18181b);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.swatch-picker{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:9px;background:var(--muted,#f4f4f5);border:1px solid var(--border,#e4e4e7)}
+.sw-dot{width:14px;height:14px;border-radius:999px;border:2px solid transparent;cursor:pointer;padding:0}
+.sw-dot[aria-pressed="true"]{box-shadow:0 0 0 1.5px var(--card,#fff),0 0 0 3px currentColor}
+
+.px{
+  --shell:#f3f3f1; --pane:#ffffff; --subtle:#f7f7f5; --hover:rgba(20,20,19,.042); --elevated:#ffffff; --warm:#faf7f0;
+  --ink-1:#141413; --ink-2:#54544f; --ink-3:#8c8c86; --line:rgba(20,20,19,.08); --line-2:rgba(20,20,19,.14);
+  --primary:#171716; --on-primary:#fafafa;
+  --acc:#18181b; --acc-soft:rgba(24,24,27,.075); --acc-ink:#18181b;
+  --sig-need:#d95f18; --sig-need-bg:rgba(217,95,24,.09); --sig-need-bd:rgba(217,95,24,.23);
+  --sig-ok:#15803d; --sig-ok-bg:rgba(21,128,61,.09); --sig-quote:#c98c32;
+  --dl-gold:#e3a54b; --dl-dusk:#d47864; --dl-night:#6070a8;
+  --shadow-pane:0 1px 2px rgba(0,0,0,.035);
+  --shadow-win:0 8px 32px -6px rgba(0,0,0,.10),0 1px 3px rgba(0,0,0,.05);
+  --serif:"Noto Serif SC","Songti SC",serif; --sans:"Noto Sans SC",system-ui,sans-serif; --mark:"Gelasio",Georgia,serif;
+  color:var(--ink-1);font-family:var(--sans);
+}
+.px[data-theme="dark"]{
+  --shell:#0b0b0d; --pane:#131316; --subtle:#1a1a1e; --hover:rgba(255,255,255,.055); --elevated:#1e1e23; --warm:#1d1a14;
+  --ink-1:#f2f2f0; --ink-2:#a1a1a8; --ink-3:#6c6c75; --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.15);
+  --primary:#f4f4f2; --on-primary:#111113;
+  --acc:#e4e4e7; --acc-soft:rgba(255,255,255,.10); --acc-ink:#f4f4f5;
+  --sig-need:#fb923c; --sig-need-bg:rgba(251,146,60,.13); --sig-need-bd:rgba(251,146,60,.28);
+  --sig-ok:#4ade80; --sig-ok-bg:rgba(74,222,128,.12); --sig-quote:#dfb063;
+  --shadow-pane:inset 0 1px 0 rgba(255,255,255,.04);
+  --shadow-win:0 18px 48px rgba(0,0,0,.55);
+}
+.px[data-accent="cobalt"]{--acc:#2563eb;--acc-soft:rgba(37,99,235,.10);--acc-ink:#1d4ed8}
+.px[data-theme="dark"][data-accent="cobalt"]{--acc:#60a5fa;--acc-soft:rgba(96,165,250,.16);--acc-ink:#93c5fd}
+.px[data-accent="pine"]{--acc:#235c47;--acc-soft:rgba(35,92,71,.10);--acc-ink:#1d4d3b}
+.px[data-theme="dark"][data-accent="pine"]{--acc:#6fc2a0;--acc-soft:rgba(111,194,160,.16);--acc-ink:#96d7bc}
+.px[data-accent="terra"]{--acc:#b85436;--acc-soft:rgba(184,84,54,.10);--acc-ink:#9a4127}
+.px[data-theme="dark"][data-accent="terra"]{--acc:#e68a6e;--acc-soft:rgba(230,138,110,.16);--acc-ink:#f0a892}
+.px[data-accent="iris"]{--acc:#6d4fc2;--acc-soft:rgba(109,79,194,.10);--acc-ink:#5b3eb0}
+.px[data-theme="dark"][data-accent="iris"]{--acc:#a98ef0;--acc-soft:rgba(169,142,240,.16);--acc-ink:#c4b0f7}
+
+.num{font-variant-numeric:tabular-nums}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ico-sm{width:13.5px;height:13.5px}
+
+.app-shell{
+  background:var(--shell);border-radius:var(--radius,14px);border:1px solid var(--line-2);
+  box-shadow:var(--shadow-win);overflow:hidden;min-height:690px;display:flex;
+}
+.sidebar{
+  width:216px;flex:none;background:var(--shell);padding:12px 10px 12px 12px;
+  display:flex;flex-direction:column;gap:4px;
+  transition:width 220ms cubic-bezier(.2,.7,.2,1),padding 220ms cubic-bezier(.2,.7,.2,1);overflow:hidden;
+}
+.px[data-rail="collapsed"] .sidebar{width:58px;padding:12px 9px}
+.sb-head{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 6px;margin-bottom:6px}
+.px[data-rail="collapsed"] .sb-head{justify-content:center;padding:0}
+.brand{display:inline-flex;align-items:center;gap:8px;font:italic 400 21px/1 var(--mark);color:var(--ink-1);white-space:nowrap}
+.px[data-rail="collapsed"] .brand{display:none}
+.sb-toggle{width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:var(--ink-2);display:grid;place-items:center;cursor:pointer;flex:none}
+.sb-toggle:hover{background:var(--hover);color:var(--ink-1)}
+.sb-search{height:32px;padding:0 9px;margin-bottom:8px;border-radius:9px;background:var(--pane);border:1px solid var(--line);display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-3);white-space:nowrap}
+.sb-search kbd{margin-left:auto;font:500 10px/1 var(--sans);background:var(--subtle);border:1px solid var(--line);padding:2px 5px;border-radius:5px}
+.px[data-rail="collapsed"] .sb-search{width:38px;padding:0;justify-content:center;margin:0 auto 8px}
+.px[data-rail="collapsed"] .sb-search span,.px[data-rail="collapsed"] .sb-search kbd{display:none}
+.sb-sec{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:600;letter-spacing:.05em;color:var(--ink-3);padding:12px 8px 4px;white-space:nowrap}
+.px[data-rail="collapsed"] .sb-sec{display:none}
+.sb-divider{height:1px;background:var(--line);margin:8px 6px}
+.nav-btn{
+  position:relative;height:36px;padding:0 10px;border-radius:9px;border:1px solid transparent;background:transparent;
+  color:var(--ink-2);font:450 13.5px/1 var(--sans);display:flex;align-items:center;gap:10px;cursor:pointer;width:100%;text-align:left;white-space:nowrap;
+}
+.nav-btn:hover{background:var(--hover);color:var(--ink-1)}
+.nav-btn.active{background:var(--pane);color:var(--ink-1);font-weight:600;border-color:var(--line);box-shadow:var(--shadow-pane)}
+.nav-btn.active::before{content:"";position:absolute;left:3px;top:9px;bottom:9px;width:2.5px;border-radius:999px;background:var(--acc)}
+.nav-badge{margin-left:auto;padding:1.5px 6px;border-radius:999px;font-size:10.5px;font-weight:600;background:var(--sig-need-bg);color:var(--sig-need);border:1px solid var(--sig-need-bd)}
+.px[data-rail="collapsed"] .nav-btn{width:38px;padding:0;justify-content:center;margin:0 auto}
+.px[data-rail="collapsed"] .nav-btn span,.px[data-rail="collapsed"] .nav-badge{display:none}
+.col-dot{width:7px;height:7px;border-radius:999px;flex:none}
+.sb-footer{margin-top:auto;display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid var(--line)}
+.sync-row{display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:11.5px;color:var(--ink-3);white-space:nowrap}
+.sync-dot{width:6px;height:6px;border-radius:999px;background:var(--sig-ok);box-shadow:0 0 0 3px var(--sig-ok-bg);flex:none}
+.px[data-rail="collapsed"] .sync-row{justify-content:center;padding:6px 0}
+.px[data-rail="collapsed"] .sync-row span{display:none}
+
+.main-stage{flex:1;min-width:0;padding:7px 7px 7px 2px;display:flex}
+.pane-card{
+  flex:1;background:var(--pane);border-radius:12px;border:1px solid var(--line);
+  box-shadow:var(--shadow-pane);overflow:hidden;display:flex;flex-direction:column;min-width:0;
+}
+
+.v-pane{display:none;flex-direction:column;flex:1}
+.px[data-cview="films"] .v-films{display:flex}
+.px[data-cview="coffee"] .v-coffee{display:flex}
+.px[data-cview="topic"] .v-topic{display:flex}
+
+.v-head{
+  padding:14px 22px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;
+}
+.v-title-row{display:flex;align-items:center;gap:10px}
+.v-title-row h1{font:600 21px/1.2 var(--serif)}
+.prov-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--subtle);border:1px solid var(--line);font-size:11px;color:var(--ink-2)}
+.view-switch{display:inline-flex;padding:2.5px;border-radius:8px;background:var(--subtle);border:1px solid var(--line)}
+.view-switch span{padding:4px 10px;border-radius:6px;font-size:12px;color:var(--ink-2)}
+.view-switch span.on{background:var(--pane);color:var(--ink-1);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.07)}
+.btn-prim{border:0;background:var(--primary);color:var(--on-primary);padding:6px 13px;border-radius:8px;font:500 12px/1.2 var(--sans);cursor:pointer}
+.btn-sub{border:1px solid var(--line-2);background:var(--pane);color:var(--ink-1);padding:5.5px 11px;border-radius:8px;font:500 12px/1.2 var(--sans);cursor:pointer}
+.win-ctl{display:flex;gap:11px;margin-left:8px;color:var(--ink-3);font-size:12px}
+
+.v-body{flex:1;padding:20px 24px;display:flex;flex-direction:column;gap:18px}
+.films-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.film-card{background:var(--elevated);border:1px solid var(--line);border-radius:12px;overflow:hidden;transition:transform 140ms ease,border-color 140ms ease}
+.film-card:hover{transform:translateY(-2px);border-color:var(--line-2)}
+.poster{height:152px;padding:13px;display:flex;flex-direction:column;justify-content:space-between;color:#f8f7f3}
+.poster-t{font:600 16.5px/1.3 var(--serif)}
+.film-b{padding:11px 12px 12px;display:flex;flex-direction:column;gap:6px}
+.film-n{font-size:12.5px;line-height:1.52;color:var(--ink-1)}
+.film-f{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3);padding-top:4px;border-top:1px solid var(--line)}
+.schema-bar{margin-top:auto;padding:13px 16px;border-radius:11px;background:var(--subtle);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.field-chip{display:inline-flex;align-items:center;gap:4px;padding:2.5px 8px;border-radius:6px;background:var(--pane);border:1px solid var(--line);font-size:11px;color:var(--ink-2)}
+
+.data-table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.data-table th{text-align:left;padding:9px 13px;font-size:11px;font-weight:600;color:var(--ink-3);background:var(--subtle);border-bottom:1px solid var(--line)}
+.data-table td{padding:11px 13px;font-size:13px;color:var(--ink-1);border-bottom:1px solid var(--line)}
+.data-table tr:last-child td{border-bottom:0}
+.data-table tr:hover td{background:var(--hover)}
+.ratio-pill{display:inline-flex;padding:2px 8px;border-radius:6px;background:var(--acc-soft);color:var(--acc-ink);font-size:12px;font-weight:600}
+.plugin-banner{display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-radius:10px;background:var(--subtle);border:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+
+.topic-wall{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px}
+.w-photo{background:var(--elevated);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.w-photo figcaption{padding:10px 12px;font-size:12.5px}
+.w-quote{background:var(--warm);border:1px solid rgba(201,140,50,.22);border-radius:12px;padding:16px;display:flex;flex-direction:column;justify-content:space-between}
+.w-quote blockquote{border-left:2px solid var(--sig-quote);padding-left:12px;font:500 15.5px/1.75 var(--serif)}
+.synth-bar{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px 18px;border-radius:12px;background:var(--subtle);border:1px solid var(--line)}
+.synth-col h4{font-size:12px;font-weight:600;color:var(--ink-1);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.synth-col p{font-size:13px;line-height:1.72;color:var(--ink-2)}
+
+@media(max-width:860px){.films-grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+
+<div class="board-bar">
+  <div class="board-meta">
+    <span class="board-num">03 / 08</span>
+    <span class="board-title">集合与主题 · 从侧栏直达的多视图集合（画廊 / 表格+计算插件 / 主题汇总）</span>
+    <span class="board-sub">直接点击侧边栏「常用集合」或顶部按钮切换不同集合与视图</span>
+  </div>
+  <div class="board-controls">
+    <div class="seg" data-group="cview">
+      <button data-val="films" aria-pressed="true">看过的电影</button>
+      <button data-val="coffee" aria-pressed="false">手冲咖啡日志</button>
+      <button data-val="topic" aria-pressed="false">主题页面</button>
+    </div>
+    <div class="swatch-picker">
+      <button class="sw-dot" data-accent="mono" aria-pressed="true" style="background:#18181b;color:#18181b"></button>
+      <button class="sw-dot" data-accent="cobalt" aria-pressed="false" style="background:#2563eb;color:#2563eb"></button>
+      <button class="sw-dot" data-accent="pine" aria-pressed="false" style="background:#235c47;color:#235c47"></button>
+      <button class="sw-dot" data-accent="terra" aria-pressed="false" style="background:#b85436;color:#b85436"></button>
+      <button class="sw-dot" data-accent="iris" aria-pressed="false" style="background:#6d4fc2;color:#6d4fc2"></button>
+    </div>
+    <div class="seg" data-group="theme">
+      <button data-val="light" aria-pressed="true">浅色</button>
+      <button data-val="dark" aria-pressed="false">深色</button>
+    </div>
+  </div>
+</div>
+
+<div class="px" id="px" data-theme="light" data-accent="mono" data-rail="expanded" data-cview="films">
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sb-head">
+        <span class="brand">
+          <svg width="16" height="15" viewBox="0 0 28 26"><path d="M14 1 27 25H1z" fill="var(--ink-1)"/><path d="M14 1 27 25H17z" fill="var(--dl-gold)"/></svg>
+          Prism
+        </span>
+        <button class="sb-toggle" id="railBtn" title="展开 / 折叠侧栏">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg>
+        </button>
+      </div>
+      <div class="sb-search"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span>搜索或跳转…</span><kbd>Ctrl K</kbd></div>
+      <button class="nav-btn"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg><span>今日</span></button>
+      <button class="nav-btn" data-pick="topic"><svg class="ico" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 4.8v13.4c3.5-.3 6.5.2 8.5 1.8 2-1.6 5-2.1 8.5-1.8V4.8C17 4.5 14 5 12 6.5zM12 6.5V20"/></svg><span>笔记库</span></button>
+      <button class="nav-btn"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5.5" cy="6.5" r="2"/><circle cx="18.5" cy="7.5" r="2"/><circle cx="7" cy="18.5" r="2"/><path d="M7.2 7.8 9.8 10M16.8 8.6 14.5 10.4M8.5 17 10.5 14.5"/></svg><span>知识图谱</span></button>
+      <button class="nav-btn"><svg width="16" height="15" viewBox="0 0 28 26" style="flex:none"><path d="M14 1 27 25H1z" fill="currentColor"/><path d="M14 1 27 25H17z" fill="var(--dl-gold)"/></svg><span>AI 助手</span><span class="nav-badge num">1</span></button>
+      <div class="sb-divider"></div>
+      <div class="sb-sec"><span>常用集合</span><span>+</span></div>
+      <button class="nav-btn active" data-pick="films"><i class="col-dot" style="background:var(--dl-dusk)"></i><span>看过的电影</span></button>
+      <button class="nav-btn" data-pick="coffee"><i class="col-dot" style="background:var(--dl-gold)"></i><span>手冲咖啡日志</span></button>
+      <div class="sb-footer">
+        <div class="sync-row"><i class="sync-dot"></i><span>已同步 · 个人服务器</span></div>
+        <button class="nav-btn"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>设置</span></button>
+      </div>
+    </aside>
+
+    <div class="main-stage">
+      <main class="pane-card">
+        <!-- 1. FILMS GALLERY -->
+        <div class="v-pane v-films">
+          <div class="v-head">
+            <div class="v-title-row">
+              <i class="col-dot" style="width:10px;height:10px;background:var(--dl-dusk)"></i>
+              <h1>看过的电影</h1>
+              <span class="prov-pill">由 AI 助手建立于 11 月 · 查看记录</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <div class="view-switch"><span class="on">画廊</span><span>表格</span><span>时间线</span></div>
+              <button class="btn-prim">+ 添加记录</button>
+              <div class="win-ctl"><span>—</span><span>□</span><span>×</span></div>
+            </div>
+          </div>
+          <div class="v-body">
+            <div class="films-grid">
+              <article class="film-card">
+                <div class="poster" style="background:linear-gradient(155deg,#253547,#121a24)"><span style="font-size:10.5px;opacity:.7" class="num">2026.11.29</span><div class="poster-t">末班渡轮</div></div>
+                <div class="film-b"><div class="film-n">散场以后不想说话，坐着听完了全部片尾曲。</div><div class="film-f"><span>看过 1 次</span><span style="color:var(--acc-ink);font-weight:500">原笔记 ›</span></div></div>
+              </article>
+              <article class="film-card">
+                <div class="poster" style="background:linear-gradient(155deg,#4f5b55,#232b27)"><span style="font-size:10.5px;opacity:.7" class="num">2026.10.18</span><div class="poster-t">雾中来信</div></div>
+                <div class="film-b"><div class="film-n">中间打了个盹，但结尾在码头拆信那场戏极好。</div><div class="film-f"><span>看过 1 次</span><span style="color:var(--acc-ink);font-weight:500">原笔记 ›</span></div></div>
+              </article>
+              <article class="film-card">
+                <div class="poster" style="background:linear-gradient(155deg,#764a38,#361f16)"><span style="font-size:10px;background:rgba(255,255,255,.18);padding:2px 7px;border-radius:999px;width:fit-content">看过 2 次</span><div class="poster-t">海平线以下</div></div>
+                <div class="film-b"><div class="film-n">第二次重看，才突然注意到父亲在走廊里的眼神。</div><div class="film-f"><span>看法有变化</span><span style="color:var(--acc-ink);font-weight:500">对照 ›</span></div></div>
+              </article>
+              <article class="film-card">
+                <div class="poster" style="background:linear-gradient(155deg,#83623b,#3d2c18)"><span style="font-size:10.5px;opacity:.7" class="num">2026.05.11</span><div class="poster-t">红砖房</div></div>
+                <div class="film-b"><div class="film-n">手风琴配乐一响起，立刻想起小时候外婆家院子。</div><div class="film-f"><span>看过 1 次</span><span style="color:var(--acc-ink);font-weight:500">原笔记 ›</span></div></div>
+              </article>
+            </div>
+            <div class="schema-bar">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span style="font-size:12px;font-weight:600">自定义字段 (v2)</span>
+                <span class="field-chip">片名 · 文本</span><span class="field-chip">观影日期 · 日期</span><span class="field-chip">观影次数 · 数字</span><span class="field-chip">关联笔记 · 引用</span>
+              </div>
+              <button class="btn-sub">管理字段</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. COFFEE TABLE + PLUGIN -->
+        <div class="v-pane v-coffee">
+          <div class="v-head">
+            <div class="v-title-row">
+              <i class="col-dot" style="width:10px;height:10px;background:var(--dl-gold)"></i>
+              <h1>手冲咖啡日志</h1>
+              <span class="prov-pill">含粉水比自动计算扩展 · v1.2</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <div class="view-switch"><span>画廊</span><span class="on">表格</span><span>图表</span></div>
+              <button class="btn-prim">+ 记一杯</button>
+              <div class="win-ctl"><span>—</span><span>□</span><span>×</span></div>
+            </div>
+          </div>
+          <div class="v-body">
+            <div class="plugin-banner">
+              <span><strong>本地隔离计算插件：</strong><code style="font-size:11.5px">brew-ratio@1.2</code>（纯函数沙箱，无联网与系统权限）自动计算粉水比。</span>
+              <span style="color:var(--sig-ok);font-weight:600">✓ 已验证</span>
+            </div>
+            <table class="data-table num">
+              <thead><tr><th>日期</th><th>豆种与处理</th><th>粉量</th><th>水量</th><th>粉水比（自动计算）</th><th>水温</th><th>备注</th></tr></thead>
+              <tbody>
+                <tr><td>12.28</td><td><strong>耶加雪菲 · 水洗</strong></td><td>15 g</td><td>240 ml</td><td><span class="ratio-pill">1 : 16.0</span></td><td>92 °C</td><td>茉莉花香干净，尾韵很甜</td></tr>
+                <tr><td>12.24</td><td><strong>哥伦比亚 · 厌氧日晒</strong></td><td>16 g</td><td>240 ml</td><td><span class="ratio-pill">1 : 15.0</span></td><td>89 °C</td><td>熟李子感明显，稍微偏浓</td></tr>
+                <tr><td>12.19</td><td><strong>肯尼亚 AA · 水洗</strong></td><td>15 g</td><td>255 ml</td><td><span class="ratio-pill">1 : 17.0</span></td><td>93 °C</td><td>黑醋栗酸质明亮，放凉更好喝</td></tr>
+                <tr><td>12.12</td><td><strong>危地马拉 · 蜜处理</strong></td><td>15 g</td><td>235 ml</td><td><span class="ratio-pill">1 : 15.7</span></td><td>91 °C</td><td>平衡柔和，适合下午配面包</td></tr>
+              </tbody>
+            </table>
+            <div class="schema-bar">
+              <span style="font-size:12px;color:var(--ink-2)">AI 助手总结：最近 4 次你更偏爱 91–93 °C、1:16 左右的水洗豆。</span>
+              <button class="btn-sub">查看插件源码</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. TOPIC PAGE -->
+        <div class="v-pane v-topic">
+          <div class="v-head">
+            <div class="v-title-row">
+              <i class="col-dot" style="width:10px;height:10px;background:var(--dl-gold)"></i>
+              <h1>那些我喜欢的光</h1>
+              <span class="prov-pill">个人主题 · 14 篇收录</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="btn-sub">问 AI 助手</button>
+              <button class="btn-prim">+ 收录笔记</button>
+              <div class="win-ctl"><span>—</span><span>□</span><span>×</span></div>
+            </div>
+          </div>
+          <div class="v-body">
+            <div class="topic-wall">
+              <figure class="w-photo">
+                <svg width="100%" height="146" viewBox="0 0 280 146" preserveAspectRatio="xMidYMid slice" style="display:block">
+                  <linearGradient id="tg3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#354860"/><stop offset="56%" stop-color="#c98770"/><stop offset="100%" stop-color="#f5d495"/></linearGradient>
+                  <rect width="280" height="146" fill="url(#tg3)"/>
+                  <path d="M0 100 Q90 68 185 94 T280 84 L280 146 L0 146Z" fill="#232c28"/>
+                </svg>
+                <figcaption><div style="font-weight:500">云缝里漏下来的那一束</div><div style="font-size:11px;color:var(--ink-3);margin-top:2px" class="num">2026.10.05</div></figcaption>
+              </figure>
+              <div class="w-quote">
+                <blockquote>光不是照在东西上，是东西把光留住了。</blockquote>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:12px">摘自一本旧画册 · 2026.09.18</div>
+              </div>
+              <figure class="w-photo">
+                <svg width="100%" height="146" viewBox="0 0 280 146" preserveAspectRatio="xMidYMid slice" style="display:block">
+                  <rect width="280" height="146" fill="#1e2f46"/>
+                  <polygon points="48,146 156,16 238,146" fill="#eab259" opacity=".68"/>
+                  <rect y="112" width="280" height="34" fill="#152132" opacity=".78"/>
+                </svg>
+                <figcaption><div style="font-weight:500">进隧道前，蓝座椅上的金色</div><div style="font-size:11px;color:var(--ink-3);margin-top:2px" class="num">2026.12.03</div></figcaption>
+              </figure>
+            </div>
+            <div class="synth-bar">
+              <div class="synth-col">
+                <h4><svg width="13" height="12" viewBox="0 0 28 26"><path d="M14 1 27 25H1z" fill="var(--ink-1)"/><path d="M14 1 27 25H17z" fill="var(--dl-gold)"/></svg>AI 助手整理（基于 11 篇原件）</h4>
+                <p>你记下的多半是快要消失的光：傍晚的河面、进隧道前的车厢、影子挪走前的白墙。</p>
+              </div>
+              <div class="synth-col" style="border-left:1px solid var(--line);padding-left:16px">
+                <h4 style="color:var(--sig-quote)">也有例外（1 篇反例）</h4>
+                <p>七月正午在海边拍的那张，你写的是「什么都藏不住，亮得坦荡，也挺好」。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<script>
+const px=document.getElementById('px');
+function setView(v){
+  px.dataset.cview=v;
+  document.querySelectorAll('.seg[data-group="cview"] button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.val===v));
+  document.querySelectorAll('.nav-btn[data-pick]').forEach(n=>n.classList.toggle('active',n.dataset.pick===v));
+}
+document.querySelectorAll('.seg').forEach(g=>{
+  const k=g.dataset.group;
+  g.onclick=e=>{
+    const b=e.target.closest('button'); if(!b)return;
+    if(k==='cview'){setView(b.dataset.val);return;}
+    g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    px.dataset[k]=b.dataset.val;
+  };
+});
+document.querySelectorAll('.nav-btn[data-pick]').forEach(n=>n.onclick=()=>setView(n.dataset.pick));
+document.getElementById('railBtn').onclick=()=>px.dataset.rail=px.dataset.rail==='collapsed'?'expanded':'collapsed';
+document.querySelectorAll('.sw-dot').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.sw-dot').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  px.dataset.accent=b.dataset.accent;
+});
+</script>
+</body>
+</html>

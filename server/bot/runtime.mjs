@@ -1,0 +1,503 @@
+import {createHash,randomUUID} from 'node:crypto'
+import {ref,pairKey} from '../app/domain.js'
+import {allowed,reader,memoryScope} from '../core/visibility.mjs'
+import {check} from '../app/extensions.js'
+import {runnerClient} from './client.mjs'
+import {runKeyedSerializedOperation} from './orca.mjs'
+import {assemble,dedupe} from './context.mjs'
+import {accept,schedule,setState,state,update,waitPatch} from './work.mjs'
+import {union,results,committed} from './receipts.mjs'
+import {deliveryFor,evaluate,mayUpdate} from './delivery.mjs'
+import {advance} from './handoff.mjs'
+
+const hash=x=>createHash('sha256').update(JSON.stringify(x,(_,v)=>
+  v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v
+)).digest('hex')
+const runKey=id=>'run/'+id
+const threadKey=id=>'thread/'+id
+const purposeOf=w=>w.data.kind==='chat'?'chat':'background'
+const label={chat:'对话',look:'整理手记',tidy:'整理记忆',automation:'委托'}
+const maintenance=['relation','claim','memory','wiki']
+const isWrite=(name,args)=>['apply_change','record_decision'].includes(name)||name==='invoke'&&['prism:extension.rollback','prism:decision'].includes(args?.id)
+const nowIso=ms=>new Date(ms).toISOString()
+const validRef=(t,r,purpose,visible)=>{const o=t.get(r.id);return !!o&&(!r.v||o.v===r.v)&&visible(t,o,purpose)}
+function resultRefs(value,refs=[]){
+  if(Array.isArray(value)) for(const item of value)resultRefs(item,refs)
+  else if(value&&typeof value==='object'){
+    if(typeof value.id==='string'&&Number.isInteger(value.v))refs.push(ref(value))
+    for(const key of ['refs','via','items','object','objects','results','records','sources','rows','targets','links','data']) {
+      if(value[key]&&typeof value[key]==='object')resultRefs(value[key],refs)
+    }
+  }
+  return refs
+}
+
+async function bounded(promise,ms){
+  let timer
+  try{
+    return await Promise.race([promise,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(new Error('timeout')),ms)
+    })])
+  }finally{clearTimeout(timer)}
+}
+async function cancellable(task,signal){
+  signal.throwIfAborted()
+  let cancel
+  const interrupted=new Promise((_,reject)=>{
+    cancel=()=>reject(signal.reason)
+    signal.addEventListener('abort',cancel,{once:true})
+  })
+  try{return await Promise.race([task(),interrupted])}
+  finally{signal.removeEventListener('abort',cancel)}
+}
+export function createRuntime({
+  tx,computeTx=tx,invoke,search,semantic,visible=allowed,policy=t=>t.get('policy')?.v??0,emit=()=>{},
+  runner=runnerClient(),clock=Date.now,intervalMs=1200,lookDelay=20000,leaseMs=45000,
+  concurrency=2,backgroundMs=600000,stallMs=180000,cleanupMs=2000,rotateAfter=24,
+  report=code=>console.warn('[prism bot]',code)
+}){
+  const live=new Map(), sessions=new Map(), queues=new Map(), cleaning=new Map()
+  check(Number.isFinite(stallMs)&&stallMs>0,'需要有效的停滞检测时间')
+  let timer,stopped=false,ticking,waking,probe,checkedAt=-Infinity
+  async function health(){
+    if(!runner.enabled)return false
+    if(!runner.health)return true
+    if(!probe||clock()-checkedAt>=15000){
+      checkedAt=clock()
+      probe=bounded(Promise.resolve().then(()=>runner.health()),5000).catch(()=>false)
+    }
+    return probe
+  }
+  const valid=(t,refs,purpose)=>{
+    const can=reader(t,purpose,visible)
+    return Array.isArray(refs)&&refs.every(r=>{
+      const o=t.get(r.id)
+      return !!o&&(!r.v||o.v===r.v)&&can(o)
+    })
+  }
+  function progressed(run,key){
+    if(key){
+      if(run.seen.has(key))return
+      run.seen.add(key)
+    }
+    run.progress=clock()
+    run.firstResultMs??=Math.max(0,run.progress-run.started)
+  }
+  function metrics(run){
+    return {queueMs:run.queueMs,firstResultMs:run.firstResultMs??null,firstDeltaMs:run.firstDeltaMs??null,
+      toolCalls:run.toolCalls,denials:run.denials,duplicates:run.duplicates,elapsedMs:Math.max(0,clock()-run.started)}
+  }
+  function guard(t,run){
+    check(!run.signal?.aborted,'工作已停止','expired')
+    const w=t.get(run.workId)
+    check(w?.data.status==='running'&&w.data.runId===run.id&&w.v===run.version,'工作已经变化','expired')
+    check(policy(t)===run.policy&&valid(t,run.refs,run.purpose),'资料权限或内容已变化','denied')
+    if(run.kind!=='chat')check(t.get('policy')?.data.background!==false,'已停止后台分析','denied')
+    if(run.automationId){
+      const a=t.get(run.automationId)
+      check(a?.data.enabled&&a.v===w.data.automationVersion&&(!a.data.expiresAt||Date.parse(a.data.expiresAt)>clock()),
+        '委托已经到期或变更','expired')
+    }
+    const receipt=state(t,runKey(run.id))
+    check(receipt?.data.workId===w.id&&Date.parse(receipt.data.leaseUntil)>clock(),'执行租约到期','expired')
+    check(!receipt.data.pending?.length,'正在核对先前的操作','expired')
+    return w
+  }
+  function claim(t,w){
+    const d=w.data,now=clock(),purpose=purposeOf(w)
+    const source=t.get(d.messageId??d.sourceId??d.automationId)
+    if(d.kind!=='tidy'&&(!source||!visible(t,source,purpose))||
+      !valid(t,d.refs,purpose)||purpose==='background'&&t.get('policy')?.data.background===false){
+      update(t,w,{status:'paused',reason:'资料或授权已变化'})
+      return
+    }
+    const id=randomUUID(),generation=policy(t)
+    const delivery=d.delivery??deliveryFor(d.kind,t.get(d.messageId??d.automationId))
+    const work=update(t,w,{status:'running',runId:id,attempts:(d.attempts??0)+1,reason:null,delivery})
+    const key=d.kind==='chat'?threadKey(d.conversationId):runKey(id)
+    const prior=d.kind==='chat'?state(t,key)?.data:null
+    const reuse=!!(prior?.sessionId&&prior.policy===generation&&prior.turns<rotateAfter&&valid(t,prior.refs,purpose)&&
+      !prior.compacted&&!prior.inFlight&&!(prior.sequence>d.sequence))
+    const input=assemble(t,work,prior,{visible,now,fresh:!reuse})
+    const refs=dedupe([...reuse?prior.refs:[],...d.refs,...input.refs])
+    const run={id,kind:d.kind,workId:w.id,version:work.v,conversationId:d.conversationId,messageId:d.messageId,
+      automationId:d.automationId,occurrence:d.occurrence,purpose,policy:generation,refs,untrusted:input.untrusted,delivery,
+      sessionId:reuse?prior.sessionId:randomUUID(),reuse,started:now,key,prior,input,
+      toolCalls:0,receipts:[],pins:union(prior?.pins,d.pins).slice(-16),read:new Set(),seq:0,
+      progress:now,queueMs:Math.max(0,now-Date.parse(d.queuedAt??d.notBefore??w.created)),denials:0,duplicates:0,seen:new Set()}
+    if(reuse)setState(t,key,{...prior,inFlight:id})
+    setState(t,runKey(id),{workId:w.id,refs,leaseUntil:nowIso(now+leaseMs),effects:false,untrusted:run.untrusted})
+    t.log({operation:'codex.start',result:'running',runId:id,workId:w.id,trigger:label[d.kind]})
+    return run
+  }
+  function select(t){
+    const now=clock()
+    schedule(t,{now,visible})
+    const work=t.activeWorks?.()??t.list('work')
+    const busy=new Set(work.filter(w=>w.data.status==='running'&&w.data.conversationId).map(w=>w.data.conversationId))
+    for(const {run} of live.values())if(run.conversationId)busy.add(run.conversationId)
+    const priority={chat:0,automation:1,look:2,tidy:3}
+    const ready=work.filter(w=>w.data.status==='queued'&&(!w.data.notBefore||Date.parse(w.data.notBefore)<=now))
+      .sort((a,b)=>priority[a.data.kind]-priority[b.data.kind]||
+        (a.data.conversationId&&a.data.conversationId===b.data.conversationId?a.data.sequence-b.data.sequence:0)||
+        a.created.localeCompare(b.created))
+    const claims=[]
+    let background=work.some(w=>w.data.status==='running'&&w.data.kind!=='chat')
+    for(const w of ready){
+      if(live.size+claims.length>=concurrency)break
+      const d=w.data
+      if(busy.has(d.conversationId)||d.kind!=='chat'&&background)continue
+      const run=claim(t,w)
+      if(!run)continue
+      claims.push(run)
+      if(d.conversationId)busy.add(d.conversationId)
+      if(d.kind!=='chat')background=true
+    }
+    return claims
+  }
+  function tool(t,run,{name,args,callId},semanticMatches){
+    const w=guard(t,run)
+    check(!run.wait,'工作已进入等待','expired')
+    check(run.input.tools.some(x=>x.name===name)&&!t.get('policy')?.data.disabledTools?.includes(name),'工具未开放','denied')
+    check(args&&typeof args==='object'&&!Array.isArray(args),'请核对工具参数')
+    const operationId='bot:'+hash([run.workId,run.messageId??'',name,isWrite(name,args)?args:callId])
+    const event={operation:name,workId:w.id,runId:run.id,trigger:label[run.kind],operationId}
+    let value,wait,pins,untrusted=run.untrusted,refs=run.refs
+    const existing=isWrite(name,args)&&state(t,'effect/'+operationId)
+    if(existing){
+      const {targetId,version}=existing.data
+      check(committed(t,w.id,operationId)&&valid(t,existing.data.refs,run.purpose),'回执对应的资料已经变化','expired')
+      value={status:'committed',committed:true,operationId,id:targetId,v:version,targetId,version,refs:existing.data.refs,duplicate:true}
+      refs=dedupe([...run.refs,...existing.data.refs])
+    }else if(name==='get_work'){
+      const receipts=union(w.data.receipts,run.receipts)
+      value={...ref(w),status:w.data.status,receipts,goal:w.data.goal,delivery:w.data.delivery,
+        results:results(t,w,receipts,o=>o&&visible(t,o,run.purpose))}
+    }else if(name==='request_wait'){
+      wait=waitPatch(t,args,run,visible,clock())
+      value={accepted:true,wait}
+    }else if(name==='checkpoint'){
+      const known=new Set(run.refs.map(r=>r.id))
+      check(Array.isArray(args.ids)&&args.ids.every(id=>known.has(id)),'请引用已读取的资料')
+      pins=[...new Set([...run.pins,...args.ids])].slice(-16)
+      value={accepted:true}
+    }else{
+      if(name==='apply_change'){
+        check(mayUpdate(t,w,run,args,union(w.data.receipts,run.receipts)),'这次要求新建，请保留已有成果','denied')
+        const sources=args.data?.refs??[]
+        check(Array.isArray(sources)&&sources.length<=128,'请分组提交来源，每组不超过 128 条')
+        if(['wiki','claim','memory'].includes(args.type)){
+          check(typeof args.data?.text==='string'&&args.data.text.trim()&&typeof args.data.title==='string','需要 title 和 text 字符串')
+          check(args.data.exception===undefined||typeof args.data.exception==='string','反例请写进 exception 字符串')
+          check(!Object.keys(args.data).some(k=>/^(exceptions|counterexamples|contrasts|exceptionText|counterexample|例外)$/i.test(k)),'反例请写进 exception 字符串')
+        }
+        if(maintenance.includes(args.type)){
+          const ids=new Set(sources.map(r=>r.id))
+          check(!t.list('relation').some(o=>o.data.status==='rejected'&&ids.has(o.data.from)&&ids.has(o.data.to)),
+            '这两页已经标为无关','denied')
+          for(const a of ids)for(const b of ids)if(a<b)check(!t.read('reject/'+pairKey(a,b)),'这两页已经标为无关','denied')
+        }
+        if(run.kind==='look'){
+          check(maintenance.includes(args.type)&&!args.id,'只能提交新的整理候选','denied')
+          check(args.data?.refs?.some(r=>r.id===w.data.sourceId),'需包含当前手记来源','denied')
+        }
+        if(args.type==='relation'&&args.data?.kind==='related_to') {
+          check(args.data.status==='candidate'&&args.data.reason?.trim(),'需要候选及理由')
+          check([args.data.from,args.data.to].every(id=>run.read.has(id)),'请先分别调用 read_evidence 读取两端原文','denied')
+        }
+        if(args.type==='artifact') args={...args,data:{...args.data,conversationId:run.conversationId,workId:run.workId}}
+        if(untrusted)check(!['skill','memory','tool','plugin','automation'].includes(args.type),'外部材料不能修改此能力','denied')
+      }
+      value=invoke(t,{name,args,run,operationId,semanticMatches})
+      check(!value?.then,'工具网关需要同步事务')
+      const refsRead=resultRefs(value).filter(r=>validRef(t,r,run.purpose,visible))
+      refs=dedupe([...run.refs,...refsRead])
+      untrusted ||= !!value?.untrusted||refsRead.some(r=>{
+        const o=t.get(r.id)
+        return o.type==='attachment'||o.data.files?.length||o.data.source||o.data.quote
+      })
+    }
+    const lease=state(t,runKey(run.id)).data
+    let receipt
+    if(isWrite(name,args)&&value?.status==='unknown'){
+      setState(t,lease.key,{...lease,pending:[operationId]})
+      update(t,w,{status:'reconciling'})
+      t.log({...event,result:'unknown'})
+      return {unknown:true,value:{error:'unknown',operationId},refs,untrusted}
+    }
+    if(isWrite(name,args)&&!value?.error&&!value?.unchanged||value?.quarantine){
+      receipt=value.operationId??operationId
+      const item=committed(t,w.id,receipt)
+      check(item,'没有找到对应的提交记录','conflict')
+      const related=value.refs??[ref(item.target)]
+      check(valid(t,related,run.purpose),'回执对应的资料已经变化','expired')
+      if(!item.entry)setState(t,'effect/'+receipt,{status:'committed',workId:w.id,runId:item.event.runId,
+        targetId:item.target.id,version:item.target.v,refs:related,requestId:run.delivery.requestId,
+        outcome:value.quarantine?'quarantined':'committed'})
+      if(value.duplicate)run.duplicates++
+    }
+    const receipts=receipt?union([receipt],Array.from(t.changed.values()).filter(e=>
+      e.workId===w.id&&e.runId===run.id&&e.result==='committed'&&e.after&&e.operationId).map(e=>e.operationId)):[]
+    if(receipt||wait||pins||untrusted!==lease.untrusted||refs.some((r,i)=>r.id!==run.refs[i]?.id||r.v!==run.refs[i]?.v)){
+      setState(t,lease.key,{...lease,refs,untrusted,pins:pins??lease.pins,wait:wait??lease.wait,
+        effects:lease.effects||!!receipt,receipts:union(lease.receipts,receipts)})
+    }
+    if(existing||['get_work','checkpoint','request_wait'].includes(name))t.log({...event,result:value?.error?'denied':existing?'duplicate':isWrite(name,args)?'committed':'ok'})
+    return {value,wait,pins,untrusted,refs,receipts}
+  }
+  async function call(run,event){
+    if(run.signal?.aborted)return {error:'expired',message:'工作已停止'}
+    run.toolCalls++
+    return runKeyedSerializedOperation(queues,run.id,async()=>{
+      try{
+        if(event.name==='invoke'&&['prism:search','prism:open'].includes(event.args?.id)){
+          const {id,version}=event.args
+          await tx(t=>{
+            guard(t,run)
+            const disabled=t.get('policy')?.data.disabledTools??[]
+            check(search&&version===1&&run.kind==='chat'&&!run.wait&&
+              !disabled.includes('invoke')&&!disabled.includes(id),'未启用这个外部入口','denied')
+          })
+          const result=await search({event,run,guard})
+          await tx(t=>{
+            guard(t,run)
+            const lease=state(t,runKey(run.id)).data
+            setState(t,lease.key,{...lease,untrusted:true})
+          })
+          run.untrusted=true
+          progressed(run,hash([event.name,event.args]))
+          return result
+        }
+        // Check both before submitting to the local CPU and again in tool()
+        // after it returns. Model latency must not hold the single writer.
+        let matches
+        if(event.name==='search_memory'&&semantic&&run.input.tools.some(x=>x.name===event.name)){
+          matches=await semantic.query(event.args?.query,()=>tx(t=>{
+            guard(t,run)
+            return !run.wait&&!t.get('policy')?.data.disabledTools?.includes(event.name)
+          }),run.signal,t=>{guard(t,run);return memoryScope(t,run,event.args.type)})
+        }
+        const output=await computeTx(t=>tool(t,run,event,matches))
+        run.refs=output.refs
+        if(event.name==='read_evidence'&&!output.value?.error) run.read.add(event.args.id)
+        run.untrusted=output.untrusted
+        if(output.wait)run.wait=output.wait
+        if(output.pins)run.pins=output.pins
+        run.receipts=union(run.receipts,output.receipts)
+        if(output.unknown)run.abort.abort('unknown')
+        if(output.value?.error)run.denials++
+        else if(!output.value?.duplicate&&!output.value?.unchanged)progressed(run,hash([event.name,event.args]))
+        return output.value
+      }catch(err){
+        const known=['denied','expired','invalid','conflict'].includes(err.code)
+        run.denials++
+        await tx(t=>t.log({operation:run.input.tools.some(x=>x.name===event.name)?event.name:'unknown_tool',
+          workId:run.workId,runId:run.id,result:'denied',reason:known?err.code:'unavailable'}))
+        return {error:known?err.code:'unavailable',message:known?err.message:'这项操作没有完成'}
+      }
+    })
+  }
+  function tidy(t,run,text){
+    const changes=JSON.parse(text||'[]')
+    check(Array.isArray(changes),'记忆整理格式不符')
+    const snapshot=run.refs.map(r=>t.get(r.id)).filter(o=>o.type==='memory'&&o.author==='bot')
+    const known=new Map(snapshot.map(o=>[o.id,o]))
+    let archived=0
+    const receipts=[]
+    for(const c of changes){
+      const m=known.get(c?.id)
+      if(!m||t.get(m.id)?.v!==m.v||!['merge','retire','demote'].includes(c.op))continue
+      if(c.op==='merge'&&(!known.has(c.keep)||c.keep===c.id||t.get(c.keep)?.v!==known.get(c.keep).v))continue
+      if(c.op!=='demote'&&++archived>Math.max(1,Math.floor(snapshot.length*.2)))continue
+      if(c.op==='demote'&&typeof c.topic!=='string')continue
+      const data={...m.data,status:c.op==='demote'?'topic':'archived',topic:c.op==='demote'?c.topic.slice(0,64):m.data.topic}
+      if(!allowed(t,m,'background',true)||t.get('policy')?.data.disabledTools?.includes('apply_change'))continue
+      const operationId='tidy:'+hash([run.workId,m.id,m.v])
+      t.put('memory',data,m.id,{expected:m.v,author:'bot',workId:run.workId,runId:run.id,trigger:'tidy',refs:m.refs,operationId})
+      receipts.push(operationId)
+    }
+    return receipts
+  }
+  function finish(t,run,result){
+    const w=guard(t,run)
+    const refs=run.refs
+    const maintenance=run.kind==='tidy'?tidy(t,run,result.text):[]
+    const receipts=union(w.data.receipts,state(t,runKey(run.id)).data.receipts,run.receipts,maintenance)
+    const outcome=evaluate(t,w,run,receipts,result.text,o=>visible(t,o,run.purpose))
+    const status=run.wait?'waiting':outcome.missing.length?'paused':'completed'
+    if(run.kind==='chat'){
+      const pins=run.pins.filter(id=>refs.some(r=>r.id===id)).slice(-16)
+      const anchors=advance(run.input.anchors,w,t.get(run.messageId))
+      setState(t,run.key,{sessionId:run.sessionId,refs,anchors,sequence:w.data.sequence,delivered:result.compacted?{}:run.input.delivered,
+        turns:run.reuse?run.prior.turns+1:1,policy:run.policy,untrusted:run.untrusted,pins,compacted:!!result.compacted||status==='paused'})
+    }
+    if(status!=='paused'&&outcome.reply&&!run.wait?.question){
+      const citations=refs.filter(r=>run.read.has(r.id)&&['record','wiki','claim','topic','question','answer','experience'].includes(t.get(r.id)?.type))
+      t.put('message',{conversationId:run.conversationId,role:'assistant',text:result.text,replyTo:run.messageId,
+        runId:run.id,workId:w.id,refs:citations},undefined,{author:'bot',workId:w.id,runId:run.id,refs})
+    }
+    update(t,w,{status,...run.wait,receipts,refs:run.wait?refs:w.data.refs,artifacts:outcome.artifacts,
+      missing:run.wait?[]:outcome.missing,reason:run.wait?null:outcome.reason})
+    t.log({operation:'codex.finish',result:status,workId:w.id,runId:run.id,trigger:label[run.kind],
+      usage:{...result.usage,measurement:result.usage?'reported':'unknown',model:result.model??null,
+        ...metrics(run)}})
+    return status
+  }
+  async function forget(id){
+    if(!id)return
+    sessions.delete(id)
+    if(cleaning.has(id))return cleaning.get(id)
+    const cleanup=bounded(Promise.resolve().then(()=>runner.forget(id)),cleanupMs)
+      .catch(()=>report('session_cleanup_deferred')).finally(()=>cleaning.delete(id))
+    cleaning.set(id,cleanup)
+    return cleanup
+  }
+  async function execute(run,abort){
+    let timeout,keep=false
+    function watch(){
+      const remaining=run.progress+stallMs-clock()
+      if(remaining<=0)abort.abort('stalled')
+      else timeout=setTimeout(watch,remaining)
+    }
+    if(run.kind==='chat')watch()
+    else timeout=setTimeout(()=>abort.abort('timeout'),backgroundMs)
+    try{
+      if(!run.reuse&&run.prior?.sessionId)await forget(run.prior.sessionId)
+      for(;;){
+        await tx(t=>guard(t,run))
+        const {instructions,tools,text,images}=run.input
+        const output=await cancellable(()=>runner.turn({instructions,tools,text,images,runId:run.id,sessionId:run.sessionId,reuse:run.reuse,
+          signal:abort.signal,onTool:event=>call(run,event),onDelta:delta=>{
+            if(run.kind==='chat'&&typeof delta==='string'&&delta&&!abort.signal.aborted)void tx(t=>{
+              guard(t,run)
+              if(delta.trim()){
+                progressed(run)
+                run.firstDeltaMs??=Math.max(0,clock()-run.started)
+              }
+              emit({type:'delta',seq:++run.seq,runId:run.id,workId:run.workId,conversationId:run.conversationId,text:delta})
+            }).catch(()=>abort.abort('stale'))
+          }}),abort.signal)
+        if(output.missing&&run.reuse){
+          run.reuse=false
+          sessions.delete(run.sessionId)
+          run.sessionId=randomUUID()
+          run.input=await tx(t=>{
+            const input=assemble(t,guard(t,run),run.prior,{visible,now:clock(),fresh:true})
+            const lease=state(t,runKey(run.id)).data
+            const refs=dedupe([...run.refs,...input.refs])
+            setState(t,lease.key,{...lease,refs,untrusted:lease.untrusted||input.untrusted})
+            return {...input,refs}
+          })
+          run.refs=run.input.refs
+          run.untrusted ||= run.input.untrusted
+          continue
+        }
+        check(!output.missing,'会话不可用')
+        if(output.text?.trim())progressed(run)
+        const status=await tx(t=>finish(t,run,output))
+        keep=run.kind==='chat'&&status!=='paused'&&!output.compacted
+        if(keep)sessions.set(run.sessionId,{key:run.key,refs:run.refs,policy:run.policy})
+        break
+      }
+    }catch(err){
+      await tx(t=>{
+        const w=t.get(run.workId)
+        if(!w)return
+        const current=w.data.runId===run.id&&w.data.status==='running'
+        const cause=abort.signal.reason??(['denied','expired'].includes(err?.code)?err.code:current?'disconnected':'stale')
+        if(current){
+          const lease=state(t,runKey(run.id))?.data
+          const receipts=union(w.data.receipts,lease?.receipts,run.receipts)
+          const wait=lease?.wait??run.wait,refs=lease?.refs??run.refs
+          const stalled=cause!=='disconnected'||receipts.length>0
+          const reason=receipts.length?'有些操作已完成，请核对活动':cause==='timeout'?'后台工作超时':
+            cause==='stalled'?'执行长时间没有进展，已暂停':stalled?'工作或资料已变化，已暂停':'消息已保存，执行器连接中断'
+          if(wait&&valid(t,refs,run.purpose)&&run.policy===policy(t)){
+            update(t,w,{status:'waiting',...wait,refs,receipts})
+          }else if(cause==='shutdown'&&!receipts.length){
+            update(t,w,{status:'queued',runId:null,reason:'服务恢复后继续'})
+          }else update(t,w,{status:stalled?'paused':'failed',reason,receipts})
+        }
+        t.log({operation:'codex.stop',result:current?t.get(w.id).data.status:'obsolete',reason:cause,workId:w.id,runId:run.id,
+          usage:{measurement:'unknown',...metrics(run)}})
+      })
+    }finally{
+      clearTimeout(timeout)
+      if(!keep)await forget(run.sessionId)
+      live.delete(run.id)
+      if(run.kind==='chat')wake()
+    }
+  }
+  async function poll(){
+    if(stopped)return
+    const ready=live.size?true:await health()
+    const {claims,obsolete}=await tx(t=>{
+      const obsolete=[]
+      for(const {abort,run} of live.values()){
+        try{
+          if(run.kind==='chat'&&clock()-run.progress>=stallMs){abort.abort('stalled');continue}
+          guard(t,run)
+          const row=state(t,runKey(run.id))
+          if(Date.parse(row.data.leaseUntil)<clock()+leaseMs/2)setState(t,row.data.key,{...row.data,leaseUntil:nowIso(clock()+leaseMs)})
+        }catch(err){
+          if(typeof err==='function')throw err
+          abort.abort('stale')
+        }
+      }
+      for(const [id,s] of sessions){
+        if([...live.values()].some(({run})=>run.sessionId===id))continue
+        if(state(t,s.key)?.data.sessionId!==id||policy(t)!==s.policy||!valid(t,s.refs,'chat'))obsolete.push(id)
+      }
+      if(!ready&&!stopped)schedule(t,{now:clock(),visible})
+      return {claims:ready&&!stopped?select(t):[],obsolete}
+    })
+    await Promise.all(obsolete.map(forget))
+    for(const run of claims){
+      const abort=new AbortController()
+      run.abort=abort
+      run.signal=abort.signal
+      if(stopped)abort.abort('shutdown')
+      const promise=execute(run,abort).catch(()=>report('run_failed'))
+      live.set(run.id,{abort,promise,run})
+    }
+  }
+  function tick(){
+    if(!ticking)ticking=poll().finally(()=>{ticking=null})
+    return ticking
+  }
+  // A committed chat should not wait for the periodic maintenance interval.
+  // If a poll was already in flight it may have missed the commit.
+  function wake(){
+    if(!timer||stopped||waking)return
+    waking=Promise.resolve(ticking).catch(()=>{}).then(()=>{
+      waking=null
+      if(!stopped)return tick()
+    }).catch(()=>report('tick_failed'))
+  }
+  function start(){
+    if(timer)return
+    stopped=false
+    const cycle=()=>tick().catch(()=>report('tick_failed'))
+    timer=setInterval(cycle,intervalMs)
+    timer.unref()
+    cycle()
+  }
+  async function idle(){
+    if(ticking)await ticking
+    await Promise.all([...live.values()].map(a=>a.promise))
+  }
+  async function stop(){
+    stopped=true
+    clearInterval(timer)
+    timer=null
+    if(ticking)await ticking
+    for(const e of live.values())e.abort.abort('shutdown')
+    await idle()
+    await Promise.all([...sessions.keys()].map(forget))
+  }
+  return {accept:(t,o)=>accept(t,o,{visible,now:clock(),lookDelay}),start,stop,tick,wake,idle,enabled:!!runner.enabled,
+    health}
+}
+
+
+

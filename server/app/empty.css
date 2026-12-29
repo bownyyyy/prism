@@ -1,0 +1,64 @@
+/* First use, local drafts and filtered results share the same quiet typography. */
+.first-step{
+  max-width:36rem;
+  margin:clamp(var(--s5),16dvh,11rem) auto var(--s6);
+  display:grid;
+  justify-items:center;
+  gap:var(--s5);
+  text-align:center;
+  text-wrap:balance;
+}
+.first-step .own{font:var(--t-body);color:var(--ink-2)}
+.first-step .flex{justify-content:center;gap:var(--s2) var(--s3);max-width:100%}
+.first-step .btn{text-align:center}
+.first-step .btn.soft:hover{background:color-mix(in srgb,var(--pine) 10%,var(--pine-soft))}
+.key-hint{display:inline-flex;gap:var(--s1)}
+.key-hint kbd{font:inherit;padding:var(--s1) var(--s2);background:var(--ground);border-radius:var(--r-s)}
+.first-journal .first-step{margin-top:clamp(var(--s6),24dvh,14rem)}
+.writer-origin{padding:0 var(--gutter) var(--s2);-webkit-line-clamp:1}
+.writer-privacy{padding:var(--s2) var(--gutter);text-align:right}
+.writer .wbar{flex-wrap:wrap}
+.writer[open]{overflow-y:auto}
+.writer .writing{min-height:3.5em}
+.notes-find{gap:var(--s2);padding:0 var(--s3);min-height:var(--hit)}
+.notes-find input{flex:1;min-height:var(--hit)}
+.notes-find input::-webkit-search-cancel-button{display:none}
+.notes-find .icon-btn{margin-right:calc(-1 * var(--s2))}
+.notes-find .icon-btn:hover{background:var(--sheet)}
+.search-empty{padding-inline:var(--s4)}
+.category-bar{display:flex;align-items:flex-start;gap:var(--s2);margin-bottom:var(--s5)}
+.category-bar .tabs{margin:0;min-width:0}
+.category-bar .icon-btn{margin-left:auto}
+.category-bar .category-picker{margin-left:calc(-1 * var(--s2))}
+.category-bar .tabs button{transition:color var(--quick)}
+.category-bar .tabs button:hover{color:var(--pine)}
+.library-page .head{margin-bottom:var(--s4)}
+.topic-head{align-items:flex-start;flex-wrap:nowrap}
+.topic-head .lead{min-width:0}
+.topic-back{display:inline-flex;align-items:center;gap:var(--s1);min-height:var(--hit);justify-self:start}
+.topic-back:hover,.topic-link:hover .title,.tile:hover figcaption,.aside .dir:hover .title{color:var(--pine)}
+.topic-link,.tile{border-radius:var(--r-s);min-width:0}
+.topic-link .title,.tile figcaption,.aside .dir .title{transition:color var(--quick)}
+.aside-hint{max-width:24ch;text-wrap:pretty}
+.empty-day .title{font:var(--t-quote);color:var(--ink)}
+.empty-day .day-add{margin:var(--s2) 0 0 calc(-1 * var(--s2));padding-inline:var(--s2);color:var(--pine)}
+.open-day .hours,.open-day .light{align-self:start;height:calc(var(--remaining-hours) * var(--hour))}
+.hours button:hover{color:var(--pine)}
+.hours button{display:flex;align-items:center;justify-content:flex-end;min-height:var(--hit);transform:translateY(-50%)}
+.today .head{margin-bottom:var(--s6)}
+@media(max-width:759px){
+  .first-step{margin-top:clamp(var(--s5),12dvh,9rem)}
+  .library-page .head{margin-bottom:var(--s3)}
+  .library-page .head>.flex{gap:var(--s1)}
+  .today .head{margin-bottom:var(--s5)}
+  .open-day{margin-bottom:var(--s4)}
+  :root[data-large=true] .writer .tools .main{margin-left:auto}
+  :root[data-large=true] .writer .heading-choice:not([hidden]){order:1;flex-basis:100%}
+  :root[data-large=true] .first-step{margin-top:var(--s5)}
+}
+:root[data-large=true] .category-bar .tabs{column-gap:var(--s3)}
+.today .head .display span{display:inline-block;max-width:100%}
+:root[data-large=true] .open-day .light{height:100%}
+@media(prefers-reduced-motion:reduce){
+  .category-bar .tabs button,.topic-link .title,.tile figcaption,.aside .dir .title{transition:none}
+}

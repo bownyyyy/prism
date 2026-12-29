@@ -1,0 +1,69 @@
+name: prism_client
+description: Prism 2.0 Windows and Android client.
+publish_to: none
+version: 2.0.0+20000
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.41.1'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: 2.6.1
+  go_router: 17.1.0
+  # Files and explicit external map intents. OS security, voice and windows live in the runners.
+  file_picker: 10.3.10
+  desktop_drop: 0.6.1
+  # External map intents only. No embedded browser or tile provider.
+  url_launcher_windows: 3.1.5
+  timezone: 0.10.1
+  crypto: 3.0.7
+  cryptography: 2.9.0
+  ffi: 2.2.0
+  path: 1.9.1
+  # Later releases require a newer meta than Flutter 3.41.1 provides.
+  sqlite3: 3.5.2
+
+# Native assets are shared by the Dart VM, flutter_tester and both runners.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlcipher
+
+dev_dependencies:
+  fake_async: 1.3.3
+  flutter_lints: 6.0.0
+  test: ^1.28.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  default-flavor: prod
+  uses-material-design: false
+  assets:
+    - assets/fonts/LICENSES/
+    - assets/native_licenses/
+    - assets/icons/prism.svg
+  fonts:
+    - family: Gelasio
+      fonts:
+        - asset: assets/fonts/Gelasio-Italic.ttf
+          weight: 400
+          style: italic
+    - family: Noto Serif SC
+      fonts:
+        - asset: assets/fonts/NotoSerifSC-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/NotoSerifSC-SemiBold.ttf
+          weight: 600
+    - family: Noto Sans SC
+      fonts:
+        - asset: assets/fonts/NotoSansSC-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/NotoSansSC-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/NotoSansSC-SemiBold.ttf
+          weight: 600

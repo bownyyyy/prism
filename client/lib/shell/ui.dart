@@ -1,0 +1,620 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_client/design_system/components/prism_buttons.dart';
+import 'package:prism_client/design_system/components/prism_pane.dart';
+import 'package:prism_client/design_system/prism_icons.dart';
+import 'package:prism_client/design_system/prism_motion.dart';
+import 'package:prism_client/design_system/prism_tokens.dart';
+import 'package:prism_client/design_system/prism_typography.dart';
+import 'package:prism_client/state/session.dart';
+import 'package:prism_client/state/capture.dart';
+import 'package:prism_client/platform/client_host.dart';
+
+export 'package:prism_client/design_system/components/prism_buttons.dart';
+export 'package:prism_client/design_system/components/prism_chips.dart';
+export 'package:prism_client/design_system/prism_icons.dart';
+export 'package:prism_client/design_system/prism_motion.dart';
+export 'package:prism_client/design_system/prism_tokens.dart';
+export 'package:prism_client/design_system/prism_typography.dart';
+
+extension ScreenLayout on BuildContext {
+  double get screenWidth => MediaQuery.sizeOf(this).width;
+  double get scale => MediaQuery.textScalerOf(this).scale(12) / 12;
+  bool get handset =>
+      screenWidth < 600 &&
+      (Theme.of(this).platform == TargetPlatform.android ||
+          Theme.of(this).platform == TargetPlatform.iOS ||
+          screenWidth < 470);
+  bool get narrow => screenWidth < 840;
+  bool get wide => screenWidth >= 1180;
+  bool get ime => MediaQuery.viewInsetsOf(this).bottom > 0;
+  bool get windows => Theme.of(this).platform == TargetPlatform.windows;
+  BorderSide get edge => BorderSide(color: prism.line, width: hairline);
+  BoxDecoration surface({
+    Color? fill,
+    Color? stroke,
+    double radius = 10,
+    List<BoxShadow>? shadow,
+  }) => BoxDecoration(
+    color: fill ?? prism.elevated,
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: stroke ?? prism.line, width: hairline),
+    boxShadow: shadow,
+  );
+}
+
+String two(int n) => n.toString().padLeft(2, '0');
+String shortDate(DateTime d) => '${d.year}.${two(d.month)}.${two(d.day)}';
+String longDate(DateTime d) => '${d.year} 年 ${d.month} 月 ${d.day} 日';
+String isoDate(DateTime d) => '${d.year}-${two(d.month)}-${two(d.day)}';
+String weekday(DateTime d) => '一二三四五六日'[d.weekday - 1];
+DateTime? wall(String? time) => DateTime.tryParse(time ?? '')?.toLocal();
+
+Text label(
+  String value, {
+  double size = 12,
+  Color? color,
+  bool strong = false,
+  bool medium = false,
+  int? lines = 1,
+  double height = 1.4,
+  TextAlign? align,
+  Key? key,
+}) => Text(
+  value,
+  key: key,
+  maxLines: lines,
+  overflow: lines == null ? null : TextOverflow.ellipsis,
+  textAlign: align,
+  style: PrismTypography.ui(
+    size,
+    color: color,
+    height: height,
+    weight: strong
+        ? FontWeight.w600
+        : medium
+        ? FontWeight.w500
+        : FontWeight.w400,
+  ),
+);
+
+Widget dot(Color color, {double size = 6, Color? halo}) => Container(
+  width: size,
+  height: size,
+  decoration: BoxDecoration(
+    color: color,
+    shape: BoxShape.circle,
+    boxShadow: halo == null ? null : [BoxShadow(color: halo, spreadRadius: 3)],
+  ),
+);
+
+void notice(BuildContext context, String text) {
+  if (!context.mounted) return;
+  final t = context.prism;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  messenger
+    ..clearSnackBars()
+    ..showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 3),
+        backgroundColor: t.primary,
+        elevation: 0,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        width: math.min(360, context.screenWidth - 36),
+        content: label(text, color: t.onPrimary, lines: null),
+      ),
+    );
+}
+
+Future<T?> attempt<T>(BuildContext context, Future<T> Function() work) async {
+  try {
+    return await work();
+  } catch (e) {
+    if (context.mounted) notice(context, failureText(e));
+    return null;
+  }
+}
+
+class HoverTile extends StatelessWidget {
+  const HoverTile({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.active = false,
+    this.radius = 9,
+    this.padding = EdgeInsets.zero,
+    this.fill,
+    this.stroke,
+    this.hint,
+    this.touch = false,
+  });
+  final Widget child;
+  final VoidCallback? onTap;
+  final bool active, touch;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  final Color? fill, stroke;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.prism;
+    final tile = PrismPressable(
+      touchTarget: touch,
+      onPressed: onTap,
+      radius: radius,
+      selected: active,
+      label: hint,
+      builder: (context, state) {
+        final base = fill ?? (active ? t.subtle : Colors.transparent);
+        return AnimatedContainer(
+          duration: PrismMotion.duration(context, PrismMotion.hover),
+          curve: PrismMotion.hoverCurve,
+          padding: padding,
+          decoration: context.surface(
+            fill: Color.alphaBlend(switch (state) {
+              PrismInteraction.hovered => t.hover,
+              PrismInteraction.pressed => t.line,
+              _ => Colors.transparent,
+            }, base),
+            stroke: stroke ?? (active ? t.line : Colors.transparent),
+            radius: radius,
+          ),
+          child: child,
+        );
+      },
+    );
+    return hint == null ? tile : Tooltip(message: hint!, excludeFromSemantics: true, child: tile);
+  }
+}
+
+class Field extends StatelessWidget {
+  const Field({
+    super.key,
+    this.controller,
+    this.hint = '',
+    this.focus,
+    this.onChanged,
+    this.onSubmitted,
+    this.autofocus = false,
+    this.lines = 1,
+    this.minLines = 1,
+    this.size = 13,
+    this.leading,
+    this.end,
+    this.active = true,
+    this.embedded = false,
+    this.hide = false,
+    this.type,
+    this.action,
+    this.fill,
+    this.style,
+    this.contentPadding,
+  });
+  final TextEditingController? controller;
+  final String hint;
+  final FocusNode? focus;
+  final ValueChanged<String>? onChanged, onSubmitted;
+  final bool autofocus, active, hide, embedded;
+  final int lines, minLines;
+  final double size;
+  final Widget? leading, end;
+  final TextInputType? type;
+  final TextInputAction? action;
+  final Color? fill;
+  final TextStyle? style;
+  final EdgeInsets? contentPadding;
+  @override
+  Widget build(BuildContext context) {
+    final t = context.prism;
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+      borderSide: BorderSide(color: color, width: context.hairline),
+      borderRadius: BorderRadius.circular(9),
+    );
+    final base = style ?? PrismTypography.ui(size, color: t.ink1);
+    return TextField(
+      controller: controller,
+      focusNode: focus,
+      autofocus: autofocus,
+      readOnly: !active,
+      obscureText: hide,
+      autocorrect: false,
+      enableSuggestions: !hide,
+      enableIMEPersonalizedLearning: !hide,
+      autofillHints: hide ? null : const <String>[],
+      keyboardType: type ?? (lines > 1 ? TextInputType.multiline : TextInputType.text),
+      textInputAction: action,
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+      minLines: minLines,
+      maxLines: lines,
+      style: base,
+      cursorColor: t.accent,
+      cursorWidth: 1.5,
+      decoration: InputDecoration(
+        isDense: true,
+        filled: true,
+        fillColor: fill ?? t.subtle,
+        hintText: hint,
+        hintStyle: base.copyWith(color: t.ink3),
+        hintMaxLines: 1,
+        prefixIcon: leading == null
+            ? null
+            : Padding(padding: const EdgeInsets.only(left: 9, right: 6), child: leading),
+        prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+        suffixIcon: end,
+        suffixIconConstraints: const BoxConstraints(minHeight: 0, minWidth: 0),
+        contentPadding:
+            contentPadding ??
+            (embedded
+                ? const EdgeInsets.symmetric(horizontal: 4, vertical: 4)
+                : const EdgeInsets.symmetric(horizontal: 10, vertical: 7)),
+        enabledBorder: border(embedded ? Colors.transparent : t.line),
+        focusedBorder: border(t.accent),
+        border: border(t.line),
+      ),
+    );
+  }
+}
+
+class Segments extends StatelessWidget {
+  const Segments({
+    super.key,
+    required this.items,
+    required this.index,
+    required this.onSelect,
+    this.expand = false,
+    this.fontSize = 12,
+    this.inverse = false,
+  });
+  final List<String> items;
+  final int index;
+  final ValueChanged<int> onSelect;
+  final bool expand, inverse;
+  final double fontSize;
+  @override
+  Widget build(BuildContext context) {
+    final t = context.prism;
+    Widget tab(int i) {
+      final active = i == index;
+      final child = PrismPressable(
+        touchTarget: false,
+        radius: 6,
+        selected: active,
+        onPressed: () => onSelect(i),
+        builder: (context, state) => AnimatedContainer(
+          duration: PrismMotion.duration(context, PrismMotion.hover),
+          curve: PrismMotion.hoverCurve,
+          alignment: expand ? Alignment.center : null,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(6),
+            color: active
+                ? (inverse ? t.primary : t.pane)
+                : state == PrismInteraction.hovered
+                ? t.hover
+                : Colors.transparent,
+            boxShadow: active ? t.paneShadow : null,
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: expand ? 3 : 11,
+            vertical: context.handset ? 7 : 4,
+          ),
+          child: label(
+            items[i],
+            strong: active,
+            medium: true,
+            size: fontSize,
+            color: active ? (inverse ? t.onPrimary : t.ink1) : t.ink2,
+            height: 1.25,
+            lines: expand ? 2 : 1,
+            align: TextAlign.center,
+          ),
+        ),
+      );
+      return expand ? Expanded(child: child) : child;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: inverse ? t.pane : t.subtle,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Row(
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        spacing: 3,
+        children: [for (var i = 0; i < items.length; i++) tab(i)],
+      ),
+    );
+  }
+}
+
+class WorkspacePane extends StatelessWidget {
+  const WorkspacePane({super.key, this.header, required this.child});
+  final Widget? header;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?header,
+        Expanded(child: child),
+      ],
+    );
+    return context.handset ? content : PrismPane(expand: true, child: content);
+  }
+}
+
+/// A trailing command strip can scroll on very narrow or magnified
+/// displays. It never squeezes the window buttons or wraps a label.
+class PaneBar extends ConsumerWidget {
+  const PaneBar({
+    super.key,
+    required this.title,
+    this.children = const [],
+    this.window = false,
+    this.height = 40,
+    this.leading,
+    this.divider = true,
+    this.padding,
+  });
+  final Widget title;
+  final Widget? leading;
+  final List<Widget> children;
+  final bool window, divider;
+  final double height;
+  final EdgeInsets? padding;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final host = ref.read(platformProvider).window;
+    final showWindow = window && context.windows;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onPanStart: host == null ? null : (_) => unawaited(host.startDrag()),
+      onDoubleTap: host == null ? null : () => unawaited(host.toggleMaximize()),
+      child: Container(
+        constraints: BoxConstraints(minHeight: context.handset ? 46 : height),
+        padding:
+            padding ?? EdgeInsets.only(left: leading == null ? 16 : 6, right: showWindow ? 8 : 12),
+        decoration: BoxDecoration(border: divider ? Border(bottom: context.edge) : null),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final controls = showWindow ? 74.0 : 0.0;
+            final trailing = math.max(
+              48.0,
+              box.maxWidth -
+                  controls -
+                  (leading == null ? 0 : 44) -
+                  math.min(114, box.maxWidth * .27),
+            );
+            return Row(
+              children: [
+                ?leading,
+                Expanded(child: title),
+                if (children.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: trailing),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      primary: false,
+                      child: Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: children),
+                    ),
+                  ),
+                if (showWindow) const WindowControls(),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class WindowControls extends ConsumerStatefulWidget {
+  const WindowControls({super.key});
+  @override
+  ConsumerState<WindowControls> createState() => _WindowControlsState();
+}
+
+class _WindowControlsState extends ConsumerState<WindowControls> {
+  final _maximize = GlobalKey();
+  @override
+  Widget build(BuildContext context) {
+    final window = ref.watch(platformProvider).window;
+    if (window is ClientWindow) {
+      final scale = MediaQuery.devicePixelRatioOf(context);
+      // Depend on viewport changes even if the local constraints stay fixed.
+      final width = MediaQuery.sizeOf(context).width;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final box = _maximize.currentContext?.findRenderObject();
+        if (!mounted || box is! RenderBox || !box.attached || !box.hasSize) return;
+        final rect = box.localToGlobal(Offset.zero) & box.size;
+        List<int> physical(Rect r) => [
+          for (final n in [r.left, r.top, r.right, r.bottom]) (n * scale).round(),
+        ];
+        unawaited(
+          window.setTitleBarRects(
+            physical(rect),
+            physical(Rect.fromLTWH(5, 4, math.max(0, width - 10), 3)),
+          ),
+        );
+      });
+    }
+    Widget control(String tooltip, Widget icon, Future<void> Function()? action) => SizedBox(
+      key: tooltip == '最大化或还原' ? _maximize : null,
+      width: 22,
+      height: 28,
+      child: HoverTile(
+        hint: tooltip,
+        radius: 6,
+        onTap: action == null ? null : () => unawaited(attempt(context, action)),
+        child: Center(child: icon),
+      ),
+    );
+    final t = context.prism;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(width: 8),
+        control('最小化', PrismIcon(PrismIcons.minus, size: 13, color: t.ink3), window?.minimize),
+        control(
+          '最大化或还原',
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              border: Border.all(color: t.ink3, width: context.hairline),
+            ),
+          ),
+          window?.toggleMaximize,
+        ),
+        control(
+          '关闭窗口',
+          PrismIcon(PrismIcons.close, size: 13, color: t.ink3),
+          window == null
+              ? null
+              : () async {
+                  // Use the same guarded close path as Alt+F4 and the tray.
+                  if (window is ClientWindow) {
+                    await window.requestClose();
+                    return;
+                  }
+                  await flushActiveDrafts(ref);
+                  await ref.read(libraryProvider).close();
+                  await window.close();
+                },
+        ),
+      ],
+    );
+  }
+}
+
+class NoticeView extends StatelessWidget {
+  const NoticeView(this.title, {super.key, this.detail, this.action, this.icon});
+  final String title;
+  final String? detail;
+  final Widget? action, icon;
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      primary: false,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 9,
+        children: [
+          ?icon,
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: PrismTypography.serif(16, color: context.prism.ink2),
+          ),
+          if (detail != null)
+            label(detail!, lines: null, align: TextAlign.center, color: context.prism.ink3),
+          ?action,
+        ],
+      ),
+    ),
+  );
+}
+
+Future<T?> sheetDialog<T>(BuildContext context, Widget child, {double width = 434}) =>
+    showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: '关闭',
+      barrierColor: context.prism.ink1.withValues(alpha: context.prism.isDark ? .10 : .14),
+      transitionDuration: PrismMotion.duration(context, const Duration(milliseconds: 140)),
+      pageBuilder: (context, _, _) => Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: width),
+          child: CustomPaint(
+            foregroundPainter: context.topLight(15, elevated: true),
+            child: Container(
+              decoration: context.surface(
+                radius: 15,
+                stroke: context.prism.line2,
+                shadow: context.prism.floatShadow,
+              ),
+              child: SingleChildScrollView(
+                primary: false,
+                padding: const EdgeInsets.all(20),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+Future<bool> confirmChoice(
+  BuildContext context,
+  String title,
+  String detail,
+  String action,
+) async =>
+    await sheetDialog<bool>(
+      context,
+      Builder(
+        builder: (c) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            Text(title, style: PrismTypography.serif(17)),
+            label(detail, color: c.prism.ink2, size: 13, lines: null),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              children: [
+                PrismButton(
+                  label: '取消',
+                  style: PrismButtonStyle.ghost,
+                  onPressed: () => Navigator.pop(c, false),
+                ),
+                PrismButton(label: action, onPressed: () => Navigator.pop(c, true)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ) ??
+    false;
+
+Future<void> contextMenu(
+  BuildContext context,
+  Offset point,
+  Map<String, VoidCallback> items,
+) async {
+  final t = context.prism;
+  final view = Overlay.of(context).context.findRenderObject()! as RenderBox;
+  final local = view.globalToLocal(point);
+  final id = await showMenu<String>(
+    context: context,
+    position: RelativeRect.fromSize(Rect.fromLTWH(local.dx, local.dy, 1, 1), view.size),
+    color: t.elevated,
+    elevation: 4,
+    shadowColor: t.line2,
+    surfaceTintColor: Colors.transparent,
+    menuPadding: const EdgeInsets.symmetric(vertical: 5),
+    shape: RoundedRectangleBorder(side: context.edge, borderRadius: BorderRadius.circular(10)),
+    items: [
+      for (final name in items.keys)
+        PopupMenuItem<String>(
+          value: name,
+          height: 33,
+          child: label(name, size: 12.5, color: t.ink1),
+        ),
+    ],
+  );
+  if (context.mounted && id != null) items[id]?.call();
+}

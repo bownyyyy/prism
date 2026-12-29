@@ -1,0 +1,9 @@
+<resources>
+    <color name="agenda_pane">#1E1E23</color>
+    <color name="agenda_subtle">#131316</color>
+    <color name="agenda_ink">#F2F2F0</color>
+    <color name="agenda_secondary">#A1A1A8</color>
+    <color name="agenda_line">#24FFFFFF</color>
+    <color name="agenda_primary">#F4F4F2</color>
+    <color name="agenda_on_primary">#111113</color>
+</resources>

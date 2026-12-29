@@ -1,0 +1,33 @@
+include: package:flutter_lints/flutter.yaml
+
+formatter:
+  page_width: 100
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  errors:
+    missing_return: error
+    inference_failure_on_collection_literal: error
+    inference_failure_on_untyped_parameter: error
+    invalid_use_of_protected_member: error
+    must_be_immutable: error
+    avoid_dynamic_calls: error
+    type_annotate_public_apis: error
+
+linter:
+  rules:
+    always_declare_return_types: true
+    always_use_package_imports: true
+    avoid_dynamic_calls: true
+    avoid_print: true
+    cancel_subscriptions: true
+    close_sinks: true
+    discarded_futures: true
+    only_throw_errors: true
+    prefer_final_locals: true
+    type_annotate_public_apis: true
+    unawaited_futures: true
+    use_super_parameters: true

@@ -1,0 +1,34 @@
+# Include after the base compose file and any existing host override.
+# No published ports and no access to the personal DB, secrets or external network.
+services:
+  core:
+    environment:
+      PRISM_LOCAL_EMBEDDING: e1
+    networks:
+      - inference
+  prism-embedding:
+    image: ${PRISM_EMBED_IMAGE:-prism-next-embedding:e1-ab49f09-arm64}
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    read_only: true
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    cpus: 2.0
+    mem_limit: 2g
+    ulimits:
+      core: 0
+    networks: [inference]
+    volumes:
+      - type: bind
+        source: ${PRISM_E1_FILE:-./.local/models/e1.gguf}
+        target: /models/e1.gguf
+        read_only: true
+        bind:
+          create_host_path: false
+    logging:
+      options: {max-size: 1m, max-file: "2"}
+networks:
+  inference: {internal: true}

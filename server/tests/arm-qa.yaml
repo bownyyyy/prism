@@ -1,0 +1,9 @@
+services:
+  core:
+    platform: linux/arm64
+    image: prism-core:arm64-dev
+    environment:
+      PRISM_RUNNER_URL: http://codex-runner:8321
+  codex-runner:
+    platform: linux/arm64
+    image: prism-codex:1-dev

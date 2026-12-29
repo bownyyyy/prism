@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prism 07 · Android 移动端全景</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gelasio:ital,wght@1,400;1,500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:var(--font-sans,"Noto Sans SC",system-ui,sans-serif);
+  background:var(--background,#ffffff);color:var(--foreground,#171717);
+  -webkit-font-smoothing:antialiased;
+}
+.board-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:8px 0 12px}
+.board-meta{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.board-num{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--muted-foreground,#71717a);font-variant-numeric:tabular-nums}
+.board-title{font-size:14px;font-weight:600;color:var(--foreground,#171717)}
+.board-sub{font-size:12px;color:var(--muted-foreground,#71717a)}
+.board-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--muted,#f4f4f5);border:1px solid var(--border,#e4e4e7)}
+.seg button{
+  appearance:none;border:0;background:transparent;cursor:pointer;padding:4.5px 10px;border-radius:7px;
+  font:500 12px/1.2 var(--font-sans,"Noto Sans SC",sans-serif);color:var(--muted-foreground,#52525b);
+}
+.seg button[aria-pressed="true"]{background:var(--card,#ffffff);color:var(--foreground,#18181b);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.swatch-picker{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:9px;background:var(--muted,#f4f4f5);border:1px solid var(--border,#e4e4e7)}
+.sw-dot{width:14px;height:14px;border-radius:999px;border:2px solid transparent;cursor:pointer;padding:0}
+.sw-dot[aria-pressed="true"]{box-shadow:0 0 0 1.5px var(--card,#fff),0 0 0 3px currentColor}
+
+.px{
+  --shell:#f3f3f1; --pane:#ffffff; --subtle:#f7f7f5; --elevated:#ffffff; --warm:#faf7f0;
+  --ink-1:#141413; --ink-2:#54544f; --ink-3:#8c8c86; --line:rgba(20,20,19,.085); --line-2:rgba(20,20,19,.15);
+  --primary:#171716; --on-primary:#fafafa;
+  --acc:#18181b; --acc-soft:rgba(24,24,27,.075); --acc-ink:#18181b;
+  --sig-need:#d95f18; --sig-need-bg:rgba(217,95,24,.10); --sig-need-bd:rgba(217,95,24,.24);
+  --sig-ok:#15803d; --sig-err:#c23b2b; --sig-err-bg:#fdf3f2; --sig-quote:#c98c32;
+  --dl-dawn:#e5a994; --dl-noon:#e6d084; --dl-gold:#e3a54b; --dl-dusk:#d47864; --dl-night:#6070a8;
+  --bezel:#1c1c1e;
+  --serif:"Noto Serif SC","Songti SC",serif; --sans:"Noto Sans SC",system-ui,sans-serif; --mark:"Gelasio",Georgia,serif;
+  color:var(--ink-1);font-family:var(--sans);
+}
+.px[data-theme="dark"]{
+  --shell:#0b0b0d; --pane:#131316; --subtle:#1a1a1e; --elevated:#1e1e23; --warm:#1d1a14;
+  --ink-1:#f2f2f0; --ink-2:#a1a1a8; --ink-3:#6c6c75; --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.16);
+  --primary:#f4f4f2; --on-primary:#111113;
+  --acc:#e4e4e7; --acc-soft:rgba(255,255,255,.11); --acc-ink:#f4f4f5;
+  --sig-need:#fb923c; --sig-need-bg:rgba(251,146,60,.14); --sig-need-bd:rgba(251,146,60,.3);
+  --sig-ok:#4ade80; --sig-err:#f87171; --sig-err-bg:#241618; --sig-quote:#dfb063;
+  --bezel:#2b2b30;
+}
+.px[data-accent="cobalt"]{--acc:#2563eb;--acc-soft:rgba(37,99,235,.10);--acc-ink:#1d4ed8}
+.px[data-theme="dark"][data-accent="cobalt"]{--acc:#60a5fa;--acc-soft:rgba(96,165,250,.16);--acc-ink:#93c5fd}
+.px[data-accent="pine"]{--acc:#235c47;--acc-soft:rgba(35,92,71,.10);--acc-ink:#1d4d3b}
+.px[data-theme="dark"][data-accent="pine"]{--acc:#6fc2a0;--acc-soft:rgba(111,194,160,.16);--acc-ink:#96d7bc}
+.px[data-accent="terra"]{--acc:#b85436;--acc-soft:rgba(184,84,54,.10);--acc-ink:#9a4127}
+.px[data-theme="dark"][data-accent="terra"]{--acc:#e68a6e;--acc-soft:rgba(230,138,110,.16);--acc-ink:#f0a892}
+.px[data-accent="iris"]{--acc:#6d4fc2;--acc-soft:rgba(109,79,194,.10);--acc-ink:#5b3eb0}
+.px[data-theme="dark"][data-accent="iris"]{--acc:#a98ef0;--acc-soft:rgba(169,142,240,.16);--acc-ink:#c4b0f7}
+
+.num{font-variant-numeric:tabular-nums}
+.stage{background:var(--shell);border-radius:var(--radius,14px);border:1px solid var(--line-2);padding:22px 18px}
+.phone-trio{display:none;grid-template-columns:repeat(3,minmax(0,320px));justify-content:center;gap:18px}
+.px[data-set="a"] .set-a{display:grid}
+.px[data-set="b"] .set-b{display:grid}
+
+.phone-col{display:flex;flex-direction:column;align-items:center;gap:9px}
+.phone{
+  width:100%;max-width:316px;height:624px;background:var(--pane);border-radius:34px;
+  border:6px solid var(--bezel);overflow:hidden;position:relative;display:flex;flex-direction:column;
+  box-shadow:0 14px 36px -8px rgba(0,0,0,.18);
+}
+.p-stat{display:flex;justify-content:space-between;padding:10px 20px 4px;font-size:11px;font-weight:600}
+.p-hdr{display:flex;align-items:center;justify-content:space-between;padding:4px 16px 8px}
+.wordmark{font:italic 400 20px/1 var(--mark);display:inline-flex;align-items:center;gap:6px}
+.p-need-pill{padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;background:var(--sig-need-bg);border:1px solid var(--sig-need-bd);color:var(--sig-need)}
+.p-day-pill{margin:0 13px 8px;padding:9px 12px;border-radius:14px;background:var(--subtle);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.dl-line{height:4px;border-radius:999px;position:relative;background:linear-gradient(90deg,var(--dl-night),var(--dl-dawn),var(--dl-noon),var(--dl-gold),var(--dl-dusk),var(--dl-night))}
+.dl-dot{position:absolute;top:50%;left:63%;transform:translate(-50%,-50%);width:9px;height:9px;border-radius:999px;background:var(--acc);border:2px solid var(--pane)}
+
+.p-float-dock{margin-top:auto;padding:8px 12px 14px;display:flex;align-items:center;gap:9px}
+.glass-nav{
+  flex:1;height:50px;border-radius:999px;background:var(--elevated);border:1px solid var(--line-2);
+  box-shadow:0 6px 20px rgba(0,0,0,.09);display:grid;grid-template-columns:repeat(4,1fr);align-items:center;padding:0 6px;
+}
+.gn-item{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;color:var(--ink-3)}
+.gn-item.on{color:var(--ink-1);font-weight:600}
+.gn-item.on i.bar{width:14px;height:2.5px;border-radius:999px;background:var(--acc);margin-top:1px}
+.voice-orb{
+  width:50px;height:50px;border-radius:999px;background:var(--primary);color:var(--on-primary);
+  display:grid;place-items:center;flex:none;box-shadow:0 8px 22px rgba(0,0,0,.22);
+}
+.p-cap{font-size:12px;color:var(--ink-2);text-align:center}
+.wave{display:flex;align-items:center;justify-content:center;gap:4px;height:36px}
+.wave i{display:block;width:3.5px;border-radius:4px;background:var(--acc)}
+.w-card{background:var(--pane);border:1px solid var(--line-2);border-radius:20px;padding:14px 16px;box-shadow:0 10px 26px -6px rgba(0,0,0,.12);display:flex;flex-direction:column;gap:10px}
+
+@media(max-width:960px){.phone-trio{grid-template-columns:1fr;justify-items:center}}
+</style>
+</head>
+<body>
+
+<div class="board-bar">
+  <div class="board-meta">
+    <span class="board-num">07 / 08</span>
+    <span class="board-title">Android 移动端全景 · 统一命名（今日 / 笔记 / 图谱 / 助手）+ 独立语音球</span>
+    <span class="board-sub">与桌面端四大主导航保持完全一致 · 任意页面右下角一键呼出语音输入</span>
+  </div>
+  <div class="board-controls">
+    <div class="seg" data-group="set">
+      <button data-val="a" aria-pressed="true">日常三屏（今日 / 笔记库 / 语音）</button>
+      <button data-val="b" aria-pressed="false">更多三屏（图谱 / 助手 / 小部件）</button>
+    </div>
+    <div class="swatch-picker">
+      <button class="sw-dot" data-accent="mono" aria-pressed="true" style="background:#18181b;color:#18181b"></button>
+      <button class="sw-dot" data-accent="cobalt" aria-pressed="false" style="background:#2563eb;color:#2563eb"></button>
+      <button class="sw-dot" data-accent="pine" aria-pressed="false" style="background:#235c47;color:#235c47"></button>
+      <button class="sw-dot" data-accent="terra" aria-pressed="false" style="background:#b85436;color:#b85436"></button>
+      <button class="sw-dot" data-accent="iris" aria-pressed="false" style="background:#6d4fc2;color:#6d4fc2"></button>
+    </div>
+    <div class="seg" data-group="theme">
+      <button data-val="light" aria-pressed="true">浅色</button>
+      <button data-val="dark" aria-pressed="false">深色</button>
+    </div>
+  </div>
+</div>
+
+<div class="px" id="px" data-theme="light" data-accent="mono" data-set="a">
+  <div class="stage">
+    <div class="phone-trio set-a">
+      <!-- 1. Today -->
+      <div class="phone-col">
+        <div class="phone">
+          <div class="p-stat num"><span>15:08</span><span>5G · 86%</span></div>
+          <div class="p-hdr">
+            <span class="wordmark">
+              <svg width="14" height="13" viewBox="0 0 28 26"><path d="M14 1 27 25H1z" fill="var(--ink-1)"/><path d="M14 1 27 25H17z" fill="var(--dl-gold)"/></svg>
+              Prism
+            </span>
+            <span class="p-need-pill num">1 待答 ›</span>
+          </div>
+          <div class="p-day-pill">
+            <div style="display:flex;justify-content:space-between;align-items:baseline">
+              <span style="font:600 15px/1.2 var(--serif)" class="num">12 月 28 日 <small style="font:400 11px var(--sans);color:var(--ink-3)">周一</small></span>
+              <span style="font-size:11.5px;color:var(--ink-2)" class="num">16:30 校对样稿 ›</span>
+            </div>
+            <div class="dl-line"><i class="dl-dot"></i></div>
+          </div>
+          <div style="padding:6px 14px;display:flex;flex-direction:column;gap:10px;flex:1">
+            <div style="align-self:flex-end;background:var(--subtle);border:1px solid var(--line);padding:8px 12px;border-radius:13px 13px 4px 13px;font-size:12.5px;max-width:85%">
+              下周帮我留两个晚上整理摄影集。
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <div style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:7px;background:var(--subtle);border:1px solid var(--line);font-size:10.5px;color:var(--ink-2);width:fit-content">
+                <i style="width:5px;height:5px;border-radius:999px;background:var(--sig-ok)"></i>已核对周三饭局 · 1.4s
+              </div>
+              <div style="font-size:13px;line-height:1.65">周二、周四晚空着，已绕开周三饭局：</div>
+              <div style="border:1.5px dashed var(--line-2);border-radius:11px;padding:9px 11px;display:flex;flex-direction:column;gap:6px">
+                <div style="font-size:11.5px;background:var(--subtle);padding:5px 8px;border-radius:7px" class="num">周二 20:00 · 挑三张开篇照片</div>
+                <div style="font-size:11.5px;background:var(--subtle);padding:5px 8px;border-radius:7px" class="num">周四 20:00 · 排画册顺序</div>
+                <div style="display:flex;justify-content:flex-end"><span style="background:var(--primary);color:var(--on-primary);font-size:11px;padding:4px 11px;border-radius:7px;font-weight:500">加入日程</span></div>
+              </div>
+            </div>
+            <div style="margin-top:auto;padding:8px 12px;border-radius:14px;background:var(--subtle);border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink-3)">
+              <span>输入消息，或点右下角语音…</span>
+              <span style="color:var(--ink-2);font-weight:500">存笔记</span>
+            </div>
+          </div>
+          <div class="p-float-dock">
+            <nav class="glass-nav">
+              <div class="gn-item on"><span>今日</span><i class="bar"></i></div>
+              <div class="gn-item"><span>笔记</span></div>
+              <div class="gn-item"><span>图谱</span></div>
+              <div class="gn-item"><span>助手</span></div>
+            </nav>
+            <div class="voice-orb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></div>
+          </div>
+        </div>
+        <div class="p-cap">1 · 今日（点日期条展开完整日程，右下角一键语音）</div>
+      </div>
+
+      <!-- 2. Notes -->
+      <div class="phone-col">
+        <div class="phone">
+          <div class="p-stat num"><span>15:10</span><span>5G · 86%</span></div>
+          <div class="p-hdr">
+            <h2 style="font:600 20px/1.2 var(--serif)">笔记库</h2>
+            <span style="font-size:11.5px;color:var(--ink-2)">集合 · 主题 ›</span>
+          </div>
+          <div style="margin:0 13px 10px;padding:7px 9px;border-radius:12px;background:var(--subtle);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px">
+            <div style="font-size:12px;color:var(--ink-1)">怎样的休息更放松</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--pane);padding:2px;border-radius:7px;font-size:10.5px;text-align:center">
+              <span style="padding:3px;color:var(--ink-3)">本机文字</span>
+              <span style="padding:3px;background:var(--primary);color:var(--on-primary);border-radius:5px;font-weight:500">按意思查找</span>
+            </div>
+          </div>
+          <div style="padding:0 13px;display:flex;flex-direction:column;gap:8px;flex:1">
+            <div style="padding:11px;border-radius:12px;background:var(--elevated);border:1px solid var(--line-2);display:flex;gap:10px">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:13px;font-weight:500">和阿禾沿着河走了两站路</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:3px">“…回到家才发现心里很松快。”</div>
+                <div style="font-size:10px;color:var(--acc-ink);margin-top:5px;font-weight:600">意思相近 · 12月14日</div>
+              </div>
+              <svg width="46" height="46" style="border-radius:8px;flex:none;align-self:center" viewBox="0 0 46 46">
+                <rect width="46" height="46" fill="#c0826d"/><path d="M0 30 Q18 22 46 28 L46 46 L0 46Z" fill="#232c28"/>
+              </svg>
+            </div>
+            <div style="padding:11px;border-radius:12px;background:var(--warm);border:1px solid rgba(201,140,50,.25)">
+              <div style="font-size:10.5px;color:var(--sig-quote);font-weight:600;margin-bottom:4px">相关旧记录 · 9 月 14 日问题</div>
+              <div style="border-left:2px solid var(--sig-quote);padding-left:9px;font:500 13.5px/1.6 var(--serif)">怎样才算好好休息？总觉得要一个人待着…</div>
+            </div>
+            <div style="padding:11px;border-radius:12px;background:var(--subtle);border:1px solid var(--line)">
+              <div style="font-size:13px;font-weight:500">车要进隧道了，蓝座椅上还有一小块金色</div>
+              <div style="font-size:10.5px;color:var(--ink-3);margin-top:4px" class="num">12月03日 · 仅本机（不参与云端搜索）</div>
+            </div>
+          </div>
+          <div class="p-float-dock">
+            <nav class="glass-nav">
+              <div class="gn-item"><span>今日</span></div>
+              <div class="gn-item on"><span>笔记</span><i class="bar"></i></div>
+              <div class="gn-item"><span>图谱</span></div>
+              <div class="gn-item"><span>助手</span></div>
+            </nav>
+            <div class="voice-orb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></div>
+          </div>
+        </div>
+        <div class="p-cap">2 · 笔记库与按意思查找</div>
+      </div>
+
+      <!-- 3. Voice Sheet -->
+      <div class="phone-col">
+        <div class="phone" style="background:var(--subtle)">
+          <div class="p-stat num"><span>18:42</span><span>5G · 71%</span></div>
+          <div style="padding:14px 18px;opacity:.35;font-size:12px">任意页面按下右下角语音键，即刻开始听写…</div>
+          <div style="margin:auto 10px 12px;background:var(--pane);border-radius:26px;border:1px solid var(--line-2);padding:18px 16px;box-shadow:0 16px 40px rgba(0,0,0,.16);display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span style="font-size:11.5px;color:var(--ink-2);font-weight:500">正在听写 · 优先本机离线</span>
+              <span class="num" style="font-size:11.5px;color:var(--acc-ink);font-weight:600">00:08</span>
+            </div>
+            <div class="wave">
+              <i style="height:10px"></i><i style="height:22px"></i><i style="height:32px"></i><i style="height:18px"></i>
+              <i style="height:28px"></i><i style="height:36px"></i><i style="height:16px"></i><i style="height:26px"></i>
+              <i style="height:14px"></i><i style="height:20px"></i><i style="height:9px"></i>
+            </div>
+            <div style="font:500 16px/1.7 var(--serif);color:var(--ink-1);padding:4px 2px">
+              “刚刚下班绕了两站路，天桥上的晚霞特别安静，记一下以后选进摄影集。”
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <span style="font-size:11px;padding:4px 9px;border-radius:999px;background:var(--subtle);border:1px solid var(--line);color:var(--ink-2)">仅存本机</span>
+              <span style="font-size:11px;padding:4px 9px;border-radius:999px;background:var(--subtle);border:1px solid var(--line);color:var(--ink-2)">+ 添加照片</span>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:8px;border-top:1px solid var(--line)">
+              <button style="height:40px;border-radius:12px;border:1px solid var(--line-2);background:var(--subtle);color:var(--ink-1);font:600 13px var(--sans)">存为笔记</button>
+              <button style="height:40px;border-radius:12px;border:0;background:var(--primary);color:var(--on-primary);font:600 13px var(--sans)">发给助手 ↑</button>
+            </div>
+          </div>
+        </div>
+        <div class="p-cap">3 · 语音听写浮层（说完直选存笔记或发助手）</div>
+      </div>
+    </div>
+
+    <div class="phone-trio set-b">
+      <div class="phone-col">
+        <div class="phone">
+          <div class="p-stat num"><span>15:08</span><span>5G · 86%</span></div>
+          <div class="p-hdr">
+            <h2 style="font:600 20px/1.2 var(--serif)">知识图谱</h2>
+            <span style="font-size:12px;color:var(--ink-2)">列表 · 搜索</span>
+          </div>
+          <div style="margin:0 12px;height:286px;border-radius:16px;background:var(--subtle);border:1px solid var(--line);position:relative;overflow:hidden">
+            <svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <path d="M50 50 Q38 35 25 22" fill="none" stroke="var(--sig-ok)" stroke-width="0.6"/>
+              <path d="M50 50 Q63 35 76 23" fill="none" stroke="var(--sig-quote)" stroke-width="0.6"/>
+              <path d="M50 50 Q63 65 76 77" fill="none" stroke="var(--sig-err)" stroke-width="0.7" stroke-dasharray="2 1.5"/>
+              <path d="M50 50 Q38 65 25 77" fill="none" stroke="var(--ink-3)" stroke-width="0.6"/>
+            </svg>
+            <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--primary);color:var(--on-primary);padding:9px 13px;border-radius:12px;font:600 13px var(--serif)">好好休息？</div>
+            <div style="position:absolute;left:24%;top:22%;transform:translate(-50%,-50%);background:var(--pane);border:1px solid var(--line-2);padding:6px 9px;border-radius:9px;font-size:11px;font-weight:500">沿河走两站</div>
+            <div style="position:absolute;left:76%;top:22%;transform:translate(-50%,-50%);background:var(--warm);border:1px solid rgba(201,140,50,.35);padding:6px 9px;border-radius:9px;font-size:11px;font-weight:500">留住了光</div>
+            <div style="position:absolute;left:76%;top:78%;transform:translate(-50%,-50%);background:var(--sig-err-bg);border:1px solid rgba(194,59,43,.3);padding:6px 9px;border-radius:9px;font-size:11px;color:var(--sig-err);font-weight:500">聚餐更累</div>
+            <div style="position:absolute;left:24%;top:78%;transform:translate(-50%,-50%);background:var(--pane);border:1px solid var(--line-2);padding:6px 9px;border-radius:9px;font-size:11px;font-weight:500">美术馆台阶</div>
+          </div>
+          <div style="margin:10px 12px;padding:12px 13px;border-radius:15px;background:var(--elevated);border:1px solid var(--line-2);display:flex;flex-direction:column;gap:8px">
+            <div style="font-size:10.5px;color:var(--ink-3)">? 问题 · 4 条关联</div>
+            <div style="font:600 16px/1.3 var(--serif)">怎样才算好好休息？</div>
+            <div style="display:flex;gap:7px">
+              <span style="flex:1;text-align:center;background:var(--primary);color:var(--on-primary);padding:7px;border-radius:9px;font-size:12px;font-weight:500">阅读原文</span>
+              <span style="padding:7px 11px;border-radius:9px;border:1px solid var(--line-2);font-size:12px">加关联</span>
+            </div>
+          </div>
+          <div class="p-float-dock">
+            <nav class="glass-nav">
+              <div class="gn-item"><span>今日</span></div>
+              <div class="gn-item"><span>笔记</span></div>
+              <div class="gn-item on"><span>图谱</span><i class="bar"></i></div>
+              <div class="gn-item"><span>助手</span></div>
+            </nav>
+            <div class="voice-orb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></div>
+          </div>
+        </div>
+        <div class="p-cap">4 · 知识图谱与底部预览卡片</div>
+      </div>
+
+      <div class="phone-col">
+        <div class="phone">
+          <div class="p-stat num"><span>15:09</span><span>5G · 86%</span></div>
+          <div class="p-hdr">
+            <h2 style="font:600 20px/1.2 var(--serif)">AI 助手</h2>
+            <span style="font-size:12px;color:var(--ink-2)">设置 ›</span>
+          </div>
+          <div style="display:flex;gap:5px;padding:0 14px 10px">
+            <span style="padding:4px 10px;border-radius:999px;background:var(--primary);color:var(--on-primary);font-size:11.5px;font-weight:500">任务 1</span>
+            <span style="padding:4px 10px;border-radius:999px;background:var(--subtle);font-size:11.5px;color:var(--ink-2)">记忆</span>
+            <span style="padding:4px 10px;border-radius:999px;background:var(--subtle);font-size:11.5px;color:var(--ink-2)">权限</span>
+            <span style="padding:4px 10px;border-radius:999px;background:var(--subtle);font-size:11.5px;color:var(--ink-2)">记录</span>
+          </div>
+          <div style="padding:0 13px;display:flex;flex-direction:column;gap:10px;flex:1">
+            <div style="padding:13px;border-radius:14px;background:var(--sig-need-bg);border:1px solid var(--sig-need-bd);display:flex;flex-direction:column;gap:8px">
+              <span style="font-size:10.5px;font-weight:600;color:var(--sig-need)">等我回答 · 版本 v2</span>
+              <div style="font:500 14.5px/1.5 var(--serif)">「读书会分享留几分钟提问？」</div>
+              <div style="background:var(--pane);border:1px solid var(--line-2);border-radius:9px;padding:8px 10px;font-size:12px">留三分钟，先读两段原文。</div>
+              <div style="display:flex;justify-content:flex-end"><span style="background:var(--primary);color:var(--on-primary);padding:5px 12px;border-radius:8px;font-size:11.5px;font-weight:500">发送回答 →</span></div>
+            </div>
+            <div style="padding:11px 12px;border-radius:12px;background:var(--subtle);border:1px solid var(--line)">
+              <div style="font-size:10.5px;color:var(--ink-3)">正在处理</div>
+              <div style="font-size:12.5px;font-weight:500;margin-top:2px">查找能配摄影集开篇的旧句子</div>
+            </div>
+            <div style="padding:11px 12px;border-radius:12px;background:var(--subtle);border:1px solid var(--line)">
+              <div style="font-size:10.5px;color:var(--sig-ok);font-weight:600">✓ 已核对成果</div>
+              <div style="font-size:12.5px;font-weight:500;margin-top:2px">摄影集开篇顺序建议稿 (v1)</div>
+            </div>
+          </div>
+          <div class="p-float-dock">
+            <nav class="glass-nav">
+              <div class="gn-item"><span>今日</span></div>
+              <div class="gn-item"><span>笔记</span></div>
+              <div class="gn-item"><span>图谱</span></div>
+              <div class="gn-item on"><span>助手</span><i class="bar"></i></div>
+            </nav>
+            <div class="voice-orb"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></div>
+          </div>
+        </div>
+        <div class="p-cap">5 · AI 助手任务页（就地回答问题）</div>
+      </div>
+
+      <div class="phone-col" style="justify-content:center;gap:18px;align-self:center;width:100%;max-width:316px">
+        <div class="w-card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="wordmark" style="font-size:17px">Prism</span>
+            <span style="font-size:11px;color:var(--ink-3)">Windows 桌角小窗</span>
+          </div>
+          <div class="dl-line"><i class="dl-dot"></i></div>
+          <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+            <div style="display:flex;align-items:center;gap:9px"><span class="num" style="color:var(--ink-3);width:38px">16:30</span><i style="width:3px;height:16px;border-radius:3px;background:var(--dl-gold)"></i><span>校对样稿</span></div>
+            <div style="display:flex;align-items:center;gap:9px"><span class="num" style="color:var(--ink-3);width:38px">18:30</span><i style="width:3px;height:16px;border-radius:3px;background:var(--dl-dusk)"></i><span>小组读书会</span></div>
+          </div>
+          <div style="padding-top:9px;border-top:1px solid var(--line)">
+            <div style="font-size:10.5px;color:var(--ink-3)">长期目标</div>
+            <div style="font:600 14px/1.35 var(--serif);margin-top:2px">把今年的照片做成一本小画册</div>
+          </div>
+          <button style="height:34px;border-radius:9px;border:0;background:var(--primary);color:var(--on-primary);font:500 12.5px var(--sans)">快速记录 / 语音</button>
+        </div>
+        <div class="w-card" style="border-radius:24px">
+          <div style="display:flex;justify-content:space-between;align-items:baseline">
+            <span style="font:600 15px var(--serif)" class="num">12 月 28 日</span>
+            <span style="font-size:11px;color:var(--ink-3)">Android 桌面小部件</span>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:var(--subtle);border:1px solid var(--line)">
+            <div><div style="font-size:13px;font-weight:500">校对样稿</div><div style="font-size:11px;color:var(--ink-3)" class="num">16:30 – 17:30</div></div>
+            <span style="width:34px;height:34px;border-radius:999px;background:var(--primary);color:var(--on-primary);display:grid;place-items:center">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+            </span>
+          </div>
+        </div>
+        <div class="p-cap">6 · 双端桌面小部件（不显示私密笔记原文）</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const px=document.getElementById('px');
+document.querySelectorAll('.seg').forEach(g=>{
+  const k=g.dataset.group;
+  g.onclick=e=>{
+    const b=e.target.closest('button'); if(!b)return;
+    g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    px.dataset[k]=b.dataset.val;
+  };
+});
+document.querySelectorAll('.sw-dot').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.sw-dot').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  px.dataset.accent=b.dataset.accent;
+});
+</script>
+</body>
+</html>

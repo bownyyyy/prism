@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prism 05 · AI 助手 · 任务中心</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gelasio:ital,wght@1,400;1,500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:var(--font-sans,"Noto Sans SC",system-ui,sans-serif);
+  background:var(--background,#ffffff);color:var(--foreground,#171717);
+  -webkit-font-smoothing:antialiased;
+}
+.board-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:8px 0 12px}
+.board-meta{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.board-num{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--muted-foreground,#71717a);font-variant-numeric:tabular-nums}
+.board-title{font-size:14px;font-weight:600;color:var(--foreground,#171717)}
+.board-sub{font-size:12px;color:var(--muted-foreground,#71717a)}
+.board-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--muted,#f4f4f5);border:1px solid var(--border,#e4e4e7)}
+.seg button{
+  appearance:none;border:0;background:transparent;cursor:pointer;padding:4.5px 10px;border-radius:7px;
+  font:500 12px/1.2 var(--font-sans,"Noto Sans SC",sans-serif);color:var(--muted-foreground,#52525b);
+}
+.seg button[aria-pressed="true"]{background:var(--card,#ffffff);color:var(--foreground,#18181b);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.swatch-picker{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:9px;background:var(--muted,#f4f4f5);border:1px solid var(--border,#e4e4e7)}
+.sw-dot{width:14px;height:14px;border-radius:999px;border:2px solid transparent;cursor:pointer;padding:0}
+.sw-dot[aria-pressed="true"]{box-shadow:0 0 0 1.5px var(--card,#fff),0 0 0 3px currentColor}
+
+.px{
+  --shell:#f3f3f1; --pane:#ffffff; --subtle:#f7f7f5; --hover:rgba(20,20,19,.042); --elevated:#ffffff;
+  --ink-1:#141413; --ink-2:#54544f; --ink-3:#8c8c86; --line:rgba(20,20,19,.08); --line-2:rgba(20,20,19,.15);
+  --primary:#171716; --on-primary:#fafafa;
+  --acc:#18181b; --acc-soft:rgba(24,24,27,.075); --acc-ink:#18181b;
+  --sig-need:#d95f18; --sig-need-bg:rgba(217,95,24,.09); --sig-need-bd:rgba(217,95,24,.24);
+  --sig-work:#ca8a04; --sig-work-bg:rgba(202,138,4,.10);
+  --sig-ok:#15803d;   --sig-ok-bg:rgba(21,128,61,.09);
+  --sig-wait:#4f46e5; --sig-wait-bg:rgba(79,70,229,.09);
+  --dl-gold:#e3a54b; --dl-dusk:#d47864;
+  --shadow-pane:0 1px 2px rgba(0,0,0,.035);
+  --shadow-win:0 8px 32px -6px rgba(0,0,0,.10),0 1px 3px rgba(0,0,0,.05);
+  --serif:"Noto Serif SC","Songti SC",serif; --sans:"Noto Sans SC",system-ui,sans-serif; --mark:"Gelasio",Georgia,serif;
+  color:var(--ink-1);font-family:var(--sans);
+}
+.px[data-theme="dark"]{
+  --shell:#0b0b0d; --pane:#131316; --subtle:#1a1a1e; --hover:rgba(255,255,255,.055); --elevated:#1e1e23;
+  --ink-1:#f2f2f0; --ink-2:#a1a1a8; --ink-3:#6c6c75; --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.16);
+  --primary:#f4f4f2; --on-primary:#111113;
+  --acc:#e4e4e7; --acc-soft:rgba(255,255,255,.10); --acc-ink:#f4f4f5;
+  --sig-need:#fb923c; --sig-need-bg:rgba(251,146,60,.13); --sig-need-bd:rgba(251,146,60,.28);
+  --sig-work:#facc15; --sig-work-bg:rgba(250,204,21,.13);
+  --sig-ok:#4ade80;   --sig-ok-bg:rgba(74,222,128,.12);
+  --sig-wait:#818cf8; --sig-wait-bg:rgba(129,140,248,.14);
+  --shadow-pane:inset 0 1px 0 rgba(255,255,255,.04);
+  --shadow-win:0 18px 48px rgba(0,0,0,.55);
+}
+.px[data-accent="cobalt"]{--acc:#2563eb;--acc-soft:rgba(37,99,235,.10);--acc-ink:#1d4ed8}
+.px[data-theme="dark"][data-accent="cobalt"]{--acc:#60a5fa;--acc-soft:rgba(96,165,250,.16);--acc-ink:#93c5fd}
+.px[data-accent="pine"]{--acc:#235c47;--acc-soft:rgba(35,92,71,.10);--acc-ink:#1d4d3b}
+.px[data-theme="dark"][data-accent="pine"]{--acc:#6fc2a0;--acc-soft:rgba(111,194,160,.16);--acc-ink:#96d7bc}
+.px[data-accent="terra"]{--acc:#b85436;--acc-soft:rgba(184,84,54,.10);--acc-ink:#9a4127}
+.px[data-theme="dark"][data-accent="terra"]{--acc:#e68a6e;--acc-soft:rgba(230,138,110,.16);--acc-ink:#f0a892}
+.px[data-accent="iris"]{--acc:#6d4fc2;--acc-soft:rgba(109,79,194,.10);--acc-ink:#5b3eb0}
+.px[data-theme="dark"][data-accent="iris"]{--acc:#a98ef0;--acc-soft:rgba(169,142,240,.16);--acc-ink:#c4b0f7}
+
+.num{font-variant-numeric:tabular-nums}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ico-sm{width:13.5px;height:13.5px}
+
+.app-shell{
+  background:var(--shell);border-radius:var(--radius,14px);border:1px solid var(--line-2);
+  box-shadow:var(--shadow-win);overflow:hidden;min-height:690px;display:flex;
+}
+.sidebar{
+  width:216px;flex:none;background:var(--shell);padding:12px 10px 12px 12px;
+  display:flex;flex-direction:column;gap:4px;
+  transition:width 220ms cubic-bezier(.2,.7,.2,1),padding 220ms cubic-bezier(.2,.7,.2,1);overflow:hidden;
+}
+.px[data-rail="collapsed"] .sidebar{width:58px;padding:12px 9px}
+.sb-head{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 6px;margin-bottom:6px}
+.px[data-rail="collapsed"] .sb-head{justify-content:center;padding:0}
+.brand{display:inline-flex;align-items:center;gap:8px;font:italic 400 21px/1 var(--mark);color:var(--ink-1);white-space:nowrap}
+.px[data-rail="collapsed"] .brand{display:none}
+.sb-toggle{width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:var(--ink-2);display:grid;place-items:center;cursor:pointer;flex:none}
+.sb-toggle:hover{background:var(--hover);color:var(--ink-1)}
+.sb-search{height:32px;padding:0 9px;margin-bottom:8px;border-radius:9px;background:var(--pane);border:1px solid var(--line);display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-3);white-space:nowrap}
+.sb-search kbd{margin-left:auto;font:500 10px/1 var(--sans);background:var(--subtle);border:1px solid var(--line);padding:2px 5px;border-radius:5px}
+.px[data-rail="collapsed"] .sb-search{width:38px;padding:0;justify-content:center;margin:0 auto 8px}
+.px[data-rail="collapsed"] .sb-search span,.px[data-rail="collapsed"] .sb-search kbd{display:none}
+.sb-sec{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:600;letter-spacing:.05em;color:var(--ink-3);padding:12px 8px 4px;white-space:nowrap}
+.px[data-rail="collapsed"] .sb-sec{display:none}
+.sb-divider{height:1px;background:var(--line);margin:8px 6px}
+.nav-btn{
+  position:relative;height:36px;padding:0 10px;border-radius:9px;border:1px solid transparent;background:transparent;
+  color:var(--ink-2);font:450 13.5px/1 var(--sans);display:flex;align-items:center;gap:10px;cursor:pointer;width:100%;text-align:left;white-space:nowrap;
+}
+.nav-btn:hover{background:var(--hover);color:var(--ink-1)}
+.nav-btn.active{background:var(--pane);color:var(--ink-1);font-weight:600;border-color:var(--line);box-shadow:var(--shadow-pane)}
+.nav-btn.active::before{content:"";position:absolute;left:3px;top:9px;bottom:9px;width:2.5px;border-radius:999px;background:var(--acc)}
+.nav-badge{margin-left:auto;padding:1.5px 6px;border-radius:999px;font-size:10.5px;font-weight:600;background:var(--sig-need-bg);color:var(--sig-need);border:1px solid var(--sig-need-bd)}
+.px[data-rail="collapsed"] .nav-btn{width:38px;padding:0;justify-content:center;margin:0 auto}
+.px[data-rail="collapsed"] .nav-btn span,.px[data-rail="collapsed"] .nav-badge{display:none}
+.col-dot{width:7px;height:7px;border-radius:999px;flex:none}
+.sb-footer{margin-top:auto;display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid var(--line)}
+.sync-row{display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:11.5px;color:var(--ink-3);white-space:nowrap}
+.sync-dot{width:6px;height:6px;border-radius:999px;background:var(--sig-ok);box-shadow:0 0 0 3px var(--sig-ok-bg);flex:none}
+.px[data-rail="collapsed"] .sync-row{justify-content:center;padding:6px 0}
+.px[data-rail="collapsed"] .sync-row span{display:none}
+
+/* RIGHT WORKSPACE: AI 助手顶栏子标签 + 任务分屏 */
+.main-stage{flex:1;min-width:0;padding:7px 7px 7px 2px;display:flex;flex-direction:column;gap:7px}
+.pane-card{
+  background:var(--pane);border-radius:12px;border:1px solid var(--line);
+  box-shadow:var(--shadow-pane);overflow:hidden;display:flex;flex-direction:column;min-width:0;
+}
+.sub-top{
+  height:44px;padding:0 16px 0 18px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;
+}
+.sub-tabs{display:inline-flex;gap:3px;padding:3px;border-radius:9px;background:var(--subtle)}
+.sub-tabs span{padding:4px 11px;border-radius:6px;font:500 12px/1.2 var(--sans);color:var(--ink-2)}
+.sub-tabs span.on{background:var(--pane);color:var(--ink-1);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.07)}
+.runtime-tag{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-2)}
+.runtime-tag i{width:6px;height:6px;border-radius:999px;background:var(--sig-ok)}
+.win-ctl{display:flex;gap:11px;margin-left:10px;color:var(--ink-3);font-size:12px}
+
+.task-split{flex:1;display:grid;grid-template-columns:286px 1fr;min-height:0}
+.q-col{border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:11px;background:var(--subtle)}
+.q-search{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;background:var(--pane);border:1px solid var(--line);font-size:12px;color:var(--ink-3)}
+.q-group-h{display:flex;justify-content:space-between;padding:0 4px 4px;font-size:11px;font-weight:600;color:var(--ink-3)}
+.q-card{
+  padding:10px 11px;border-radius:10px;border:1px solid var(--line);background:var(--pane);
+  cursor:pointer;display:flex;flex-direction:column;gap:4px;
+}
+.q-card.on{border-color:var(--line-2);box-shadow:0 2px 6px rgba(0,0,0,.06)}
+.q-card.need{background:var(--sig-need-bg);border-color:var(--sig-need-bd)}
+.qc-top{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-3)}
+.badge{padding:1.5px 6.5px;border-radius:999px;font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.badge.need{background:var(--pane);color:var(--sig-need);border:1px solid var(--sig-need-bd)}
+.badge.work{background:var(--sig-work-bg);color:var(--sig-work)}
+.badge.wait{background:var(--sig-wait-bg);color:var(--sig-wait)}
+.badge.ok{background:var(--sig-ok-bg);color:var(--sig-ok)}
+.qc-t{font-size:13px;font-weight:500;color:var(--ink-1);line-height:1.38}
+.qc-s{font-size:11px;color:var(--ink-2)}
+.fold-row{display:flex;justify-content:space-between;padding:7px 10px;border-radius:8px;background:var(--pane);border:1px solid var(--line);font-size:11.5px;color:var(--ink-2)}
+
+.ins-wrap{flex:1;padding:20px 24px;display:flex;flex-direction:column;gap:15px}
+.ins-view{display:none;flex-direction:column;gap:15px}
+.px[data-task="ask"] .iv-ask{display:flex}
+.px[data-task="done"] .iv-done{display:flex}
+.iv-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.iv-title{font:600 21px/1.3 var(--serif);margin-top:6px}
+.btn-prim{border:0;background:var(--primary);color:var(--on-primary);padding:7px 14px;border-radius:8px;font:500 12px/1.2 var(--sans);cursor:pointer}
+.btn-sub{border:1px solid var(--line-2);background:var(--pane);color:var(--ink-1);padding:6px 11px;border-radius:8px;font:500 12px/1.2 var(--sans);cursor:pointer}
+.ask-card{background:var(--sig-need-bg);border:1px solid var(--sig-need-bd);border-radius:13px;padding:15px 17px;display:flex;flex-direction:column;gap:10px}
+.ask-q{font:500 16.5px/1.55 var(--serif)}
+.ask-editor{background:var(--pane);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.65;min-height:62px}
+.ask-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.meta-card{background:var(--subtle);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.meta-k{font-size:10.5px;font-weight:600;color:var(--ink-3);margin-bottom:5px}
+.meta-v{font-size:13px;line-height:1.62}
+.deliv-box{background:var(--elevated);border:1px solid var(--line-2);border-radius:12px;padding:13px 15px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.trace-panel{background:var(--subtle);border:1px solid var(--line);border-radius:11px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.tr-step{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-2)}
+.tr-step b{font-weight:500;color:var(--ink-1)}
+.tr-receipt{display:flex;gap:14px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-3)}
+
+@media(max-width:860px){.task-split{grid-template-columns:1fr}.q-col{display:none}}
+</style>
+</head>
+<body>
+
+<div class="board-bar">
+  <div class="board-meta">
+    <span class="board-num">05 / 08</span>
+    <span class="board-title">AI 助手 · 任务中心（分级队列、待答回复与成果核对）</span>
+    <span class="board-sub">一级导航保持简洁，AI 助手内部采用干净的顶部分栏（任务 / 身份与风格 / 权限与工具 / 活动记录）</span>
+  </div>
+  <div class="board-controls">
+    <div class="seg" data-group="task">
+      <button data-val="ask" aria-pressed="true">等我回答</button>
+      <button data-val="done" aria-pressed="false">已核对成果</button>
+    </div>
+    <div class="swatch-picker">
+      <button class="sw-dot" data-accent="mono" aria-pressed="true" style="background:#18181b;color:#18181b"></button>
+      <button class="sw-dot" data-accent="cobalt" aria-pressed="false" style="background:#2563eb;color:#2563eb"></button>
+      <button class="sw-dot" data-accent="pine" aria-pressed="false" style="background:#235c47;color:#235c47"></button>
+      <button class="sw-dot" data-accent="terra" aria-pressed="false" style="background:#b85436;color:#b85436"></button>
+      <button class="sw-dot" data-accent="iris" aria-pressed="false" style="background:#6d4fc2;color:#6d4fc2"></button>
+    </div>
+    <div class="seg" data-group="theme">
+      <button data-val="light" aria-pressed="true">浅色</button>
+      <button data-val="dark" aria-pressed="false">深色</button>
+    </div>
+  </div>
+</div>
+
+<div class="px" id="px" data-theme="light" data-accent="mono" data-rail="expanded" data-task="ask">
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sb-head">
+        <span class="brand">
+          <svg width="16" height="15" viewBox="0 0 28 26"><path d="M14 1 27 25H1z" fill="var(--ink-1)"/><path d="M14 1 27 25H17z" fill="var(--dl-gold)"/></svg>
+          Prism
+        </span>
+        <button class="sb-toggle" id="railBtn"><svg class="ico" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg></button>
+      </div>
+      <div class="sb-search"><svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span>搜索或跳转…</span><kbd>Ctrl K</kbd></div>
+      <button class="nav-btn"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg><span>今日</span></button>
+      <button class="nav-btn"><svg class="ico" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 4.8v13.4c3.5-.3 6.5.2 8.5 1.8 2-1.6 5-2.1 8.5-1.8V4.8C17 4.5 14 5 12 6.5zM12 6.5V20"/></svg><span>笔记库</span></button>
+      <button class="nav-btn"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5.5" cy="6.5" r="2"/><circle cx="18.5" cy="7.5" r="2"/><circle cx="7" cy="18.5" r="2"/><path d="M7.2 7.8 9.8 10M16.8 8.6 14.5 10.4M8.5 17 10.5 14.5"/></svg><span>知识图谱</span></button>
+      <button class="nav-btn active"><svg width="16" height="15" viewBox="0 0 28 26" style="flex:none"><path d="M14 1 27 25H1z" fill="currentColor"/><path d="M14 1 27 25H17z" fill="var(--dl-gold)"/></svg><span>AI 助手</span><span class="nav-badge num">1</span></button>
+      <div class="sb-divider"></div>
+      <div class="sb-sec"><span>常用集合</span><span>+</span></div>
+      <button class="nav-btn"><i class="col-dot" style="background:var(--dl-dusk)"></i><span>看过的电影</span></button>
+      <button class="nav-btn"><i class="col-dot" style="background:var(--dl-gold)"></i><span>手冲咖啡日志</span></button>
+      <div class="sb-footer">
+        <div class="sync-row"><i class="sync-dot"></i><span>已同步 · 个人服务器</span></div>
+        <button class="nav-btn"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>设置</span></button>
+      </div>
+    </aside>
+
+    <div class="main-stage">
+      <div class="pane-card" style="flex:1">
+        <header class="sub-top">
+          <div class="sub-tabs">
+            <span class="on">任务</span>
+            <span>身份与记忆</span>
+            <span>权限与工具</span>
+            <span>活动记录</span>
+          </div>
+          <div style="display:flex;align-items:center">
+            <span class="runtime-tag"><i></i>Codex 在线 · gpt-6.3-astra</span>
+            <div class="win-ctl"><span>—</span><span>□</span><span>×</span></div>
+          </div>
+        </header>
+
+        <div class="task-split">
+          <aside class="q-col">
+            <div class="q-search">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+              <span>搜索任务或问题…</span>
+            </div>
+            <div>
+              <div class="q-group-h" style="color:var(--sig-need)"><span>等我回答</span><span class="num">1</span></div>
+              <div class="q-card need on" data-pick="ask">
+                <div class="qc-top"><span class="badge need">待回答</span><span class="num">15:04</span></div>
+                <div class="qc-t">读书会分享留几分钟提问？</div>
+                <div class="qc-s">准备周四读书会分享稿 · v2</div>
+              </div>
+            </div>
+            <div>
+              <div class="q-group-h"><span>正在处理</span><span class="num">1</span></div>
+              <div class="q-card">
+                <div class="qc-top"><span class="badge work">进行中</span><span class="num">15:07</span></div>
+                <div class="qc-t">查找能配摄影集开篇的旧句子</div>
+                <div class="qc-s">正在搜索 2026 年笔记 · 可补充要求</div>
+              </div>
+            </div>
+            <div>
+              <div class="q-group-h"><span>等待条件</span><span class="num">1</span></div>
+              <div class="q-card">
+                <div class="qc-top"><span class="badge wait">明早 08:30</span></div>
+                <div class="qc-t">汇总周二日程与待准备事项</div>
+                <div class="qc-s">定时触发 · 无需回答</div>
+              </div>
+            </div>
+            <div style="margin-top:auto;display:flex;flex-direction:column;gap:6px">
+              <div class="fold-row"><span>后台整理 · 4 项</span><span>展开 ›</span></div>
+              <div class="q-card" data-pick="done">
+                <div class="qc-top"><span class="badge ok">✓ 已核对</span><span class="num">14:42</span></div>
+                <div class="qc-t">整理摄影集开篇候选与顺序建议</div>
+              </div>
+            </div>
+          </aside>
+
+          <main class="ins-wrap">
+            <div class="ins-view iv-ask">
+              <div class="iv-top">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span class="badge need">等我回答 · 版本 v2</span>
+                    <span style="font-size:11.5px;color:var(--ink-3)" class="num">截止今天 18:00 前</span>
+                  </div>
+                  <h1 class="iv-title">准备周四读书会分享稿</h1>
+                </div>
+                <div style="display:flex;gap:6px">
+                  <button class="btn-sub">暂停</button>
+                  <button class="btn-sub">停止</button>
+                </div>
+              </div>
+              <div class="ask-card">
+                <div style="font-size:11px;font-weight:600;color:var(--sig-need)">助手提问</div>
+                <div class="ask-q">「整场分享约十分钟，你想留几分钟给大家自由提问？上次你记过时间有点短。」</div>
+                <div class="ask-editor">留三分钟吧，先读第一章的两段原文，听完大家的问题再顺着往下讲。</div>
+                <div class="ask-foot">
+                  <span style="font-size:11.5px;color:var(--ink-2)">✓ 草稿按版本 v2 隔离保存，另一端改题不会误覆盖</span>
+                  <div style="display:flex;gap:7px">
+                    <button class="btn-sub">语音回答</button>
+                    <button class="btn-prim">发送回答 →</button>
+                  </div>
+                </div>
+              </div>
+              <div class="two-col">
+                <div class="meta-card">
+                  <div class="meta-k">原始要求</div>
+                  <div class="meta-v">结合上次分享提纲，起草一份周四街角咖啡店读书会的十分钟分享稿，并挑出上次没聊完的问题。</div>
+                </div>
+                <div class="meta-card">
+                  <div class="meta-k">完成条件</div>
+                  <div class="meta-v">交付：1 份可编辑分享稿 + 简短回复。<br><span style="color:var(--sig-need)">尚缺：确认提问环节时长。</span></div>
+                </div>
+              </div>
+              <div>
+                <div class="meta-k" style="margin-bottom:7px">引用来源（2 篇 · 均为最新版）</div>
+                <div style="display:flex;gap:7px;flex-wrap:wrap">
+                  <span class="btn-sub" style="font-size:11.5px">▍ 读书会的讨论顺序 · v3 ›</span>
+                  <span class="btn-sub" style="font-size:11.5px">▍ 上次分享提纲 · v1 ›</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="ins-view iv-done">
+              <div class="iv-top">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span class="badge ok">✓ 已完成 · 成果已核对</span>
+                    <span style="font-size:11.5px;color:var(--ink-3)" class="num">2026.12.28 14:42</span>
+                  </div>
+                  <h1 class="iv-title">整理摄影集开篇候选与顺序建议</h1>
+                </div>
+                <button class="btn-sub">重新发起</button>
+              </div>
+              <div class="deliv-box">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <strong style="font:600 15px/1.2 var(--serif)">摄影集开篇顺序建议稿</strong>
+                    <span class="badge ok num">已核对提交 · v1</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--ink-2);margin-top:4px">并列对照了黄昏河面与隧道蓝座椅的起承节奏，未改动原笔记。</div>
+                </div>
+                <button class="btn-prim">打开阅读 ›</button>
+              </div>
+              <div class="two-col">
+                <div class="meta-card">
+                  <div class="meta-k">要求与补充</div>
+                  <div class="meta-v">给小画册挑出两组开篇方案。<br><span style="color:var(--ink-2)">补充：保留七月正午那张反例。</span></div>
+                </div>
+                <div class="meta-card">
+                  <div class="meta-k">引用依据（3 篇）</div>
+                  <div class="meta-v">· 云缝里漏下来的那一束 (v2)<br>· 隧道蓝座椅上的金色 (v1)<br>· 七月正午的海边 (v1)</div>
+                </div>
+              </div>
+              <div class="trace-panel">
+                <div class="tr-step"><b>执行记录 · 6 步操作 · 1 份提交回执</b><span style="color:var(--acc-ink);font-weight:500">按步骤撤销 ›</span></div>
+                <div class="tr-step"><span>1. 混合搜索「摄影集 / 光影」</span><span class="num">命中 11 篇</span></div>
+                <div class="tr-step"><span>2. 读取 3 篇获准原件片段</span><span>权限核对通过</span></div>
+                <div class="tr-step"><span>3. 生成文档《摄影集开篇顺序建议稿》</span><span class="num">回执 #8841 · v1</span></div>
+                <div class="tr-receipt num">
+                  <span>模型：gpt-6.3-astra</span><span>耗时：3.2 秒</span><span>工具调用：3 次</span><span>用量：4,120 Token</span>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const px=document.getElementById('px');
+function setTask(v){
+  px.dataset.task=v;
+  document.querySelectorAll('.seg[data-group="task"] button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.val===v));
+  document.querySelectorAll('.q-card[data-pick]').forEach(c=>c.classList.toggle('on',c.dataset.pick===v));
+}
+document.querySelectorAll('.seg').forEach(g=>{
+  const k=g.dataset.group;
+  g.onclick=e=>{
+    const b=e.target.closest('button'); if(!b)return;
+    if(k==='task'){setTask(b.dataset.val);return;}
+    g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    px.dataset[k]=b.dataset.val;
+  };
+});
+document.querySelectorAll('.q-card[data-pick]').forEach(c=>c.onclick=()=>setTask(c.dataset.pick));
+document.getElementById('railBtn').onclick=()=>px.dataset.rail=px.dataset.rail==='collapsed'?'expanded':'collapsed';
+document.querySelectorAll('.sw-dot').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.sw-dot').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  px.dataset.accent=b.dataset.accent;
+});
+</script>
+</body>
+</html>

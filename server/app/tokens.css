@@ -1,0 +1,52 @@
+/* Prism 设计变量。两端编码以此为准，组件里不写死颜色和字号。说明见 ../design.md */
+:root{
+  color-scheme:light;
+  /* 面 */
+  --ground:#eff2ee; --sheet:#fcfdfb; --raised:#ffffff; --sunken:#e5eae4;
+  /* 墨 */
+  --ink:#1d2923; --ink-2:#56645c; --line:#dce2db;
+  /* 松绿：可操作、已选中 */
+  --pine:#2c5e4a; --pine-soft:#dfeae2; --on-pine:#f8fbf8;
+  /* 一天的光：只表示时间 */
+  --dawn:#e9b9a6; --noon:#f0dfa8; --gold:#eeb765; --dusk:#d98873; --night:#5c6a99;
+  --dawn-soft:#f8e8e1; --noon-soft:#f8f2dc; --gold-soft:#fbeccf; --dusk-soft:#f8e0d8; --night-soft:#e3e6f1;
+  /* 需要留神 */
+  --warn:#9a4a2b;
+  /* 字 */
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+  --sans:"Noto Sans SC","Source Han Sans SC","Microsoft YaHei UI",system-ui,sans-serif;
+  --mark:Georgia,Gelasio,serif;
+  --t-display:600 30px/1.35 var(--serif);
+  --t-title:600 22px/1.45 var(--serif);
+  --t-quote:500 18px/1.85 var(--serif);
+  --t-body:400 16px/1.85 var(--sans);
+  --t-ui:400 14px/1.55 var(--sans);
+  --t-ui-strong:500 14px/1.55 var(--sans);
+  --t-note:400 12.5px/1.6 var(--sans);
+  /* 距离 */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px;
+  /* 角 */
+  --r-s:6px; --r-m:10px; --r-l:16px; --r-full:999px;
+  /* 影：只给浮在上面的东西 */
+  --float:0 1px 2px rgb(29 41 35/.06),0 12px 32px rgb(29 41 35/.12);
+  /* 动 */
+  --quick:120ms; --move:220ms; --ease:cubic-bezier(.2,.7,.2,1);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  color-scheme:dark;
+  --ground:#141a17; --sheet:#1b221e; --raised:#242d28; --sunken:#101512;
+  --ink:#e6ece7; --ink-2:#a0aea5; --line:#303b35;
+  --pine:#9accb1; --pine-soft:#29392f; --on-pine:#12211a;
+  --dawn:#c98f7c; --noon:#cbb878; --gold:#d79d4d; --dusk:#c4735f; --night:#7f8dc0;
+  --dawn-soft:#3a2d28; --noon-soft:#35321f; --gold-soft:#3b2f1c; --dusk-soft:#3d2a25; --night-soft:#282d40;
+  --warn:#e9a184; --float:0 1px 2px rgb(0 0 0/.4),0 14px 36px rgb(0 0 0/.5);
+}}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --ground:#141a17; --sheet:#1b221e; --raised:#242d28; --sunken:#101512;
+  --ink:#e6ece7; --ink-2:#a0aea5; --line:#303b35;
+  --pine:#9accb1; --pine-soft:#29392f; --on-pine:#12211a;
+  --dawn:#c98f7c; --noon:#cbb878; --gold:#d79d4d; --dusk:#c4735f; --night:#7f8dc0;
+  --dawn-soft:#3a2d28; --noon-soft:#35321f; --gold-soft:#3b2f1c; --dusk-soft:#3d2a25; --night-soft:#282d40;
+  --warn:#e9a184; --float:0 1px 2px rgb(0 0 0/.4),0 14px 36px rgb(0 0 0/.5);
+}

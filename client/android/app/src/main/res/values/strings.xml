@@ -1,0 +1,9 @@
+<resources>
+    <string name="agenda_today">今日</string>
+    <string name="widget_description">显示今天公开的日程与一个长期目标，轻点记一句。</string>
+    <string name="widget_write">记一句</string>
+    <string name="widget_mark">Prism</string>
+    <string name="widget_empty">今天没有待显示的安排</string>
+    <string name="reminder_text">到了你约好的时间</string>
+    <string name="reminder_channel">约好的提醒</string>
+</resources>

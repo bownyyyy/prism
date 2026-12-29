@@ -1,0 +1,98 @@
+name: prism-personal
+x-common: &common
+  restart: unless-stopped
+  logging:
+    options: {max-size: 5m, max-file: "3"}
+  security_opt: ["no-new-privileges:true"]
+services:
+  database:
+    <<: *common
+    image: postgres:18
+    environment:
+      POSTGRES_USER: prism
+      POSTGRES_DB: prism
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [postgres]
+    volumes: [database:/var/lib/postgresql]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U prism -d prism"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+    mem_limit: 4g
+  core:
+    <<: *common
+    image: ${PRISM_CORE_IMAGE:-prism-core:1-dev}
+    build: .
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    ports: ["127.0.0.1:${PRISM_PORT:-7421}:7421"]
+    depends_on:
+      database: {condition: service_healthy}
+    networks: [data,bot,ingress,search]
+    environment:
+      PGHOST: database
+      PGDATABASE: prism
+      PGUSER: prism
+      PGPASSWORD_FILE: /run/secrets/postgres
+      PRISM_ADMIN_FILE: /run/secrets/admin
+      PRISM_RUNNER_URL: ${PRISM_RUNNER_URL:-}
+      PRISM_RUNNER_SECRET_FILE: /run/secrets/runner
+      PRISM_ALLOWED_ORIGIN: ${PRISM_ALLOWED_ORIGIN:-}
+      PRISM_FENCES: /fences/deleted.jsonl
+      PRISM_SEARCH_SECRET_FILE: /run/secrets/search
+      PRISM_SEARCH_URL: ${PRISM_SEARCH_URL:-}
+    secrets: [admin,postgres,runner,search]
+    volumes: ["./.local/fences:/fences"]
+    mem_limit: 8g
+    stop_grace_period: 45s
+  public-search:
+    <<: *common
+    profiles: [web]
+    image: ${PRISM_CORE_IMAGE:-prism-core:1-dev}
+    command: ["node","core/public-search.mjs"]
+    healthcheck: {disable: true}
+    read_only: true
+    cap_drop: [ALL]
+    init: true
+    environment:
+      PRISM_SEARCH_SECRET_FILE: /run/secrets/search
+      PRISM_SEARX_ENDPOINT: ${PRISM_SEARX_ENDPOINT:-}
+      PRISM_WEB_DOMAINS: ${PRISM_WEB_DOMAINS:-}
+    secrets: [search]
+    networks: [search,web]
+    mem_limit: 256m
+  codex-runner:
+    <<: *common
+    profiles: [agent]
+    image: ${PRISM_RUNNER_IMAGE:-prism-codex:1-dev}
+    build: {context: ., dockerfile: bot/Dockerfile}
+    read_only: true
+    cap_drop: [ALL]
+    init: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=768m,mode=1777"]
+    networks: [bot,model]
+    environment:
+      PRISM_RUNNER_SECRET_FILE: /run/secrets/runner
+      OPENAI_API_KEY_FILE: /run/secrets/model
+      PRISM_CODEX_MODEL: ${PRISM_CODEX_MODEL:-}
+    secrets: [runner,model]
+    mem_limit: 6g
+networks:
+  data: {internal: true}
+  bot: {internal: true}
+  model: {}
+  search: {internal: true}
+  web: {}
+  ingress: {}
+volumes:
+  database: {}
+secrets:
+  search: {file: ./.secrets/search}
+  admin: {file: ./.secrets/admin}
+  postgres: {file: ./.secrets/postgres}
+  runner: {file: ./.secrets/runner}
+  model: {file: ./.secrets/model}

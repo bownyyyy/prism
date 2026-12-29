@@ -1,0 +1,16 @@
+# Optional iFlytek IAT v2 ticket signing overlay for core only.
+# Keep secrets host-local under ./.secrets/ and never expose them to runner or images.
+services:
+  core:
+    environment:
+      PRISM_XFYUN_APP_ID_FILE: /run/secrets/xfyun_app_id
+      PRISM_XFYUN_API_KEY_FILE: /run/secrets/xfyun_api_key
+      PRISM_XFYUN_API_SECRET_FILE: /run/secrets/xfyun_api_secret
+    secrets:
+      - xfyun_app_id
+      - xfyun_api_key
+      - xfyun_api_secret
+secrets:
+  xfyun_app_id: {file: ./.secrets/xfyun_app_id}
+  xfyun_api_key: {file: ./.secrets/xfyun_api_key}
+  xfyun_api_secret: {file: ./.secrets/xfyun_api_secret}

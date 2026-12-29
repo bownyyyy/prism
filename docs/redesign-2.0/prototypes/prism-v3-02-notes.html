@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prism 02 · 笔记库（阅读、检索、呼应与写作）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gelasio:ital,wght@1,400;1,500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:var(--font-sans,"Noto Sans SC",system-ui,sans-serif);
+  background:var(--background,#ffffff);color:var(--foreground,#171717);
+  -webkit-font-smoothing:antialiased;
+}
+.board-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:8px 0 12px}
+.board-meta{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.board-num{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--muted-foreground,#71717a);font-variant-numeric:tabular-nums}
+.board-title{font-size:14px;font-weight:600;color:var(--foreground,#171717)}
+.board-sub{font-size:12px;color:var(--muted-foreground,#71717a)}
+.board-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--muted,#f4f4f5);border:1px solid var(--border,#e4e4e7)}
+.seg button{
+  appearance:none;border:0;background:transparent;cursor:pointer;padding:4.5px 10px;border-radius:7px;
+  font:500 12px/1.2 var(--font-sans,"Noto Sans SC",sans-serif);color:var(--muted-foreground,#52525b);
+}
+.seg button[aria-pressed="true"]{background:var(--card,#ffffff);color:var(--foreground,#18181b);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.swatch-picker{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:9px;background:var(--muted,#f4f4f5);border:1px solid var(--border,#e4e4e7)}
+.sw-dot{width:14px;height:14px;border-radius:999px;border:2px solid transparent;cursor:pointer;padding:0}
+.sw-dot[aria-pressed="true"]{box-shadow:0 0 0 1.5px var(--card,#fff),0 0 0 3px currentColor}
+
+.px{
+  --shell:#f3f3f1; --pane:#ffffff; --subtle:#f7f7f5; --hover:rgba(20,20,19,.042); --elevated:#ffffff; --warm:#faf7f0;
+  --ink-1:#141413; --ink-2:#54544f; --ink-3:#8c8c86; --line:rgba(20,20,19,.08); --line-2:rgba(20,20,19,.14);
+  --primary:#171716; --on-primary:#fafafa;
+  --acc:#18181b; --acc-soft:rgba(24,24,27,.075); --acc-ink:#18181b;
+  --sig-need:#d95f18; --sig-need-bg:rgba(217,95,24,.09); --sig-need-bd:rgba(217,95,24,.23);
+  --sig-ok:#15803d; --sig-ok-bg:rgba(21,128,61,.09); --sig-quote:#c98c32;
+  --dl-gold:#e3a54b; --dl-dusk:#d47864; --dl-night:#6070a8;
+  --shadow-pane:0 1px 2px rgba(0,0,0,.035);
+  --shadow-win:0 8px 32px -6px rgba(0,0,0,.10),0 1px 3px rgba(0,0,0,.05);
+  --serif:"Noto Serif SC","Songti SC",serif; --sans:"Noto Sans SC",system-ui,sans-serif; --mark:"Gelasio",Georgia,serif;
+  color:var(--ink-1);font-family:var(--sans);
+}
+.px[data-theme="dark"]{
+  --shell:#0b0b0d; --pane:#131316; --subtle:#1a1a1e; --hover:rgba(255,255,255,.055); --elevated:#1e1e23; --warm:#1d1a14;
+  --ink-1:#f2f2f0; --ink-2:#a1a1a8; --ink-3:#6c6c75; --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.15);
+  --primary:#f4f4f2; --on-primary:#111113;
+  --acc:#e4e4e7; --acc-soft:rgba(255,255,255,.10); --acc-ink:#f4f4f5;
+  --sig-need:#fb923c; --sig-need-bg:rgba(251,146,60,.13); --sig-need-bd:rgba(251,146,60,.28);
+  --sig-ok:#4ade80; --sig-ok-bg:rgba(74,222,128,.12); --sig-quote:#dfb063;
+  --shadow-pane:inset 0 1px 0 rgba(255,255,255,.04);
+  --shadow-win:0 18px 48px rgba(0,0,0,.55);
+}
+.px[data-accent="cobalt"]{--acc:#2563eb;--acc-soft:rgba(37,99,235,.10);--acc-ink:#1d4ed8}
+.px[data-theme="dark"][data-accent="cobalt"]{--acc:#60a5fa;--acc-soft:rgba(96,165,250,.16);--acc-ink:#93c5fd}
+.px[data-accent="pine"]{--acc:#235c47;--acc-soft:rgba(35,92,71,.10);--acc-ink:#1d4d3b}
+.px[data-theme="dark"][data-accent="pine"]{--acc:#6fc2a0;--acc-soft:rgba(111,194,160,.16);--acc-ink:#96d7bc}
+.px[data-accent="terra"]{--acc:#b85436;--acc-soft:rgba(184,84,54,.10);--acc-ink:#9a4127}
+.px[data-theme="dark"][data-accent="terra"]{--acc:#e68a6e;--acc-soft:rgba(230,138,110,.16);--acc-ink:#f0a892}
+.px[data-accent="iris"]{--acc:#6d4fc2;--acc-soft:rgba(109,79,194,.10);--acc-ink:#5b3eb0}
+.px[data-theme="dark"][data-accent="iris"]{--acc:#a98ef0;--acc-soft:rgba(169,142,240,.16);--acc-ink:#c4b0f7}
+
+.num{font-variant-numeric:tabular-nums}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ico-sm{width:13.5px;height:13.5px}
+
+.app-shell{
+  background:var(--shell);border-radius:var(--radius,14px);border:1px solid var(--line-2);
+  box-shadow:var(--shadow-win);overflow:hidden;min-height:700px;display:flex;
+}
+
+/* SHARED COLLAPSIBLE LEFT SIDEBAR */
+.sidebar{
+  width:216px;flex:none;background:var(--shell);padding:12px 10px 12px 12px;
+  display:flex;flex-direction:column;gap:4px;
+  transition:width 220ms cubic-bezier(.2,.7,.2,1),padding 220ms cubic-bezier(.2,.7,.2,1);overflow:hidden;
+}
+.px[data-rail="collapsed"] .sidebar{width:58px;padding:12px 9px}
+.sb-head{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 6px;margin-bottom:6px}
+.px[data-rail="collapsed"] .sb-head{justify-content:center;padding:0}
+.brand{display:inline-flex;align-items:center;gap:8px;font:italic 400 21px/1 var(--mark);color:var(--ink-1);white-space:nowrap}
+.px[data-rail="collapsed"] .brand{display:none}
+.sb-toggle{width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:var(--ink-2);display:grid;place-items:center;cursor:pointer;flex:none}
+.sb-toggle:hover{background:var(--hover);color:var(--ink-1)}
+.sb-search{
+  height:32px;padding:0 9px;margin-bottom:8px;border-radius:9px;background:var(--pane);border:1px solid var(--line);
+  display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-3);cursor:pointer;white-space:nowrap;
+}
+.sb-search kbd{margin-left:auto;font:500 10px/1 var(--sans);background:var(--subtle);border:1px solid var(--line);padding:2px 5px;border-radius:5px}
+.px[data-rail="collapsed"] .sb-search{width:38px;padding:0;justify-content:center;margin:0 auto 8px}
+.px[data-rail="collapsed"] .sb-search span,.px[data-rail="collapsed"] .sb-search kbd{display:none}
+.sb-sec{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:600;letter-spacing:.05em;color:var(--ink-3);padding:12px 8px 4px;white-space:nowrap}
+.px[data-rail="collapsed"] .sb-sec{display:none}
+.sb-divider{height:1px;background:var(--line);margin:8px 6px}
+.nav-btn{
+  position:relative;height:36px;padding:0 10px;border-radius:9px;border:1px solid transparent;background:transparent;
+  color:var(--ink-2);font:450 13.5px/1 var(--sans);display:flex;align-items:center;gap:10px;cursor:pointer;width:100%;text-align:left;white-space:nowrap;
+}
+.nav-btn:hover{background:var(--hover);color:var(--ink-1)}
+.nav-btn.active{background:var(--pane);color:var(--ink-1);font-weight:600;border-color:var(--line);box-shadow:var(--shadow-pane)}
+.nav-btn.active::before{content:"";position:absolute;left:3px;top:9px;bottom:9px;width:2.5px;border-radius:999px;background:var(--acc)}
+.nav-badge{margin-left:auto;padding:1.5px 6px;border-radius:999px;font-size:10.5px;font-weight:600;background:var(--sig-need-bg);color:var(--sig-need);border:1px solid var(--sig-need-bd)}
+.nav-dot-collapsed{display:none;position:absolute;top:7px;right:7px;width:6px;height:6px;border-radius:999px;background:var(--sig-need)}
+.px[data-rail="collapsed"] .nav-btn{width:38px;padding:0;justify-content:center;margin:0 auto}
+.px[data-rail="collapsed"] .nav-btn span,.px[data-rail="collapsed"] .nav-badge{display:none}
+.px[data-rail="collapsed"] .nav-btn.has-alert .nav-dot-collapsed{display:block}
+.col-dot{width:7px;height:7px;border-radius:999px;flex:none}
+.sb-footer{margin-top:auto;display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid var(--line)}
+.sync-row{display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:11.5px;color:var(--ink-3);white-space:nowrap}
+.sync-dot{width:6px;height:6px;border-radius:999px;background:var(--sig-ok);box-shadow:0 0 0 3px var(--sig-ok-bg);flex:none}
+.px[data-rail="collapsed"] .sync-row{justify-content:center;padding:6px 0}
+.px[data-rail="collapsed"] .sync-row span{display:none}
+
+/* RIGHT WORKSPACE */
+.main-stage{flex:1;min-width:0;padding:7px 7px 7px 2px;display:flex}
+.notes-grid{flex:1;display:grid;grid-template-columns:276px 1fr;gap:7px;min-height:0}
+.px[data-mode="ask"] .notes-grid{grid-template-columns:240px 1fr 264px}
+.px[data-mode="write"] .notes-grid{grid-template-columns:1fr}
+.px[data-mode="write"] .pane-list,.px[data-mode="write"] .pane-read{display:none}
+.px:not([data-mode="ask"]) .pane-ask{display:none}
+.px:not([data-mode="write"]) .pane-write{display:none}
+
+.px[data-mode="ask"] .pane-read .win-ctl{display:none}
+.pane-card{
+  background:var(--pane);border-radius:12px;border:1px solid var(--line);
+  box-shadow:var(--shadow-pane);overflow:hidden;display:flex;flex-direction:column;min-width:0;
+}
+
+/* Note List Pane */
+.list-head{padding:11px 11px 9px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.list-top{display:flex;align-items:center;justify-content:space-between;padding:0 2px}
+.list-top h2{font:600 15.5px/1.2 var(--serif)}
+.btn-prim{border:0;background:var(--primary);color:var(--on-primary);padding:5px 11px;border-radius:8px;font:500 12px/1.2 var(--sans);cursor:pointer}
+.search-pill{
+  background:var(--subtle);border:1px solid var(--line);border-radius:9px;padding:6px 9px;
+  display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3);
+}
+.mode-toggle{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:2px;border-radius:7px;background:var(--subtle)}
+.mode-toggle span{text-align:center;font-size:11px;padding:3.5px 0;border-radius:5px;color:var(--ink-2);cursor:pointer}
+.mode-toggle span.on{background:var(--pane);color:var(--ink-1);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.07)}
+.filter-row{display:flex;gap:4px;flex-wrap:wrap}
+.f-chip{font-size:11px;padding:2.5px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink-2);cursor:pointer}
+.f-chip.on{background:var(--subtle);border-color:var(--line-2);color:var(--ink-1);font-weight:600}
+
+.list-scroll{flex:1;padding:6px 8px;display:flex;flex-direction:column;gap:3px}
+.month-k{font:600 11.5px/1 var(--serif);color:var(--ink-3);padding:7px 8px 3px}
+.n-item{display:flex;gap:9px;padding:8.5px 9px;border-radius:9px;cursor:pointer;border:1px solid transparent}
+.n-item:hover{background:var(--hover)}
+.n-item.on{background:var(--subtle);border-color:var(--line)}
+.n-t{font-size:13px;font-weight:500;color:var(--ink-1);line-height:1.38;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.n-t.q{border-left:2px solid var(--sig-quote);padding-left:7px;font-family:var(--serif)}
+.n-m{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11px;color:var(--ink-3)}
+.n-badge{font-size:10px;padding:1px 6px;border-radius:4px;background:var(--acc-soft);color:var(--acc-ink);font-weight:500}
+.n-badge.lock{background:var(--hover);color:var(--ink-2)}
+.n-thumb{width:40px;height:40px;border-radius:6px;overflow:hidden;flex:none;align-self:center}
+
+/* Editorial Reading Paper */
+.pane-bar{
+  height:40px;padding:0 14px 0 18px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;
+}
+.ghost-sm{
+  height:26px;padding:0 9px;border-radius:7px;border:1px solid transparent;background:transparent;
+  color:var(--ink-2);font:500 12px/1 var(--sans);cursor:pointer;display:inline-flex;align-items:center;gap:5px;
+}
+.ghost-sm:hover{background:var(--hover);color:var(--ink-1)}
+.ghost-sm.pill{border-color:var(--line);background:var(--subtle);color:var(--ink-1)}
+.ghost-sm.accent{background:var(--acc-soft);color:var(--acc-ink)}
+.win-ctl{display:flex;gap:11px;margin-left:8px;color:var(--ink-3);font-size:12px}
+
+.read-canvas{flex:1;padding:24px 32px;overflow:hidden}
+.paper{max-width:560px;margin:0 auto}
+.p-meta{font-size:12px;color:var(--ink-3)}
+.p-h1{font:600 24px/1.35 var(--serif);color:var(--ink-1);margin:6px 0 16px;letter-spacing:-.015em}
+.p-photo{width:100%;height:170px;border-radius:10px;overflow:hidden;margin-bottom:18px;display:block}
+.p-prose{font-size:15px;line-height:1.88;color:var(--ink-1)}
+.p-prose p+p{margin-top:11px}
+
+.echo-wrap{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.echo-card{background:var(--warm);border:1px solid rgba(201,140,50,.22);border-radius:12px;padding:15px 17px}
+.echo-top{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--ink-2);margin-bottom:8px}
+.echo-top strong{color:var(--ink-1);font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.echo-q{border-left:2px solid var(--sig-quote);padding-left:13px;margin:4px 0 9px;font:500 16px/1.75 var(--serif);color:var(--ink-1)}
+.echo-note{font-size:12.5px;color:var(--ink-2);line-height:1.55}
+.echo-acts{display:flex;gap:7px;margin-top:11px}
+.e-btn{border:1px solid var(--line-2);background:var(--pane);color:var(--ink-1);padding:4.5px 11px;border-radius:7px;font-size:11.5px;font-weight:500;cursor:pointer}
+.e-btn.muted{background:transparent;border-color:transparent;color:var(--ink-3)}
+
+/* Ask Assistant Side Pane */
+.ask-body{flex:1;padding:14px;display:flex;flex-direction:column;gap:12px}
+.ask-u{align-self:flex-end;background:var(--subtle);border:1px solid var(--line);padding:8px 11px;border-radius:11px 11px 4px 11px;font-size:12.5px;line-height:1.55}
+.ask-a{font-size:12.5px;line-height:1.7;color:var(--ink-1);display:flex;flex-direction:column;gap:8px}
+.ask-src{background:var(--subtle);border:1px solid var(--line);border-radius:9px;padding:9px 11px}
+.ask-src q{display:block;border-left:2px solid var(--sig-quote);padding-left:9px;margin-top:4px;font:500 13px/1.6 var(--serif);quotes:none}
+.ask-box{margin:10px 12px 12px;padding:8px 10px;border-radius:10px;background:var(--subtle);border:1px solid var(--line-2);display:flex;justify-content:space-between;font-size:12px;color:var(--ink-3)}
+
+/* Focus Writing Mode */
+.write-body{flex:1;max-width:620px;width:100%;margin:0 auto;padding:36px 28px 20px;display:flex;flex-direction:column;gap:15px}
+.w-h1{font:600 28px/1.3 var(--serif)}
+.w-quote{padding:13px 16px;border-radius:10px;background:var(--warm);border-left:2.5px solid var(--sig-quote)}
+.w-prose{font-size:16.5px;line-height:1.9}
+.caret{display:inline-block;width:2px;height:19px;background:var(--acc);vertical-align:middle;margin-left:2px}
+.write-bar{border-top:1px solid var(--line);background:var(--subtle);padding:10px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.opt-chip{display:inline-flex;align-items:center;gap:5px;padding:4.5px 10px;border-radius:8px;border:1px solid var(--line-2);background:var(--pane);font-size:12px;color:var(--ink-2)}
+.opt-chip.on{border-color:var(--acc);color:var(--acc-ink);background:var(--acc-soft);font-weight:500}
+
+@media(max-width:880px){
+  .notes-grid{grid-template-columns:1fr}
+  .pane-list{display:none}
+}
+</style>
+</head>
+<body>
+
+<div class="board-bar">
+  <div class="board-meta">
+    <span class="board-num">02 / 08</span>
+    <span class="board-title">笔记库 · 列表筛选、纯净阅读、历史呼应与专注写作</span>
+    <span class="board-sub">阅读与写作时可一键折叠左侧栏为 58px 图标条，让三栏阅读区获得最大留白空间</span>
+  </div>
+  <div class="board-controls">
+    <div class="seg" data-group="rail">
+      <button data-val="expanded" aria-pressed="true">侧栏展开</button>
+      <button data-val="collapsed" aria-pressed="false">侧栏折叠</button>
+    </div>
+    <div class="seg" data-group="mode">
+      <button data-val="read" aria-pressed="true">阅读</button>
+      <button data-val="ask" aria-pressed="false">+ 问助手</button>
+      <button data-val="write" aria-pressed="false">写笔记</button>
+    </div>
+    <div class="swatch-picker">
+      <button class="sw-dot" data-accent="mono" aria-pressed="true" style="background:#18181b;color:#18181b"></button>
+      <button class="sw-dot" data-accent="cobalt" aria-pressed="false" style="background:#2563eb;color:#2563eb"></button>
+      <button class="sw-dot" data-accent="pine" aria-pressed="false" style="background:#235c47;color:#235c47"></button>
+      <button class="sw-dot" data-accent="terra" aria-pressed="false" style="background:#b85436;color:#b85436"></button>
+      <button class="sw-dot" data-accent="iris" aria-pressed="false" style="background:#6d4fc2;color:#6d4fc2"></button>
+    </div>
+    <div class="seg" data-group="theme">
+      <button data-val="light" aria-pressed="true">浅色</button>
+      <button data-val="dark" aria-pressed="false">深色</button>
+    </div>
+  </div>
+</div>
+
+<div class="px" id="px" data-theme="light" data-accent="mono" data-rail="expanded" data-mode="read">
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sb-head">
+        <span class="brand">
+          <svg width="16" height="15" viewBox="0 0 28 26"><path d="M14 1 27 25H1z" fill="var(--ink-1)"/><path d="M14 1 27 25H17z" fill="var(--dl-gold)"/></svg>
+          Prism
+        </span>
+        <button class="sb-toggle" id="railBtn" title="展开 / 折叠侧栏">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg>
+        </button>
+      </div>
+      <div class="sb-search">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+        <span>搜索或跳转…</span><kbd>Ctrl K</kbd>
+      </div>
+      <button class="nav-btn"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg><span>今日</span></button>
+      <button class="nav-btn active"><svg class="ico" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 4.8v13.4c3.5-.3 6.5.2 8.5 1.8 2-1.6 5-2.1 8.5-1.8V4.8C17 4.5 14 5 12 6.5zM12 6.5V20"/></svg><span>笔记库</span></button>
+      <button class="nav-btn"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5.5" cy="6.5" r="2"/><circle cx="18.5" cy="7.5" r="2"/><circle cx="7" cy="18.5" r="2"/><path d="M7.2 7.8 9.8 10M16.8 8.6 14.5 10.4M8.5 17 10.5 14.5"/></svg><span>知识图谱</span></button>
+      <button class="nav-btn has-alert"><svg width="16" height="15" viewBox="0 0 28 26" style="flex:none"><path d="M14 1 27 25H1z" fill="currentColor"/><path d="M14 1 27 25H17z" fill="var(--dl-gold)"/></svg><span>AI 助手</span><span class="nav-badge num">1</span><i class="nav-dot-collapsed"></i></button>
+      <div class="sb-divider"></div>
+      <div class="sb-sec"><span>常用集合</span><span>+</span></div>
+      <button class="nav-btn"><i class="col-dot" style="background:var(--dl-dusk)"></i><span>看过的电影</span></button>
+      <button class="nav-btn"><i class="col-dot" style="background:var(--dl-gold)"></i><span>手冲咖啡日志</span></button>
+      <div class="sb-footer">
+        <div class="sync-row"><i class="sync-dot"></i><span>已同步 · 个人服务器</span></div>
+        <button class="nav-btn"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>设置</span></button>
+      </div>
+    </aside>
+
+    <div class="main-stage">
+      <div class="notes-grid">
+        <!-- Note List Pane -->
+        <section class="pane-card pane-list">
+          <div class="list-head">
+            <div class="list-top">
+              <h2>全部笔记 <span style="font:400 12px var(--sans);color:var(--ink-3)" class="num">148</span></h2>
+              <button class="btn-prim" id="btnNew">+ 写笔记</button>
+            </div>
+            <div class="search-pill">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+              <span>搜索笔记内容…</span>
+            </div>
+            <div class="mode-toggle">
+              <span class="on">本机文字</span>
+              <span>按意思查找</span>
+            </div>
+            <div class="filter-row">
+              <span class="f-chip on">全部</span>
+              <span class="f-chip">照片</span>
+              <span class="f-chip">摘录</span>
+              <span class="f-chip">主题</span>
+              <span class="f-chip">仅本机</span>
+            </div>
+          </div>
+          <div class="list-scroll">
+            <div class="month-k">2026 年 12 月</div>
+            <div class="n-item">
+              <div style="flex:1;min-width:0">
+                <div class="n-t q">读到这里，我倒觉得慢一点未必看得更清楚</div>
+                <div class="n-m num"><span>22 日</span><span class="n-badge">摘录</span></div>
+              </div>
+            </div>
+            <div class="n-item on">
+              <div style="flex:1;min-width:0">
+                <div class="n-t">和阿禾沿着河走了两站路</div>
+                <div class="n-m num"><span>14 日 傍晚</span><span class="n-badge">1 条呼应</span></div>
+              </div>
+              <svg class="n-thumb" viewBox="0 0 44 44">
+                <linearGradient id="nt2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3c4f69"/><stop offset="56%" stop-color="#c9856d"/><stop offset="100%" stop-color="#f2cc8b"/></linearGradient>
+                <rect width="44" height="44" fill="url(#nt2)"/>
+                <path d="M0 28 Q16 20 44 26 L44 44 L0 44Z" fill="#232c28"/>
+              </svg>
+            </div>
+            <div class="n-item">
+              <div style="flex:1;min-width:0">
+                <div class="n-t">读书会的讨论顺序与提问留白</div>
+                <div class="n-m num"><span>09 日 20:41</span></div>
+              </div>
+            </div>
+            <div class="n-item">
+              <div style="flex:1;min-width:0">
+                <div class="n-t">车要进隧道了，蓝座椅上还有一小块金色</div>
+                <div class="n-m num"><span>03 日 17:19</span><span class="n-badge lock">仅本机</span></div>
+              </div>
+              <svg class="n-thumb" viewBox="0 0 44 44">
+                <rect width="44" height="44" fill="#21354f"/>
+                <polygon points="8,44 26,6 39,44" fill="#e8b25a" opacity=".76"/>
+              </svg>
+            </div>
+            <div class="month-k">2026 年 11 月</div>
+            <div class="n-item">
+              <div style="flex:1;min-width:0">
+                <div class="n-t">知道要写什么，就是开不了头</div>
+                <div class="n-m num"><span>16 日 14:20</span><span class="n-badge">我的办法</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Editorial Reading Paper -->
+        <main class="pane-card pane-read">
+          <div class="pane-bar">
+            <span style="font-size:12px;color:var(--ink-3)" class="num">2026.12.14 · 主题「那些我喜欢的光」</span>
+            <div style="display:flex;align-items:center;gap:5px">
+              <button class="ghost-sm accent" id="btnAsk">问 AI 助手</button>
+              <button class="ghost-sm pill" id="btnEdit">编辑</button>
+              <button class="ghost-sm">···</button>
+              <div class="win-ctl"><span>—</span><span>□</span><span>×</span></div>
+            </div>
+          </div>
+          <div class="read-canvas">
+            <article class="paper">
+              <div class="p-meta num">2026 年 12 月 14 日 · 傍晚 · 河岸</div>
+              <h1 class="p-h1">和阿禾沿着河走了两站路</h1>
+              <svg class="p-photo" viewBox="0 0 580 184" preserveAspectRatio="xMidYMid slice">
+                <defs>
+                  <linearGradient id="rs3" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#2c3c52"/><stop offset="48%" stop-color="#b47568"/>
+                    <stop offset="78%" stop-color="#ebc084"/><stop offset="100%" stop-color="#f7e0b6"/>
+                  </linearGradient>
+                  <linearGradient id="rw3" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#c3926f"/><stop offset="50%" stop-color="#3c4b59"/><stop offset="100%" stop-color="#192329"/>
+                  </linearGradient>
+                </defs>
+                <rect width="580" height="118" fill="url(#rs3)"/>
+                <circle cx="408" cy="92" r="44" fill="#fff2cf" opacity=".42"/>
+                <circle cx="408" cy="92" r="16" fill="#fff8e3" opacity=".88"/>
+                <path d="M0 108 Q125 80 255 100 T580 94 L580 120 L0 120Z" fill="#2c3531" opacity=".84"/>
+                <rect y="118" width="580" height="66" fill="url(#rw3)"/>
+                <ellipse cx="408" cy="138" rx="64" ry="5.5" fill="#f7d392" opacity=".42"/>
+                <ellipse cx="405" cy="154" rx="40" ry="3.5" fill="#f7d392" opacity=".28"/>
+              </svg>
+              <div class="p-prose">
+                <p>本来说好坐车回去，走着走着就过了站，索性又走一站。河面的风已经有点凉，远处的桥洞底下刚好压着最后一条金色的反光。</p>
+                <p>一路上其实没聊什么要紧的事，大多是各自最近看了一半的书和路上碰见的狗。回到家脱下外套才发现，心里居然很松快。</p>
+              </div>
+              <div class="echo-wrap">
+                <div class="echo-card">
+                  <div class="echo-top">
+                    <strong>
+                      <svg width="13" height="12" viewBox="0 0 28 26"><path d="M14 1 27 25H1z" fill="var(--ink-1)"/><path d="M14 1 27 25H17z" fill="var(--dl-gold)"/></svg>
+                      相关旧记录 · 九月十四日你问过一个问题
+                    </strong>
+                    <span class="num">2026.09.14</span>
+                  </div>
+                  <blockquote class="echo-q">怎样才算好好休息？总觉得要一个人待着，才算真的歇下来。</blockquote>
+                  <p class="echo-note">那时你觉得要独处才算休息；三个月后的这一晚，是和朋友慢慢走完两站路。</p>
+                  <div class="echo-acts">
+                    <button class="e-btn">关联这两篇</button>
+                    <button class="e-btn">写下新回答</button>
+                    <button class="e-btn muted">不相关</button>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </main>
+
+        <!-- Contextual Ask Assistant Pane -->
+        <aside class="pane-card pane-ask">
+          <div class="pane-bar">
+            <span style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px">
+              <svg width="13" height="12" viewBox="0 0 28 26"><path d="M14 1 27 25H1z" fill="var(--ink-1)"/><path d="M14 1 27 25H17z" fill="var(--dl-gold)"/></svg>
+              针对这篇笔记提问
+            </span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button class="ghost-sm" id="closeAsk">收起</button>
+              <div class="win-ctl"><span>—</span><span>□</span><span>×</span></div>
+            </div>
+          </div>
+          <div class="ask-body">
+            <div class="ask-u">我以前还有过不用独处也很松快的时候吗？</div>
+            <div class="ask-a">
+              <p>找到两次比较接近的记录，都不是刻意安排的社交：</p>
+              <div class="ask-src">
+                <span style="font-size:10.5px;color:var(--ink-3)" class="num">2026.06.07 · 笔记</span>
+                <q>展看完了谁也没说走，又在美术馆台阶上并排坐了一会儿。</q>
+              </div>
+              <p style="color:var(--ink-2)">也有一次相反记录：八月多人聚餐后你写「回来反而更累了」。</p>
+            </div>
+          </div>
+          <div class="ask-box"><span>针对这一页接着问…</span><span style="color:var(--ink-1);font-weight:600">↑</span></div>
+        </aside>
+
+        <!-- Focus Writing Mode -->
+        <section class="pane-card pane-write">
+          <div class="pane-bar">
+            <div style="display:flex;align-items:center;gap:10px">
+              <button class="ghost-sm pill" id="backRead">← 返回列表</button>
+              <span style="font-size:12px;color:var(--ink-3)" class="num">2026.12.28 · 草稿已保存在本机</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="ghost-sm pill">语音输入</button>
+              <button class="btn-prim">保存笔记</button>
+              <div class="win-ctl"><span>—</span><span>□</span><span>×</span></div>
+            </div>
+          </div>
+          <div class="write-body">
+            <div class="w-h1">读到这里，我倒觉得……</div>
+            <div class="w-quote">
+              <div style="font-size:11px;color:var(--ink-2);margin-bottom:4px">摘录 · 《走路与观看》p.42</div>
+              <div style="font:500 16.5px/1.7 var(--serif)">走得慢一点，才能看见路旁的东西。</div>
+            </div>
+            <div class="w-prose">
+              可我也有过相反的体验。上次骑车过桥的时候，晚风一下子扑过来，速度很快，那一刻桥灯和水面反而记得特别清楚。<i class="caret"></i>
+            </div>
+          </div>
+          <div class="write-bar">
+            <div style="display:flex;gap:7px;flex-wrap:wrap">
+              <span class="opt-chip on">▍ 摘录样式</span>
+              <span class="opt-chip">+ 添加照片 / 附件</span>
+              <span class="opt-chip">出处：《走路与观看》</span>
+            </div>
+            <div style="display:flex;gap:7px;flex-wrap:wrap">
+              <span class="opt-chip">仅存本机</span>
+              <span class="opt-chip">禁止助手读取</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const px=document.getElementById('px');
+function setRail(v){
+  px.dataset.rail=v;
+  document.querySelectorAll('.seg[data-group="rail"] button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.val===v));
+}
+function setMode(m){
+  px.dataset.mode=m;
+  if(m==='ask')setRail('collapsed');
+  document.querySelectorAll('.seg[data-group="mode"] button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.val===m));
+}
+document.querySelectorAll('.seg').forEach(g=>{
+  const k=g.dataset.group;
+  g.onclick=e=>{
+    const b=e.target.closest('button'); if(!b)return;
+    if(k==='rail'){setRail(b.dataset.val);return;}
+    if(k==='mode'){setMode(b.dataset.val);return;}
+    g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    px.dataset[k]=b.dataset.val;
+  };
+});
+document.getElementById('railBtn').onclick=()=>setRail(px.dataset.rail==='collapsed'?'expanded':'collapsed');
+document.getElementById('btnAsk').onclick=()=>setMode(px.dataset.mode==='ask'?'read':'ask');
+document.getElementById('closeAsk').onclick=()=>{setMode('read');setRail('expanded');};
+document.getElementById('btnEdit').onclick=()=>setMode('write');
+document.getElementById('btnNew').onclick=()=>setMode('write');
+document.getElementById('backRead').onclick=()=>setMode('read');
+document.querySelectorAll('.sw-dot').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.sw-dot').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  px.dataset.accent=b.dataset.accent;
+});
+</script>
+</body>
+</html>

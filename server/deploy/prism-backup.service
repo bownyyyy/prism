@@ -1,0 +1,11 @@
+[Unit]
+Description=Prism personal vault encrypted backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/prism
+UMask=0077
+EnvironmentFile=-/etc/prism-backup.conf
+ExecStart=/usr/bin/env node deploy/backup.mjs backup

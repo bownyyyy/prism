@@ -1,0 +1,9 @@
+# Use a hostname reachable only by the paired devices. Reuse a private HTTPS proxy if available.
+prism.example.net {
+  request_body {
+    max_size 32MB
+  }
+  reverse_proxy 127.0.0.1:7421 {
+    flush_interval -1
+  }
+}

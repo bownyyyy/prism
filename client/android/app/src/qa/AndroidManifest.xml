@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".FixtureActivity" android:exported="true"
+            android:theme="@style/NormalTheme"
+            android:excludeFromRecents="true" />
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.qa.inbox"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/qa_inbox" />
+        </provider>
+    </application>
+</manifest>
