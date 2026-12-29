@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-29
+
 ### Fixed
 - Mobile input boxes and blank writing paper now reopen the keyboard after dismissal. Tapping outside or dragging a conversation dismisses it, and the composer stays clear of Android's gesture bar.
 - Rapid tab changes and dock scrubbing now keep one page visible throughout the switch, without blank frames or overlapping content. Swiping back from a detail still reveals the retained parent.
