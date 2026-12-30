@@ -358,7 +358,7 @@ void main() {
       expect(policy.allows(notes['normal']), isFalse);
     },
   );
-  test('widget serializes a closed allowlist and only future explicit public actions today', () {
+  test('widget serializes eligible schedules without bodies or private objects', () {
     final rows = [
       for (final hour in [9, 8, 7, 6, 4, 2, 1, 18])
         object('action', 'a$hour', {
@@ -369,14 +369,14 @@ void main() {
           'description': 'secret',
         }),
       object('direction', 'public', {'widget': true, 'title': '方向', 'text': 'secret'}),
-      for (final type in ['action', 'message', 'memory', 'record', 'direction'])
+      for (final type in ['message', 'memory', 'record', 'direction'])
         object(type, type, {
           'widget': true,
           'title': 'secret',
           'text': 'secret',
           'start': '2026-12-21T03:00Z',
         }, author: 'bot'),
-      object('action', 'no', {'title': 'secret', 'start': '2026-12-21T03:00Z'}),
+      object('action', 'no', {'title': 'secret', 'start': '2026-12-21T03:00Z', 'widget': false}),
       object('action', 'private', {
         'widget': true,
         'title': 'secret',
@@ -385,6 +385,16 @@ void main() {
     ];
     final value = WidgetSnapshot.today(rows, now: sampleNow, zone: 'Asia/Shanghai').toJson();
     expect(value, {
+      'date': '2026-12-21',
+      'days': {
+        '2026-12-21': [
+          for (final hour in [4, 6, 7, 8, 9]) {'time': '${hour + 8}:00', 'title': 'A$hour'},
+        ],
+        '2026-12-22': [
+          {'time': '02:00', 'title': 'A18'},
+        ],
+        for (var d = 23; d <= 27; d++) '2026-12-$d': <Object>[],
+      },
       'items': [
         {'time': '12:00', 'title': 'A4'},
         {'time': '14:00', 'title': 'A6'},

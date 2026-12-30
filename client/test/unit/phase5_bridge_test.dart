@@ -300,6 +300,21 @@ void main() {
       expect(map.keys.toSet(), {'snapshot', 'dark'});
       expect(jsonDecode(map['snapshot']! as String), {
         'dark': true,
+        'date': '2026-12-29',
+        'days': {
+          '2026-12-29': [
+            {'time': '09:05', 'title': 'action'},
+          ],
+          for (final date in [
+            '2026-12-30',
+            '2026-12-31',
+            '2027-01-01',
+            '2027-01-02',
+            '2027-01-03',
+            '2027-01-04',
+          ])
+            date: <Object>[],
+        },
         'items': [
           {'time': '09:05', 'title': 'action'},
         ],

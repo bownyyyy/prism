@@ -113,9 +113,13 @@ class FixtureLibrary extends Library {
   FixtureLibrary(super.worker, {required this.online});
   final bool online;
   int recalls = 0, devices = 0, network = 0;
+  Future<void>? loadDayBarrier;
+  SetForeground? visibility;
   RecallResult? result;
   @override
   Future<T> request<T>(DataRequest<T> request) async {
+    if (request is LoadDay && loadDayBarrier != null) await loadDayBarrier;
+    if (request case final SetForeground value) visibility = value;
     if (request is Recall) {
       recalls++;
       network++;

@@ -358,19 +358,15 @@ final class _WidgetHost extends WidgetBridge {
         // The Windows corner has a title-only, two-row contract. Do not
         // forward an Android note excerpt to a host that cannot render it.
         'snapshot': jsonEncode(
-          android
-              ? snapshot.toJson()
-              : {
-                  'items': [
-                    for (final item in snapshot.items.take(2))
-                      {'time': item.time, 'title': item.title},
-                  ],
-                  'direction': snapshot.direction,
-                  'dark': dark,
-                },
+          android ? snapshot.toJson() : {...snapshot.agendaJson(limit: 2), 'dark': dark},
         ),
         'dark': dark,
       });
+  @override
+  Future<void> setSyncEnabled(bool enabled) async {
+    if (android) await channel.invokeMethod<void>('widget.setSyncEnabled', enabled);
+  }
+
   @override
   Future<void> setCornerVisible(bool enabled) =>
       channel.invokeMethod<void>('widget.setCornerVisible', enabled);

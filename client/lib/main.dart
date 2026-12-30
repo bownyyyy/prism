@@ -7,14 +7,37 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/app.dart';
+import 'package:prism_client/background/widget_sync_entry.dart';
 import 'package:prism_client/core/logger.dart';
 import 'package:prism_client/design_system/prism_tokens.dart';
 import 'package:prism_client/design_system/prism_typography.dart';
 import 'package:prism_client/core/ids.dart';
 import 'package:prism_client/platform/client_host.dart';
+import 'package:prism_client/state/native_sync.dart';
 import 'package:prism_client/state/session.dart';
 
 Future<void> main(List<String> args) => launchClient(args);
+
+@pragma('vm:entry-point')
+Future<void> widgetBackgroundSyncMain() async {
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  final host = AndroidHost();
+  var success = false;
+  try {
+    await runWidgetBackgroundSync(
+      host,
+      appearance: (prefs) => widgetAppearance(
+        Preferences.fromJson(prefs),
+        binding.platformDispatcher.platformBrightness,
+      ),
+    );
+    success = true;
+  } catch (_) {
+    // WorkManager can retry. Never send exception text across this boundary.
+  } finally {
+    await host.channel.invokeMethod<void>('widget.syncComplete', success);
+  }
+}
 
 Future<void> launchClient(List<String> args, {List<ProviderObserver>? observers}) async {
   final startup = Stopwatch()..start();

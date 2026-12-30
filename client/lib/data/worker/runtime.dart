@@ -21,6 +21,7 @@ final class _Runtime {
   SyncEngine? _engine;
   LiveFeed? _feed;
   bool _foreground = false, _closed = false;
+  Duration? _syncInterval;
   int _epoch = 0;
   Timer? _retry;
   Timer? _flush;
@@ -88,9 +89,11 @@ final class _Runtime {
       emit: host.send,
     );
     _feed!.setForeground(_foreground);
+    _scheduleSync();
   }
 
   void _unbind() {
+    _retry?.cancel();
     _computed.clear();
     _feed?.close();
     _engine?.stop();
@@ -146,20 +149,26 @@ final class _Runtime {
   }
 
   void _kick() {
-    if (!_foreground || _closed) return;
+    if (_syncInterval == null || _closed || _engine == null) return;
     unawaited(sync().catchError((Object _) {}));
   }
 
-  void foreground(bool value) {
-    if (_foreground == value) return;
-    _foreground = value;
-    _feed?.setForeground(value);
+  void _scheduleSync() {
     _retry?.cancel();
-    _flush?.cancel();
-    if (value) {
-      _kick();
-      _retry = Timer.periodic(const Duration(seconds: 10), (_) => _kick());
+    final interval = _syncInterval;
+    if (_engine != null && interval != null) {
+      _retry = Timer.periodic(interval, (_) => _kick());
     }
+  }
+
+  void foreground(SetForeground state) {
+    if (_syncInterval == state.syncInterval) return;
+    _syncInterval = state.syncInterval;
+    _foreground = state.active;
+    _feed?.setForeground(_foreground);
+    _flush?.cancel();
+    _scheduleSync();
+    if (_foreground) _kick();
   }
 
   Future<RecallResult> recall(String query) async {

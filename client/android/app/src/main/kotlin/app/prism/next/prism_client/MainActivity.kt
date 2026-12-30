@@ -24,6 +24,7 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal fun microphoneGranted(permissions: Array<out String>, results: IntArray) =
     permissions.firstOrNull() == Manifest.permission.RECORD_AUDIO &&
@@ -113,8 +114,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         stamp("activity")
-        // Only the UI process needs the vault. Loading the library and the
-        // preference index can overlap engine setup without exporting a key.
+        // Preload the library and preference index without exporting a key.
         val app = applicationContext
         // FlutterLoader is idempotent. Overlap native engine loading with
         // secure-window setup only for the UI, never for a widget or alarm.
@@ -168,6 +168,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        isActive.set(true)
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         connected = true
@@ -228,7 +229,9 @@ class MainActivity : FlutterActivity() {
                 "keystore.getOrCreateMasterKey" -> background(reply) {
                     stamp("key_request")
                     System.loadLibrary("sqlcipher")
-                    vault.getOrCreateMasterKey(checkNotNull(call.arguments<String>())).also { stamp("key_ready") }
+                    WidgetSyncWorker.foregroundKey {
+                        vault.getOrCreateMasterKey(checkNotNull(call.arguments<String>()))
+                    }.also { stamp("key_ready") }
                 }
                 "keystore.unwrapLegacyKey" -> background(reply) { vault.unwrapLegacyKey() }
                 "security.setFlagSecure", "privacy.setFlagSecure" -> {
@@ -240,6 +243,10 @@ class MainActivity : FlutterActivity() {
                 "window.setTheme" -> {
                     applyWindowTheme(checkNotNull(call.arguments<Boolean>()))
                     reply.success(null)
+                }
+                "widget.setSyncEnabled" -> background(reply) {
+                    WidgetSuite.setSyncEnabled(applicationContext, checkNotNull(call.arguments<Boolean>()))
+                    null
                 }
                 "widget.publish" -> background(reply) {
                     WidgetSuite.publish(applicationContext, checkNotNull(call.argument<String>("snapshot")))
@@ -345,11 +352,13 @@ class MainActivity : FlutterActivity() {
         audioChannel = null
         intentChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
+        isActive.set(false)
     }
 
-    private companion object {
+    internal companion object {
+        val isActive = AtomicBoolean(false)
         const val CHANNEL = "app.prism.next/android"
-        const val POST_NOTIFICATIONS = 2902
-        val io = Executors.newSingleThreadExecutor()
+        private const val POST_NOTIFICATIONS = 2902
+        private val io = Executors.newSingleThreadExecutor()
     }
 }

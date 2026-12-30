@@ -63,7 +63,7 @@ void main() {
             'widget': true,
             'start': sampleNow.add(Duration(hours: hour)).toIso8601String(),
           }),
-        for (final delta in [-1, 0, 24])
+        for (final delta in [-1, 0, 168])
           object('action', 'excluded-$delta', {
             'title': hidden,
             'widget': true,
@@ -118,7 +118,10 @@ void main() {
         accent: '#235c47',
       );
       final json = doc.toJson();
-      expect(json.keys, unorderedEquals(['items', 'direction', 'note', 'theme', 'accent']));
+      expect(
+        json.keys,
+        unorderedEquals(['date', 'items', 'days', 'direction', 'note', 'theme', 'accent']),
+      );
       expect(doc.items.map((a) => a.time), ['03:00', '04:00', '05:00', '06:00']);
       expect(doc.direction, 'present');
       expect(doc.accent, '#235C47');
@@ -136,10 +139,13 @@ void main() {
       final invalid = WidgetSnapshot.today(
         [],
         now: sampleNow,
+        zone: 'UTC',
         theme: 'unsafe',
         accent: 'bad-string',
       );
       expect(invalid.toJson(), {
+        'date': '2026-12-21',
+        'days': {for (var d = 21; d <= 27; d++) '2026-12-$d': <Object>[]},
         'items': <Object>[],
         'direction': '',
         'theme': 'system',

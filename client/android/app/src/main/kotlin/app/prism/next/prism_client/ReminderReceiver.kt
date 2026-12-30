@@ -16,7 +16,11 @@ class ReminderReceiver : BroadcastReceiver() {
                 if (action == ReminderAlarm.FIRE) {
                     if (token != null) alarm.fire(token)
                 } else {
-                    alarm.recover()
+                    try {
+                        alarm.recover()
+                    } finally {
+                        WidgetSuite.onSystemEvent(context, isBoot = action == Intent.ACTION_BOOT_COMPLETED)
+                    }
                 }
             } catch (_: Exception) {
                 // An uncertain delivery remains consumed. Never log private inputs.

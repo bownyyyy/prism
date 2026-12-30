@@ -51,7 +51,7 @@ class _ScheduleEditorState extends ConsumerState<ScheduleEditor> {
   late final _now = ref.read(clockProvider).now;
   late bool _fixed = widget.item?.fixed ?? false;
   late bool _remind = widget.reminder != null;
-  late bool _public = widget.item?.widget ?? false;
+  late bool _public = widget.item?.showOnWidget ?? (widget.item?.local != true);
   bool _busy = false;
   String? _issue;
   ScheduleClause? _clause;

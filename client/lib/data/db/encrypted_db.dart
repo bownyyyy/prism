@@ -19,6 +19,13 @@ external int _key(Pointer<Void> db, Pointer<Uint8> key, int n);
 
 /// Synchronous by design. Only the persistent data isolate opens this handle.
 final class EncryptedDb {
+  // The query and its partial index must use the same predicate. Otherwise
+  // every foreground minute would scan private notes and message bodies.
+  static const widgetFilter = r"""deleted=0 AND local=0 AND (
+    (type='action' AND coalesce(json_extract(data_json,'$.widget'),1)!=0)
+    OR (type IN ('direction','record') AND author='user' AND json_extract(data_json,'$.widget')=1)
+  )""";
+
   EncryptedDb._(this.handle, this.media, this.cipherVersion);
   final Database handle;
   final MediaCache media;
@@ -69,10 +76,11 @@ final class EncryptedDb {
           coalesce(json_extract(data_json,'$.pinned'),0),
           coalesce(json_extract(data_json,'$.expressed'),created))
           WHERE type='record' AND deleted=0;
-        CREATE INDEX IF NOT EXISTS widget_opt_in ON objects_head(updated DESC,id)
-          WHERE type IN ('action','direction','record') AND deleted=0 AND local=0
-          AND author='user' AND json_extract(data_json,'$.widget')=1;
+        DROP INDEX IF EXISTS widget_opt_in;
       ''');
+      db.execute(
+        'CREATE INDEX IF NOT EXISTS widget_candidates ON objects_head(local,updated DESC,id) WHERE $widgetFilter',
+      );
       final mediaKey = Uint8List.fromList(
         Hmac(sha256, key).convert(utf8.encode('Prism.Next/v2/media/aes-gcm')).bytes,
       );

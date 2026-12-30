@@ -210,7 +210,7 @@ void main() {
       const names = [
         'record_expressed',
         'record_pinned_expressed',
-        'widget_opt_in',
+        'widget_candidates',
         'record_occurred',
         'record_created',
         'conversation_context',

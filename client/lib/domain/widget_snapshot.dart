@@ -9,22 +9,41 @@ final class WidgetNote {
   Json toJson() => {'title': title, 'snippet': snippet};
 }
 
+final class WidgetItem {
+  const WidgetItem._(this.title, this.time, [this.end]);
+  final String title, time;
+  final String? end;
+  bool get allDay => time.isEmpty;
+
+  Json toJson() => {'time': time, 'title': title, 'end': ?end, if (allDay) 'allDay': true};
+
+  // Expired rows are removed first, so sorting by start also puts ongoing
+  // appointments ahead of all future starts.
+  int compare(WidgetItem other) {
+    if (allDay != other.allDay) return allDay ? 1 : -1;
+    final startOrder = time.compareTo(other.time);
+    if (startOrder != 0) return startOrder;
+    final endOrder = (end ?? '').compareTo(other.end ?? '');
+    return endOrder != 0 ? endOrder : title.compareTo(other.title);
+  }
+}
+
 /// A closed display-only transport. There is no object lookup capability.
 final class WidgetSnapshot {
-  WidgetSnapshot._(this.items, this.direction, this.note, this.theme, this.accent);
+  WidgetSnapshot._(this.days, this.direction, this.note, this.theme, this.accent);
   static const defaultTheme = 'system', defaultAccent = '#171716';
-  final List<({String time, String title})> items;
+  final Map<String, List<WidgetItem>> days;
+  String get date => days.keys.first;
+  List<WidgetItem> get items => List.unmodifiable(days[date]!.take(4));
   final String direction, theme, accent;
   final WidgetNote? note;
-  Json toJson() => {
-    'items': [
-      for (final item in items) {'time': item.time, 'title': item.title},
-    ],
+  Json agendaJson({int limit = 4}) => {
+    'date': date,
+    'items': [for (final item in items.take(limit)) item.toJson()],
+    'days': days.map((date, rows) => MapEntry(date, [for (final row in rows) row.toJson()])),
     'direction': direction,
-    'note': ?note?.toJson(),
-    'theme': theme,
-    'accent': accent,
   };
+  Json toJson() => {...agendaJson(), 'note': ?note?.toJson(), 'theme': theme, 'accent': accent};
 
   static final _spacing = RegExp(r'[\s\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]+');
   static final _hex = RegExp(r'^#[a-fA-F0-9]{6}$');
@@ -41,6 +60,12 @@ final class WidgetSnapshot {
     return a != null && (b == null || a.isAfter(b));
   }
 
+  // UTC here represents a calendar ordinal. Adding a day must not skip or
+  // repeat a local date when clocks change.
+  static DateTime _day(DateTime wall) => DateTime.utc(wall.year, wall.month, wall.day);
+  static String _key(DateTime day) => day.toIso8601String().substring(0, 10);
+  static final _dateOnly = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
   factory WidgetSnapshot.today(
     Iterable<PrismObject> objects, {
     required DateTime now,
@@ -49,36 +74,79 @@ final class WidgetSnapshot {
     String accent = defaultAccent,
   }) {
     final clock = PrismClock(zoneId: zone);
-    final day = clock.localize(now);
-    final actions = <ActionObject>[];
+    final today = _day(clock.localize(now));
+    final days = {for (var i = 0; i < 7; i++) _key(today.add(Duration(days: i))): <WidgetItem>[]};
+    void addAction(ActionObject action) {
+      if (!action.showOnWidget || action.done || action.skipped) return;
+      final title = _label(action.title);
+      if (title.isEmpty) return;
+      final start = action.start;
+      if (start == null) {
+        final raw = action.data.string('deadline');
+        if (raw == null) return;
+        final deadline = _dateOnly.hasMatch(raw) ? raw : null;
+        final instant = action.deadline;
+        if (instant == null) return;
+        final date = deadline ?? _key(_day(clock.localize(instant)));
+        days[date]?.add(WidgetItem._(title, ''));
+        return;
+      }
+      final until = action.end;
+      final end = until != null && until.isAfter(start) ? until : null;
+      if (!(end ?? start).isAfter(now)) return;
+      final wall = clock.localize(start);
+      final startDay = _day(wall);
+      final finish = end == null ? null : clock.localize(end);
+      final endDay = finish == null ? startDay : _day(finish);
+      // Buffer the continuation too, for midnight with no running engine.
+      var day = startDay.isBefore(today) ? today : startDay;
+      while (!day.isAfter(endDay)) {
+        final rows = days[_key(day)];
+        if (rows == null) break;
+        final time = day == startDay ? PrismClock.hhmm(wall) : '00:00';
+        final stop = finish == null
+            ? null
+            : day == endDay
+            ? PrismClock.hhmm(finish)
+            : '23:59';
+        if (day == startDay || stop != '00:00') {
+          rows.add(
+            WidgetItem._(title, time, stop != null && stop.compareTo(time) > 0 ? stop : null),
+          );
+        }
+        day = day.add(const Duration(days: 1));
+      }
+    }
+
     DirectionObject? direction;
     RecordObject? record;
     WidgetNote? note;
     for (final o in objects) {
-      if (o.deleted || o.local || o.author != 'user' || o.data['widget'] != true) continue;
+      if (o.deleted || o.local) continue;
+      if (o is ActionObject) {
+        addAction(o);
+        continue;
+      }
+      if (o.author != 'user' || o.data['widget'] != true) continue;
       if (o is RecordObject) {
         if (o.archived || !_newer(o, record)) continue;
         final title = _label(o.title, 80), snippet = _label(o.text, 140);
         if (title.isEmpty && snippet.isEmpty) continue;
         record = o;
         note = WidgetNote._(title, snippet);
-      } else if (o is ActionObject &&
-          !o.done &&
-          !o.skipped &&
-          (o.start?.isAfter(now) ?? false) &&
-          _label(o.title).isNotEmpty) {
-        final wall = clock.localize(o.start!);
-        if (wall.year == day.year && wall.month == day.month && wall.day == day.day) actions.add(o);
       } else if (o is DirectionObject && _label(o.title).isNotEmpty && _newer(o, direction)) {
         direction = o;
       }
     }
-    actions.sort((a, b) => a.start!.compareTo(b.start!));
+    var remaining = 32;
+    final bounded = days.map((date, rows) {
+      rows.sort((a, b) => a.compare(b));
+      final visible = List<WidgetItem>.unmodifiable(rows.take(12).take(remaining));
+      remaining -= visible.length;
+      return MapEntry(date, visible);
+    });
     return WidgetSnapshot._(
-      List.unmodifiable([
-        for (final a in actions.take(4))
-          (time: PrismClock.hhmm(clock.localize(a.start!)), title: _label(a.title)),
-      ]),
+      Map.unmodifiable(bounded),
       _label(direction?.title ?? ''),
       note,
       const {'system', 'light', 'dark'}.contains(theme) ? theme : defaultTheme,

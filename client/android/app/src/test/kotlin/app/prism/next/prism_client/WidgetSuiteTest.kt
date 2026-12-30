@@ -54,9 +54,9 @@ class WidgetSuiteTest {
 
     @Test fun malformedOrOversizedInputFailsClosedWithoutKeepingPreviousContent() {
         val doc = """{"note":{"title":"public"},"direction":"ok"}"""
-        assertTrue(filter(doc.padEnd(16384)).has("note"))
+        assertTrue(filter(doc.padEnd(32768)).has("note"))
         val bad = listOf(
-            doc.padEnd(16385), "", "[]", "null", doc + "{}", doc + "x", doc + "\u0000",
+            doc.padEnd(32769), doc.replace("ok", "文".repeat(11000)), "", "[]", "null", doc + "{}", doc + "x", doc + "\u0000",
             """{"direction":"ok","note":}""", """{direction:"ok"}""", """{'direction':'ok'}""",
             """{"direction":"ok",}""", """{"direction":"ok","bad":01}""",
             """{"direction":"ok","bad":"\q"}""", """{"direction":"ok"/*comment*/}""",
@@ -210,6 +210,85 @@ class WidgetSuiteTest {
             cursor = target
         }
         assertNull(PublicAgenda.nextExpiry(out, cursor))
+    }
+
+    @Test fun rollingRowsSurviveRebootAndPromoteAfterAnOngoingInterval() {
+        val now = ZonedDateTime.parse("2026-12-30T11:00:00+08:00[Asia/Shanghai]")
+        val today = JSONArray().put(row("10:00").put("end", "11:05"))
+        for (hour in 12..16) today.put(row("$hour:00").put("id", "never-copy"))
+        val days = JSONObject().put(day.toString(), today)
+            .put(day.plusDays(1).toString(), JSONArray().put(row("00:40")).put(row("").put("allDay", true)))
+            .put(day.plusDays(3).toString(), JSONArray().put(row("09:45")))
+            .put(day.plusDays(6).toString(), JSONArray().put(row("18:00")))
+            .put(day.plusDays(7).toString(), JSONArray().put(row("16:00", "never-copy")))
+        val published = filter(JSONObject().put("days", days).put("items", JSONArray().put(row("12:00", "never-copy"))).toString())
+        assertFalse(published.toString().contains("never-copy"))
+        assertEquals(listOf("10:00", "12:00", "13:00", "14:00"), published.hours())
+        assertEquals(6, published.getJSONObject("days").getJSONArray(day.toString()).length())
+        val prefs = mapOf("suite_v1" to published.toString())
+        val first = WidgetSuite.read(prefs, now)
+        assertEquals(6, first.getJSONObject("days").getJSONArray(day.toString()).length())
+        assertEquals(now.plusMinutes(5).toInstant().toEpochMilli(), PublicWidgetSnapshot.nextRefreshEpochMs(first, now))
+        assertEquals(listOf("12:00", "13:00", "14:00", "15:00"), WidgetSuite.read(prefs, now.plusMinutes(5)).hours())
+        val tomorrow = now.plusDays(1).with(LocalTime.MIDNIGHT)
+        assertEquals(listOf("00:40", ""), WidgetSuite.read(prefs, tomorrow).hours())
+        assertEquals(listOf(""), WidgetSuite.read(prefs, tomorrow.plusMinutes(40)).hours())
+        assertEquals(listOf("09:45"), WidgetSuite.read(prefs, tomorrow.plusDays(2)).hours())
+        assertEquals(listOf("18:00"), WidgetSuite.read(prefs, tomorrow.plusDays(5)).hours())
+        assertTrue(WidgetSuite.read(prefs, tomorrow.plusDays(6)).hours().isEmpty())
+        assertEquals(published.toString(), prefs["suite_v1"])
+        val legacy = PublicAgenda.filtered(published.toString(), day, time, true)
+        assertEquals(listOf("10:00", "12:00"), legacy.hours())
+        assertFalse(legacy.has("days"))
+    }
+
+    @Test fun rollingSchemaRejectsPrivateAndMalformedRowsAndEnforcesBothCaps() {
+        val bad = JSONArray()
+        for (end in listOf<Any>("10:00", "13:00", "24:00", "9:45", 1400, JSONObject.NULL)) {
+            bad.put(row("13:00").put("end", end))
+        }
+        for (flag in listOf("private", "local", "deleted", "widget")) bad.put(row("13:15").put(flag, flag != "widget"))
+        bad.put(row("12:00").put("allDay", true)).put(row("").put("allDay", "true"))
+            .put(row("").put("allDay", true).put("end", "11:05")).put(row(""))
+        val days = JSONObject().put(day.toString(), bad).put("2026-13-32", bad)
+        val input = JSONObject().put("items", JSONArray().put(row("15:00", "stale"))).put("days", days)
+        assertTrue(filter(input.toString()).hours().isEmpty())
+        for (invalid in listOf(JSONObject.NULL, "bad", JSONObject())) {
+            assertTrue(filter(input.put("days", invalid).put("date", day.toString()).toString(), false).hours().isEmpty())
+        }
+        for (i in -1L..7L) {
+            val rows = JSONArray()
+            repeat(14) { rows.put(row("12:01").put("refs", "never-copy")) }
+            days.put(day.plusDays(i).toString(), rows)
+        }
+        val result = filter(input.put("days", days).toString()).getJSONObject("days")
+        assertEquals(7, result.length())
+        assertEquals(12, result.getJSONArray(day.toString()).length())
+        assertEquals(32, result.keysSet().sumOf { result.getJSONArray(it).length() })
+        assertFalse(result.toString().contains("never-copy"))
+    }
+
+    @Test fun alarmIncludesOffscreenBoundariesAndLocalMidnightOnAnEmptyDay() {
+        val now = ZonedDateTime.parse("2026-03-08T01:00:00-05:00[America/New_York]")
+        val date = now.toLocalDate()
+        val rows = JSONArray()
+        repeat(4) { rows.put(row("00:00").put("end", "12:00")) }
+        rows.put(row("01:07").put("end", "01:20")).put(row("").put("allDay", true))
+        val input = JSONObject().put("days", JSONObject().put(date.toString(), rows))
+        val doc = PublicWidgetSnapshot.filtered(input.toString(), date, now.toLocalTime(), true)
+        assertEquals(now.plusMinutes(7).toInstant().toEpochMilli(), PublicWidgetSnapshot.nextRefreshEpochMs(doc, now))
+        assertEquals(now.plusMinutes(20).toInstant().toEpochMilli(),
+            PublicWidgetSnapshot.nextRefreshEpochMs(doc, now.plusMinutes(7)))
+        val midnight = date.plusDays(1).atStartOfDay(now.zone).plusSeconds(1).toInstant().toEpochMilli()
+        assertEquals(midnight, PublicWidgetSnapshot.nextRefreshEpochMs(doc, now.with(LocalTime.NOON)))
+        assertEquals(midnight, PublicWidgetSnapshot.nextRefreshEpochMs(JSONObject(), now))
+    }
+
+    @Test fun workRequiresBothPairingAndAScheduleWidget() {
+        assertTrue(WidgetSyncScheduler.shouldSchedulePeriodicSync(true, true))
+        assertFalse(WidgetSyncScheduler.shouldSchedulePeriodicSync(false, true))
+        assertFalse(WidgetSyncScheduler.shouldSchedulePeriodicSync(true, false))
+        assertFalse(WidgetSyncScheduler.shouldSchedulePeriodicSync(false, false))
     }
 
     @Test fun widgetActionsUseDistinctStableRequestsAndKeepCaptureAndShareSeparate() {

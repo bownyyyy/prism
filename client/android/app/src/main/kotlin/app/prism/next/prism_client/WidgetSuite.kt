@@ -35,6 +35,29 @@ internal object WidgetSuite {
     private const val PREFS = "prism_public_widget"
     private const val LEGACY = "agenda"
     private const val SUITE = "suite_v1"
+    private const val SYNC = "sync_enabled"
+    private var nextRefresh = 0L
+
+    fun hasScheduleWidgets(context: Context): Boolean {
+        val manager = AppWidgetManager.getInstance(context)
+        return WidgetKind.entries.any {
+            it.showsSchedule && manager.getAppWidgetIds(ComponentName(context, it.provider)).isNotEmpty()
+        }
+    }
+
+    fun syncEnabled(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all[SYNC] == true
+
+    fun setSyncEnabled(context: Context, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.all[SYNC] != enabled) check(prefs.edit().putBoolean(SYNC, enabled).commit())
+        WidgetSyncScheduler.reconcile(context)
+    }
+
+    fun onSystemEvent(context: Context, isBoot: Boolean) {
+        update(context)
+        WidgetSyncScheduler.reconcile(context, isBoot)
+    }
 
     @Synchronized
     fun publish(context: Context, input: String) {
@@ -45,8 +68,13 @@ internal object WidgetSuite {
         val agenda = PublicAgenda.filtered(suite, date, time, true).toString()
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = prefs.all
-        if (suite == previous[SUITE] && agenda == previous[LEGACY]) return
-        check(prefs.edit().putString(LEGACY, agenda).putString(SUITE, suite).commit())
+        if (suite == previous[SUITE] && agenda == previous[LEGACY]) {
+            // At a start boundary the JSON can be identical while the label
+            // changes. Refresh if the system delayed our inexact alarm.
+            if (now.toInstant().toEpochMilli() < nextRefresh) return
+        } else {
+            check(prefs.edit().putString(LEGACY, agenda).putString(SUITE, suite).commit())
+        }
         update(context)
     }
 
@@ -77,19 +105,19 @@ internal object WidgetSuite {
         val now = ZonedDateTime.now()
         val snapshot = read(context, now)
         val renderer = WidgetViews(context, now, snapshot)
-        var needsExpiry = false
         for (kind in WidgetKind.entries) {
             if (only != null && only != kind) continue
             val instances = ids ?: manager.getAppWidgetIds(ComponentName(context, kind.provider))
             for (id in instances) {
                 val size = options ?: manager.getAppWidgetOptions(id)
                 manager.updateAppWidget(id, renderer.forHost(kind, size))
-                if (kind.showsSchedule) needsExpiry = true
             }
         }
-        if (needsExpiry || only == null) {
-            val next = if (needsExpiry) PublicAgenda.nextExpiry(snapshot, now) else null
-            // A launcher still has its periodic refresh if the OS restricts alarms.
+        if (only == null || only.showsSchedule) {
+            val next = if (hasScheduleWidgets(context)) {
+                PublicWidgetSnapshot.nextRefreshEpochMs(snapshot, now)
+            } else null
+            nextRefresh = next ?: Long.MAX_VALUE
             runCatching { scheduleExpiry(context, next) }
         }
     }
@@ -126,12 +154,12 @@ internal object WidgetSuite {
             operation.cancel()
             return
         }
-        if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
-            try {
-                alarms.setExact(AlarmManager.RTC, next, operation)
+        try {
+            if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC, next, operation)
                 return
-            } catch (_: SecurityException) { /* Access may have changed. */ }
-        }
-        alarms.set(AlarmManager.RTC, next, operation)
+            }
+        } catch (_: SecurityException) { /* Access may have changed. */ }
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC, next, operation)
     }
 }

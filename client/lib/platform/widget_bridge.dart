@@ -5,6 +5,7 @@ enum WidgetLaunchAction { today, write, voice, askAi, notes }
 abstract class WidgetBridge {
   const WidgetBridge();
   Future<void> publish(WidgetSnapshot snapshot, {bool dark = false});
+  Future<void> setSyncEnabled(bool enabled) async {}
   Future<void> setCornerVisible(bool enabled);
   Stream<void> get capture;
   Stream<WidgetLaunchAction> get actions => const Stream.empty();

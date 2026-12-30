@@ -290,10 +290,17 @@ final class SyncLibrary extends DataRequest<void> {
 }
 
 final class SetForeground extends DataRequest<void> {
-  const SetForeground(this.active);
-  final bool active;
+  const SetForeground(this.active, {this.backgroundSync = false});
+  final bool active, backgroundSync;
+
+  Duration? get syncInterval => active
+      ? const Duration(seconds: 10)
+      : backgroundSync
+      ? const Duration(minutes: 15)
+      : null;
+
   @override
-  void _run(_Runtime r) => r.foreground(active);
+  void _run(_Runtime r) => r.foreground(this);
 }
 
 final class Recall extends DataRequest<RecallResult> {

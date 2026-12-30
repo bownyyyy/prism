@@ -111,7 +111,8 @@ final liveFeedProvider = StateNotifierProvider<FeedController, Map<String, Previ
 class SyncController {
   const SyncController(this.library);
   final Library library;
-  Future<void> foreground(bool value) => library.request(SetForeground(value));
+  Future<void> foreground(bool value, {bool backgroundSync = false}) =>
+      library.request(SetForeground(value, backgroundSync: backgroundSync));
   Future<void> refresh() => library.request(const SyncLibrary());
   Future<String> pair(String url, String code, String name) =>
       library.request(PairDevice(url, code, name));

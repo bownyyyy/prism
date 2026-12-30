@@ -557,7 +557,13 @@ void main() {
       ]),
     );
     await publisher.refresh(dark: true, theme: 'dark', accent: '#60a5fa');
+    final emptyDays = {
+      for (var i = 0; i < 7; i++)
+        day.add(Duration(days: i)).toIso8601String().substring(0, 10): <Object>[],
+    };
     expect(widget.documents.single, {
+      'date': '2026-12-29',
+      'days': {...emptyDays, '2026-12-29': widget.documents.single['items']},
       'items': [
         {'time': '08:05', 'title': '预约 5'},
         {'time': '08:06', 'title': '预约 6'},
@@ -576,6 +582,8 @@ void main() {
     );
     await publisher.refresh(dark: false);
     expect(widget.documents.last, {
+      'date': '2026-12-29',
+      'days': emptyDays,
       'items': <Object>[],
       'direction': '',
       'dark': false,

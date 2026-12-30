@@ -311,8 +311,7 @@ final class ObjectDao {
 
   Iterable<PrismObject> widgetCandidates() => sql
       .select(
-        r"""SELECT * FROM objects_head WHERE type IN ('action','direction','record') AND deleted=0 AND local=0
-        AND author='user' AND json_extract(data_json,'$.widget')=1 ORDER BY updated DESC,id""",
+        'SELECT * FROM objects_head WHERE ${EncryptedDb.widgetFilter} ORDER BY updated DESC,id',
       )
       .map((row) => _read(row));
 

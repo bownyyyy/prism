@@ -15,6 +15,8 @@
     <string name="widget_note_empty">轻点记下想法，或在笔记中开启桌面展示</string>
     <string name="widget_mark">Prism</string>
     <string name="widget_empty">今日余下无安排</string>
+    <string name="widget_all_day">全天</string>
+    <string name="widget_ongoing">进行中</string>
     <string name="widget_date">%1$d 月 %2$d 日</string>
     <string name="widget_month_day">%1$d 月 · %2$s</string>
     <string-array name="widget_weekdays">

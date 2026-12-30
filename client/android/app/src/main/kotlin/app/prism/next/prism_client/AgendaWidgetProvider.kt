@@ -1,5 +1,6 @@
 package app.prism.next.prism_client
 
+import android.app.AlarmManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
@@ -12,14 +13,23 @@ abstract class PrismWidgetProvider internal constructor(private val kind: Widget
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED,
-            Intent.ACTION_MY_PACKAGE_REPLACED -> WidgetSuite.update(context, kind)
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> WidgetSuite.update(context, kind)
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                WidgetSuite.update(context, kind)
+                WidgetSyncScheduler.reconcile(context, isBoot = intent.action == Intent.ACTION_BOOT_COMPLETED)
+            }
             WidgetSuite.EXPIRY -> WidgetSuite.update(context)
             else -> super.onReceive(context, intent)
         }
     }
 
+    override fun onEnabled(context: Context) {
+        WidgetSyncScheduler.reconcile(context)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         if (ids.isNotEmpty()) WidgetSuite.update(context, kind, ids)
+        WidgetSyncScheduler.reconcile(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -31,6 +41,7 @@ abstract class PrismWidgetProvider internal constructor(private val kind: Widget
     override fun onDisabled(context: Context) {
         // Removing one of the two schedule widgets must not cancel the other's alarm.
         if (kind.showsSchedule) WidgetSuite.update(context)
+        WidgetSyncScheduler.reconcile(context)
     }
 }
 

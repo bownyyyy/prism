@@ -10,6 +10,7 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
+import java.time.LocalTime
 import java.time.ZonedDateTime
 import kotlin.math.roundToInt
 
@@ -141,6 +142,17 @@ internal class WidgetViews(
         click(R.id.quick_voice, WidgetAction.VOICE)
     }
 
+    private fun timeLabel(item: JSONObject?): String {
+        if (item == null) return ""
+        if (item.has("allDay")) return context.getString(R.string.widget_all_day)
+        val start = item.getString("time")
+        // The read projection has already removed intervals ending at or before now.
+        if (item.has("end") && !LocalTime.parse(start).isAfter(now.toLocalTime())) {
+            return context.getString(R.string.widget_ongoing)
+        }
+        return start
+    }
+
     private fun RemoteViews.agenda(width: Int, height: Int, tall: Boolean) {
         val short = height < 150
         background(R.id.agenda_card, paper)
@@ -174,7 +186,7 @@ internal class WidgetViews(
                 i == 0 -> context.getString(R.string.widget_empty)
                 else -> ""
             }
-            text(row.time, item?.getString("time").orEmpty(), secondary)
+            text(row.time, timeLabel(item), secondary)
             text(row.title, title, if (item == null) secondary else ink)
             size(row.time, if (tall) 13 else 12, if (short) 12 else 14)
             size(row.title, if (tall) 15 else if (short) 12 else 13, if (short) 12 else 16)
@@ -208,7 +220,7 @@ internal class WidgetViews(
         val detail = item?.getString("title") ?: snapshot.getString("direction").ifBlank {
             context.getString(R.string.widget_empty)
         }
-        text(R.id.compact_time, item?.getString("time").orEmpty(), secondary)
+        text(R.id.compact_time, timeLabel(item), secondary)
         size(R.id.compact_time, 12, if (narrow) 12 else 16)
         show(R.id.compact_dot, item != null)
         text(R.id.compact_detail, detail, if (item == null) secondary else ink)

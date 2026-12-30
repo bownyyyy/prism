@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart' show Brightness, ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_client/background/widget_sync_entry.dart';
 import 'package:prism_client/core/clock.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/widget_snapshot.dart';
@@ -95,12 +97,21 @@ class ReminderReconciler extends StateNotifier<ReminderPrecision> {
   }
 }
 
+WidgetAppearance widgetAppearance(Appearance prefs, Brightness system) {
+  final dark =
+      prefs.mode == ThemeMode.dark || prefs.mode == ThemeMode.system && system == Brightness.dark;
+  final color = prefs.accent.resolve(dark ? Brightness.dark : Brightness.light).accent;
+  final hex = (color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0').toUpperCase();
+  return (dark: dark, theme: prefs.mode.name, accent: '#$hex');
+}
+
 class WidgetPublisher {
   WidgetPublisher(this.library, this.widget, this.clock);
   final Library library;
   final WidgetBridge widget;
   final PrismClock clock;
-  bool _running = false, _pending = false, _disposed = false, _dark = false;
+  Future<void>? _active;
+  bool _pending = false, _disposed = false, _dark = false;
   String _theme = WidgetSnapshot.defaultTheme, _accent = WidgetSnapshot.defaultAccent;
   void dispose() => _disposed = true;
 
@@ -108,13 +119,20 @@ class WidgetPublisher {
     required bool dark,
     String theme = WidgetSnapshot.defaultTheme,
     String accent = WidgetSnapshot.defaultAccent,
-  }) async {
+  }) {
+    if (_disposed) return Future.value();
     _pending = true;
     _dark = dark;
     _theme = theme;
     _accent = accent;
-    if (_running) return;
-    _running = true;
+    return _active ??= _drain();
+  }
+
+  Future<void> flush({Duration timeout = const Duration(seconds: 2)}) async {
+    await _active?.timeout(timeout, onTimeout: () {});
+  }
+
+  Future<void> _drain() async {
     try {
       while (_pending && !_disposed) {
         _pending = false;
@@ -123,7 +141,13 @@ class WidgetPublisher {
         try {
           snapshot = await library.request(GetWidgetSnapshot(now, theme: _theme, accent: _accent));
         } catch (_) {
-          snapshot = WidgetSnapshot.today(const [], now: now, theme: _theme, accent: _accent);
+          snapshot = WidgetSnapshot.today(
+            const [],
+            now: now,
+            zone: clock.zoneId,
+            theme: _theme,
+            accent: _accent,
+          );
         }
         if (_disposed || _pending) continue;
         try {
@@ -133,7 +157,7 @@ class WidgetPublisher {
         }
       }
     } finally {
-      _running = false;
+      _active = null;
     }
   }
 }

@@ -123,6 +123,7 @@ final class DataWorker {
     required Projection projection,
     FutureOr<String?> zone,
     bool allowLoopback = false,
+    bool importLegacy = true,
   }) async {
     // The private path and the OS-wrapped key are independent. Queue all
     // platform messages together so Android does not need a second main
@@ -130,7 +131,7 @@ final class DataWorker {
     Uint8List? owned;
     try {
       final (source, directory, key, zoneId) = await (
-        host.legacyVaultPath(),
+        importLegacy ? host.legacyVaultPath() : Future<String?>.value(),
         host.privateDirectory(),
         host.vault.getOrCreateMasterKey('prism.next.local.v2').then((bytes) {
           owned = bytes;

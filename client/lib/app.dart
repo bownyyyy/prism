@@ -234,6 +234,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
   Timer? _receiptTimer;
   int _chatLaunch = 0;
   bool _closing = false, _locked = false;
+  bool _foreground = false;
   bool _obscured = false;
   bool? _windowDark;
   String? _issue;
@@ -260,7 +261,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
           _setForeground(false);
         case WindowIntent.unlock:
           setState(() => _locked = false);
-          _setForeground(true);
+          _setForeground(_windowVisible);
         case WindowIntent.flush:
           unawaited(_flush());
         case WindowIntent.cornerHidden:
@@ -297,17 +298,24 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
       });
     }, onError: (Object _) => _problem('无法接收分享，请检查图片格式与大小。'));
     _changes = ref.read(libraryProvider).changes.listen((event) {
-      if (!_closing &&
-          mounted &&
-          event.types.any(const {'reminder', 'action', 'sync', 'conflict'}.contains)) {
+      if (!mounted || _closing) return;
+      if (event.types.any(
+        const {'action', 'direction', 'record', 'policy', 'sync', 'conflict'}.contains,
+      )) {
+        _publish();
+      }
+      if (event.types.any(const {'reminder', 'action', 'sync', 'conflict'}.contains)) {
         unawaited(ref.read(reminderStateProvider.notifier).refresh());
       }
     });
-    // todayProvider also invalidates on any record change, including opt-in
-    // or revocation for a note outside today's date range.
-    ref.listenManual(todayProvider, (_, next) {
-      if (!next.isLoading) _publish();
-    });
+    ref.listenManual(statusProvider.select((s) => s.valueOrNull?.paired), (_, paired) {
+      if (paired != null) unawaited(host.widget.setSyncEnabled(paired).catchError((Object _) {}));
+    }, fireImmediately: true);
+    if (host is WindowsHost) {
+      ref.listenManual(preferencesProvider.select((p) => (p.trayEnabled, p.cornerVisible)), (_, _) {
+        if (!_foreground && !_closing) _syncVisibility();
+      });
+    }
     ref.listenManual(preferencesProvider.select((p) => (p.mode, p.accent)), (_, _) => _publish());
     ref.read(liveFeedProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -321,7 +329,6 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
           ),
         );
       }
-      ref.read(statusProvider);
       unawaited(
         ref.read(preferencesProvider.notifier).applyPrivacy().then((ok) {
           if (!ok && mounted && host is ClientHost) {
@@ -329,12 +336,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
           }
         }),
       );
-      final lifecycle = WidgetsBinding.instance.lifecycleState;
-      _setForeground(
-        lifecycle == null ||
-            lifecycle == AppLifecycleState.resumed ||
-            lifecycle == AppLifecycleState.inactive,
-      );
+      _setForeground(_windowVisible);
     });
   }
 
@@ -370,17 +372,13 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
     if (mounted && !_closing) ref.read(routerProvider).go('/notes/write');
   }
 
-  void _publish() {
-    if (!mounted || _closing) return;
-    final prefs = ref.read(preferencesProvider);
-    final mode = prefs.mode;
-    final dark =
-        mode == ThemeMode.dark ||
-        mode == ThemeMode.system &&
-            WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
-    final color = prefs.accent.resolve(dark ? Brightness.dark : Brightness.light).accent;
-    final hex = (color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0').toUpperCase();
-    unawaited(_publisher.refresh(dark: dark, theme: mode.name, accent: '#$hex'));
+  void _publish({bool finalSnapshot = false}) {
+    if (!mounted || _closing && !finalSnapshot) return;
+    final style = widgetAppearance(
+      ref.read(preferencesProvider),
+      WidgetsBinding.instance.platformDispatcher.platformBrightness,
+    );
+    unawaited(_publisher.refresh(dark: style.dark, theme: style.theme, accent: style.accent));
   }
 
   @override
@@ -410,21 +408,52 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
     return state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
   }
 
+  bool get _windowVisible {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return lifecycle == null ||
+        lifecycle == AppLifecycleState.resumed ||
+        lifecycle == AppLifecycleState.inactive;
+  }
+
   void _setForeground(bool active) {
     if (_closing || active && _locked) return;
+    _foreground = active;
     _receiptTimer?.cancel();
     if (!active) {
       unawaited(_flush());
       ref.read(liveFeedProvider.notifier).clear();
     } else {
+      _publish();
       final alarms = ref.read(reminderStateProvider.notifier);
       unawaited(alarms.refresh(force: true));
-      _receiptTimer = Timer.periodic(
-        const Duration(minutes: 1),
-        (_) => unawaited(alarms.refresh()),
-      );
+      _nextMinute();
     }
-    unawaited(ref.read(syncEngineProvider).foreground(active).catchError((Object _) {}));
+    _syncVisibility();
+  }
+
+  void _nextMinute() {
+    const minute = Duration.microsecondsPerMinute;
+    final delay = minute - ref.read(clockProvider).now.microsecondsSinceEpoch % minute;
+    _receiptTimer = Timer(Duration(microseconds: delay), () {
+      if (!mounted || !_foreground || _closing) return;
+      _publish();
+      unawaited(ref.read(reminderStateProvider.notifier).refresh());
+      _nextMinute();
+    });
+  }
+
+  void _syncVisibility() {
+    final prefs = ref.read(preferencesProvider);
+    final background =
+        !_foreground &&
+        ref.read(platformProvider) is WindowsHost &&
+        (prefs.trayEnabled || prefs.cornerVisible);
+    unawaited(
+      ref
+          .read(syncEngineProvider)
+          .foreground(_foreground, backgroundSync: background)
+          .catchError((Object _) {}),
+    );
   }
 
   @override
@@ -447,6 +476,10 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
       await _sharing;
       if (!mounted) return false;
       await flushActiveDrafts(ref);
+      // Queue a final read behind edits that have not delivered their change
+      // notification yet, including while the exit guard is already set.
+      _publish(finalSnapshot: true);
+      await _publisher.flush();
       if (timer != null && host is AndroidHost) {
         timer.stop();
         await host.channel.invokeMethod<void>('qa.flush', timer.elapsedMicroseconds);
@@ -464,7 +497,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
     _receiptTimer?.cancel();
     if (!mounted || !await _flush()) {
       _closing = false;
-      if (mounted && !_locked) _setForeground(true);
+      if (mounted && !_locked && _windowVisible) _setForeground(true);
       return false;
     }
     if (!mounted) return false;

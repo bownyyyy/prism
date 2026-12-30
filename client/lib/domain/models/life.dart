@@ -29,6 +29,7 @@ final class ActionObject extends PrismObject {
   bool get fixed => data['fixed'] != false;
   bool get manual => data['manual'] == true;
   bool get widget => data['widget'] == true;
+  bool get showOnWidget => !local && data['widget'] != false;
   String? get directionId => data.string('directionId');
   String? get preparationFor => data.string('preparationFor');
   String? get sourceClause => data.string('sourceClause');

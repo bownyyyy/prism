@@ -96,6 +96,13 @@ try {
       case 'drop': dropNext=true;answer({ok:true});break
       case 'seed': await service.db.tx(t=>seedMarkers(t,1028)); answer({ok:true}); break
       case 'settle': answer(await service.db.semantic.settle(5000)); break
+      case 'widget-schedule':
+        await service.db.tx(t=>t.put('action',{
+          title:'Delegated',start:'2099-01-02T11:00:00.000Z',end:'2099-01-02T12:00:00.000Z',
+          detail:'HIDDEN_BODY'
+        },'delegated-id',{author:'bot',operationId:uuid()}))
+        answer({ok:true})
+        break
       case 'proposals':
         answer(await service.db.tx(t=>{
           const message=t.list('message').find(m=>m.data.text==='月台交换')
