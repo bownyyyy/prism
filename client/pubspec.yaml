@@ -1,7 +1,7 @@
 name: prism_client
 description: Prism 2.0 Windows and Android client.
 publish_to: none
-version: 2.3.0+20300
+version: 2.4.0+20400
 
 environment:
   sdk: ^3.11.0

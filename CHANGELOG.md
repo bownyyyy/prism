@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-30
+
 ### Added
 - Ask AI from Today, a note, a collection, the graph or search. After dictating, review the text and choose whether to save a note or ask AI.
 - Android has four home screen widgets. Quick Bar opens capture or chat, Today shows up to four upcoming items, Daily Card shows the next one, and Sticky Note shows the latest note you’ve chosen to share.
