@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-31
+
 ### Added
 - Structured multi-field elicitation cards (`request_wait` form mode) allowing single-choice, multi-choice, toggle, and text inputs with smart defaults and one-click submission in a single turn.
 - First-class schedule tools (`propose_schedule` and `commit_schedule`) compressing draft conflict checking, creation, update, and adoption into single-hop calls with structured error recovery (`reason`, `field`, `hint`, `retryable`).
