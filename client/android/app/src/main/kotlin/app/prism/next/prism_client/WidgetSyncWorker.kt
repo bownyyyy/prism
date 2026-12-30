@@ -16,17 +16,30 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Semaphore
 
+// Called on the main thread so activity attachment cannot race the decision
+// to start a headless engine. Both foreground and paused owners use Dart RPC.
+internal suspend fun runWidgetJob(
+    attached: Boolean,
+    vault: Semaphore,
+    handoff: suspend () -> Boolean,
+    cold: suspend () -> Boolean
+): Boolean {
+    if (attached) return handoff()
+    if (!vault.tryAcquire()) return false
+    return try { cold() } finally { vault.release() }
+}
+
 class WidgetSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext
         if (!app.getSystemService(UserManager::class.java).isUserUnlocked) return Result.retry()
-        if (MainActivity.isActive.get() || !vault.tryAcquire()) return Result.success()
         return try {
             val ok = withTimeoutOrNull(25_000L) {
                 if (!WidgetSyncScheduler.enabled(app)) return@withTimeoutOrNull true
                 withContext(Dispatchers.Main) {
-                    // Attach and engine creation are serialized on this thread.
-                    if (MainActivity.isActive.get()) true else runEngine(app)
+                    runWidgetJob(MainActivity.isActive.get(), vault,
+                        handoff = { MainActivity.runAttachedBackgroundSync() },
+                        cold = { runEngine(app) })
                 }
             }
             if (ok == true) Result.success() else Result.retry()
@@ -36,8 +49,6 @@ class WidgetSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             Result.retry()
         } catch (_: UnsatisfiedLinkError) {
             Result.retry()
-        } finally {
-            vault.release()
         }
     }
 

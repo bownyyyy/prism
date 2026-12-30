@@ -4,9 +4,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
+import java.time.Instant
+import java.time.ZoneId
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.util.concurrent.Semaphore
 
 class WidgetSuiteTest {
     private val day = LocalDate.of(2026, 12, 30)
@@ -282,6 +286,110 @@ class WidgetSuiteTest {
         val midnight = date.plusDays(1).atStartOfDay(now.zone).plusSeconds(1).toInstant().toEpochMilli()
         assertEquals(midnight, PublicWidgetSnapshot.nextRefreshEpochMs(doc, now.with(LocalTime.NOON)))
         assertEquals(midnight, PublicWidgetSnapshot.nextRefreshEpochMs(JSONObject(), now))
+    }
+
+    @Test fun attachedJobsUseTheOwnerAndFailedHandoffsRetryWithoutAnExtraWriter() = runBlocking {
+        val vault = Semaphore(1, true)
+        var handoffs = 0
+        var engines = 0
+        suspend fun run(attached: Boolean, success: Boolean) = runWidgetJob(attached, vault,
+            handoff = { handoffs++; success },
+            cold = { assertEquals(0, vault.availablePermits()); engines++; success })
+        assertTrue(run(true, true))
+        assertFalse(run(true, false))
+        assertEquals(2, handoffs)
+        assertEquals(0, engines)
+        assertTrue(vault.tryAcquire())
+        assertFalse(run(false, true))
+        assertEquals(0, engines)
+        vault.release()
+        assertTrue(run(false, true))
+        assertFalse(run(false, false))
+        assertEquals(2, engines)
+        assertEquals(1, vault.availablePermits())
+    }
+
+    private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
+    private fun instant(start: String, end: String? = null, name: String = "event"): JSONObject =
+        row(start.substring(11, 16), name).put("startMs", ms(start)).apply {
+            if (end != null) put("endMs", ms(end)).put("end", end.substring(11, 16))
+        }
+
+    private fun cache(at: String, vararg rows: JSONObject): String {
+        val now = ZonedDateTime.parse(at)
+        val days = JSONObject().put(now.toLocalDate().toString(), JSONArray(rows.toList()))
+        val raw = JSONObject().put("days", days).toString()
+        return PublicWidgetSnapshot.filtered(raw, now, true).toString()
+    }
+
+    private fun read(cache: String, now: ZonedDateTime) =
+        WidgetSuite.read(mapOf("suite_v1" to cache), now)
+
+    @Test fun intervalsEndAtTheirExactMidnightOrOvernightBoundary() {
+        val doc = cache("2026-12-30T20:00Z",
+            instant("2026-12-30T22:00:00Z", "2026-12-31T01:00:00Z", "long"),
+            instant("2026-12-30T23:00:00Z", "2026-12-31T00:00:00Z", "midnight"),
+            instant("2026-12-30T23:30:00Z", "2026-12-30T23:59:00Z", "early"),
+            instant("2026-12-30T23:59:00Z"))
+        val late = ZonedDateTime.parse("2026-12-30T23:58:59Z")
+        assertEquals(listOf("22:00", "23:00", "23:30", "23:59"), read(doc, late).hours())
+        val last = late.plusSeconds(1)
+        val visible = read(doc, last)
+        assertEquals(listOf("22:00", "23:00"), visible.hours())
+        for (i in 0..1) assertTrue(PublicWidgetSnapshot.ongoing(visible.getJSONArray("items").getJSONObject(i), last))
+        val midnight = last.plusMinutes(1)
+        assertEquals(midnight.toInstant().toEpochMilli(), PublicWidgetSnapshot.nextRefreshEpochMs(visible, last))
+        val continued = read(doc, midnight)
+        assertEquals(listOf("22:00"), continued.hours())
+        assertTrue(PublicWidgetSnapshot.ongoing(continued.getJSONArray("items").getJSONObject(0), midnight))
+        assertEquals(midnight.plusHours(1).toInstant().toEpochMilli(), PublicWidgetSnapshot.nextRefreshEpochMs(continued, midnight))
+        assertTrue(read(doc, midnight.plusHours(1)).hours().isEmpty())
+    }
+
+    @Test fun repeatedHoursUseExactInstantsForOrderingOngoingAndAlarm() {
+        val zone = ZoneId.of("America/New_York")
+        val end = "2026-11-01T06:15:00Z"
+        val doc = cache("2026-11-01T04:00Z", instant("2026-11-01T05:45:00Z", end))
+        for (at in listOf("2026-11-01T05:50:00Z", "2026-11-01T06:05:00Z")) {
+            val now = Instant.parse(at).atZone(zone)
+            val live = read(doc, now)
+            assertEquals(listOf("01:45"), live.hours())
+            val item = live.getJSONArray("items").getJSONObject(0)
+            assertEquals("01:15", item.getString("end"))
+            assertTrue(PublicWidgetSnapshot.ongoing(item, now))
+            assertEquals(ms(end), PublicWidgetSnapshot.nextRefreshEpochMs(live, now))
+        }
+        assertTrue(read(doc, Instant.parse(end).atZone(zone)).hours().isEmpty())
+    }
+
+    @Test fun cachedInstantsReprojectAcrossDatesAndAllDayRowsStayOnTheCalendar() {
+        val doc = cache("2026-12-30T08:00Z",
+            instant("2026-12-30T09:00:00Z"), instant("2026-12-30T20:00:00Z"),
+            row("").put("allDay", true), row("18:30"))
+        val now = Instant.parse("2026-12-30T08:30:00Z").atZone(ZoneId.of("Asia/Shanghai"))
+        assertEquals(listOf("17:00", "18:30", ""), read(doc, now).hours())
+        assertEquals(listOf("04:00"), read(doc, now.plusHours(8)).hours())
+        // A late channel write must retain the earlier UTC bucket too.
+        val delayed = PublicWidgetSnapshot.filtered(doc, now.plusHours(8), true)
+        assertEquals(listOf("04:00"), read(delayed.toString(), now.plusHours(8)).hours())
+    }
+
+    @Test fun malformedEpochFieldsCannotFallBackToWallTimeOrExposeMetadata() {
+        val start = ms("2026-12-30T14:00:00Z")
+        val rows = JSONArray()
+        for (bad in listOf<Any>(start.toString(), start + 0.5, true, -1L, 4102444800001L, JSONObject.NULL)) {
+            rows.put(row("12:00", "bad").put("startMs", bad))
+        }
+        for (end in listOf(start, start - 1, start + 604800001L)) {
+            rows.put(row("12:00", "bad").put("startMs", start).put("endMs", end))
+        }
+        rows.put(row("12:00", "bad").put("endMs", start))
+        rows.put(row("", "bad").put("allDay", true).put("startMs", start))
+        rows.put(row("12:00", "ok").put("startMs", start).put("id", "bad").put("refs", "bad"))
+        val doc = PublicWidgetSnapshot.filtered(JSONObject().put("items", rows).toString(),
+            ZonedDateTime.parse("2026-12-30T11:00Z"), true)
+        assertEquals(listOf("14:00"), doc.hours())
+        assertFalse(doc.toString().contains("bad"))
     }
 
     @Test fun workRequiresBothPairingAndAScheduleWidget() {

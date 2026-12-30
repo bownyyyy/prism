@@ -10,20 +10,28 @@ final class WidgetNote {
 }
 
 final class WidgetItem {
-  const WidgetItem._(this.title, this.time, [this.end]);
+  const WidgetItem._(this.title, this.time, {this.startMs, this.endMs, this.end});
   final String title, time;
   final String? end;
+  final int? startMs, endMs;
   bool get allDay => time.isEmpty;
 
-  Json toJson() => {'time': time, 'title': title, 'end': ?end, if (allDay) 'allDay': true};
+  Json toJson() => {
+    'time': time,
+    'title': title,
+    'end': ?end,
+    'startMs': ?startMs,
+    'endMs': ?endMs,
+    if (allDay) 'allDay': true,
+  };
 
   // Expired rows are removed first, so sorting by start also puts ongoing
   // appointments ahead of all future starts.
   int compare(WidgetItem other) {
     if (allDay != other.allDay) return allDay ? 1 : -1;
-    final startOrder = time.compareTo(other.time);
+    final startOrder = (startMs ?? 0).compareTo(other.startMs ?? 0);
     if (startOrder != 0) return startOrder;
-    final endOrder = (end ?? '').compareTo(other.end ?? '');
+    final endOrder = (endMs ?? 0).compareTo(other.endMs ?? 0);
     return endOrder != 0 ? endOrder : title.compareTo(other.title);
   }
 }
@@ -91,31 +99,29 @@ final class WidgetSnapshot {
         days[date]?.add(WidgetItem._(title, ''));
         return;
       }
-      final until = action.end;
-      final end = until != null && until.isAfter(start) ? until : null;
-      if (!(end ?? start).isAfter(now)) return;
+      final startMs = start.millisecondsSinceEpoch;
+      final until = action.end?.millisecondsSinceEpoch;
+      final endMs = until != null && until > startMs ? until : null;
+      if (startMs < 1000000000000 ||
+          (endMs ?? startMs) > 4102444800000 ||
+          endMs != null && endMs - startMs > const Duration(days: 7).inMilliseconds ||
+          (endMs ?? startMs) <= now.millisecondsSinceEpoch) {
+        return;
+      }
       final wall = clock.localize(start);
       final startDay = _day(wall);
-      final finish = end == null ? null : clock.localize(end);
-      final endDay = finish == null ? startDay : _day(finish);
-      // Buffer the continuation too, for midnight with no running engine.
-      var day = startDay.isBefore(today) ? today : startDay;
-      while (!day.isAfter(endDay)) {
-        final rows = days[_key(day)];
-        if (rows == null) break;
-        final time = day == startDay ? PrismClock.hhmm(wall) : '00:00';
-        final stop = finish == null
-            ? null
-            : day == endDay
-            ? PrismClock.hhmm(finish)
-            : '23:59';
-        if (day == startDay || stop != '00:00') {
-          rows.add(
-            WidgetItem._(title, time, stop != null && stop.compareTo(time) > 0 ? stop : null),
-          );
-        }
-        day = day.add(const Duration(days: 1));
-      }
+      // Store a single interval, including its true exclusive end. Native
+      // readers reproject every cached instant in their current device zone.
+      final carry = startDay.isBefore(today);
+      days[_key(carry ? today : startDay)]?.add(
+        WidgetItem._(
+          title,
+          carry ? '00:00' : PrismClock.hhmm(wall),
+          startMs: startMs,
+          endMs: endMs,
+          end: endMs == null ? null : PrismClock.hhmm(clock.localize(action.end!)),
+        ),
+      );
     }
 
     DirectionObject? direction;

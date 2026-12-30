@@ -384,22 +384,22 @@ void main() {
       }, local: true),
     ];
     final value = WidgetSnapshot.today(rows, now: sampleNow, zone: 'Asia/Shanghai').toJson();
+    Json timed(int hour, String time) => {
+      'time': time,
+      'title': 'A$hour',
+      'startMs': DateTime.utc(2026, 12, 21, hour).millisecondsSinceEpoch,
+    };
     expect(value, {
       'date': '2026-12-21',
       'days': {
         '2026-12-21': [
-          for (final hour in [4, 6, 7, 8, 9]) {'time': '${hour + 8}:00', 'title': 'A$hour'},
+          for (final hour in [4, 6, 7, 8, 9]) timed(hour, '${hour + 8}:00'),
         ],
-        '2026-12-22': [
-          {'time': '02:00', 'title': 'A18'},
-        ],
+        '2026-12-22': [timed(18, '02:00')],
         for (var d = 23; d <= 27; d++) '2026-12-$d': <Object>[],
       },
       'items': [
-        {'time': '12:00', 'title': 'A4'},
-        {'time': '14:00', 'title': 'A6'},
-        {'time': '15:00', 'title': 'A7'},
-        {'time': '16:00', 'title': 'A8'},
+        for (final hour in [4, 6, 7, 8]) timed(hour, '${hour + 8}:00'),
       ],
       'direction': '方向',
       'theme': 'system',

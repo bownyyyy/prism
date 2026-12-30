@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/data/db/dao_objects.dart';
+import 'package:prism_client/data/worker/data_worker.dart' show SetZone;
 import 'package:prism_client/data/update/update_controller.dart';
 import 'package:prism_client/design_system/prism_typography.dart';
 import 'package:prism_client/state/native_sync.dart';
@@ -231,6 +232,9 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
   StreamSubscription<SharedContent>? _shares;
   StreamSubscription<DataChange>? _changes;
   late final WidgetPublisher _publisher;
+  late final WidgetBridge _widgetBridge;
+  Future<bool>? _handoff;
+  Future<void>? _zoneRefresh;
   Timer? _receiptTimer;
   int _chatLaunch = 0;
   bool _closing = false, _locked = false;
@@ -246,7 +250,9 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
     WidgetsBinding.instance.addObserver(this);
     final host = ref.read(platformProvider);
     _obscured = _shouldObscure(WidgetsBinding.instance.lifecycleState);
-    _publisher = WidgetPublisher(ref.read(libraryProvider), host.widget, ref.read(clockProvider));
+    _widgetBridge = host.widget;
+    _publisher = WidgetPublisher(ref.read(libraryProvider), _widgetBridge, ref.read(clockProvider));
+    _widgetBridge.setHandlers(backgroundSync: _backgroundSync, zoneChanged: _refreshZone);
     _events = host.window?.intents.listen((event) {
       if (!mounted) return;
       switch (event) {
@@ -300,7 +306,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
     _changes = ref.read(libraryProvider).changes.listen((event) {
       if (!mounted || _closing) return;
       if (event.types.any(
-        const {'action', 'direction', 'record', 'policy', 'sync', 'conflict'}.contains,
+        (type) => type != 'outbox' && type != 'activity' && projectionTypes.contains(type),
       )) {
         _publish();
       }
@@ -384,6 +390,44 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
   @override
   void didChangePlatformBrightness() => _publish();
 
+  Future<void> _refreshZone() =>
+      _zoneRefresh ??= _updateZone().whenComplete(() => _zoneRefresh = null);
+
+  Future<void> _updateZone() async {
+    if (!mounted || _closing) return;
+    final zone = await readDeviceZone(ref.read(platformProvider));
+    if (!mounted || _closing || zone == _publisher.clock.zoneId) return;
+    await ref.read(libraryProvider).request(SetZone(zone));
+    if (!mounted || _closing) return;
+    ref.read(deviceZoneProvider.notifier).state = zone;
+    _publisher.clock = ref.read(clockProvider);
+    _publish();
+    unawaited(ref.read(todayProvider.notifier).refresh());
+  }
+
+  Future<bool> _backgroundSync() =>
+      _handoff ??= _syncAndPublish().whenComplete(() => _handoff = null);
+
+  Future<bool> _syncAndPublish() async {
+    if (!mounted || _closing) return false;
+    var synced = false, published = false;
+    try {
+      await _refreshZone();
+      if (mounted && !_closing) {
+        await ref.read(syncEngineProvider).refresh().timeout(const Duration(seconds: 20));
+        synced = true;
+      }
+    } catch (_) {
+      // WorkManager will retry. Never turn on the live feed for this one-shot pull.
+    } finally {
+      if (mounted && !_closing) {
+        _publish();
+        published = await _publisher.flush();
+      }
+    }
+    return synced && published;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -461,6 +505,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
     final obscure = _shouldObscure(state);
     if (_obscured != obscure) setState(() => _obscured = obscure);
     if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshZone().catchError((Object _) {}));
       _setForeground(true);
       if (!_closing) unawaited(ref.read(todayProvider.notifier).refresh());
     } else if (state != AppLifecycleState.inactive) {
@@ -522,6 +567,7 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
   @override
   void dispose() {
     _receiptTimer?.cancel();
+    _widgetBridge.setHandlers();
     _publisher.dispose();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_events?.cancel());

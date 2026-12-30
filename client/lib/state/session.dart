@@ -18,8 +18,7 @@ import 'package:prism_client/platform/client_host.dart';
 import 'package:prism_client/platform/platform_bridge.dart';
 
 final platformProvider = Provider<PlatformBridge>((ref) => ClientHost());
-final _deviceZoneProvider = FutureProvider<String?>((ref) async {
-  final platform = ref.watch(platformProvider);
+Future<String?> readDeviceZone(PlatformBridge platform) async {
   String? raw;
   try {
     raw = await platform.localTimeZone().timeout(const Duration(seconds: 2));
@@ -27,13 +26,18 @@ final _deviceZoneProvider = FutureProvider<String?>((ref) async {
     // Headless tests, detached activities and older hosts may lack the method.
   }
   return PrismClock.resolveZoneId(raw);
-});
+}
+
+// Boot depends only on the initial read. A later zone change must not replace
+// the worker, disconnect an in-flight sync or lose draft subscriptions.
+final _deviceZoneProvider = FutureProvider<String?>(
+  (ref) => readDeviceZone(ref.watch(platformProvider)),
+);
+final deviceZoneProvider = StateProvider<String?>(
+  (ref) => ref.watch(_deviceZoneProvider).valueOrNull ?? PrismClock.resolveZoneId(null),
+);
 final clockProvider = Provider<PrismClock>(
-  (ref) => PrismClock(
-    zoneId: ref.watch(
-      _deviceZoneProvider.select((zone) => zone.valueOrNull ?? PrismClock.resolveZoneId(null)),
-    ),
-  ),
+  (ref) => PrismClock(zoneId: ref.watch(deviceZoneProvider)),
 );
 final initialPathProvider = Provider<String?>((ref) => null);
 

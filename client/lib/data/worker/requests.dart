@@ -205,6 +205,17 @@ final class UndoSchedule extends DataRequest<void> {
   void _run(_Runtime r) => r.local.undoSchedule(receipt, proposal: proposal);
 }
 
+/// Update the clock used for projections and new writes without reopening the vault.
+final class SetZone extends DataRequest<void> {
+  const SetZone(this.zone);
+  final String? zone;
+
+  @override
+  void _run(_Runtime r) {
+    if (r.zone != zone) r.local = LocalStore(r.dao, zone: zone);
+  }
+}
+
 final class GetWidgetSnapshot extends DataRequest<WidgetSnapshot> {
   const GetWidgetSnapshot(
     this.now, {

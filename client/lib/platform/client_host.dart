@@ -353,6 +353,29 @@ final class _WidgetHost extends WidgetBridge {
   @override
   final Stream<WidgetLaunchAction> actions;
   @override
+  void setHandlers({
+    Future<bool> Function()? backgroundSync,
+    Future<void> Function()? zoneChanged,
+  }) {
+    if (!android) return;
+    if (backgroundSync == null && zoneChanged == null) {
+      channel.setMethodCallHandler(null);
+      return;
+    }
+    channel.setMethodCallHandler((call) async {
+      switch (call.method) {
+        case 'widget.backgroundSync':
+          return await backgroundSync?.call() ?? false;
+        case 'device.timeZoneChanged':
+          await zoneChanged?.call();
+          return null;
+        default:
+          throw MissingPluginException();
+      }
+    });
+  }
+
+  @override
   Future<void> publish(WidgetSnapshot snapshot, {bool dark = false}) =>
       channel.invokeMethod<void>('widget.publish', {
         // The Windows corner has a title-only, two-row contract. Do not

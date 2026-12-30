@@ -10,7 +10,6 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
-import java.time.LocalTime
 import java.time.ZonedDateTime
 import kotlin.math.roundToInt
 
@@ -147,7 +146,7 @@ internal class WidgetViews(
         if (item.has("allDay")) return context.getString(R.string.widget_all_day)
         val start = item.getString("time")
         // The read projection has already removed intervals ending at or before now.
-        if (item.has("end") && !LocalTime.parse(start).isAfter(now.toLocalTime())) {
+        if (PublicWidgetSnapshot.ongoing(item, now)) {
             return context.getString(R.string.widget_ongoing)
         }
         return start

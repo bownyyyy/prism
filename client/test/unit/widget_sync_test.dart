@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:ui' show AppExitResponse, AppLifecycleState;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_client/core/clock.dart';
 import 'package:prism_client/data/db/dao_objects.dart';
@@ -21,6 +22,7 @@ import 'package:prism_client/state/session.dart';
 import '../helpers/objects.dart';
 import '../helpers/phase2_app.dart';
 import '../helpers/phase2_seed.dart';
+import '../helpers/phase4_service.dart';
 import '../helpers/vault.dart';
 
 class _Widget extends WidgetBridge {
@@ -173,20 +175,27 @@ void main() {
     expect(doc.date, '2026-12-30');
     expect(doc.days, hasLength(7));
     expect(doc.items.map((item) => item.title), ['overnight', 'active', 'first', 'later']);
-    expect(doc.days[doc.date]!.map((i) => i.toJson()), [
-      {'time': '00:00', 'end': '10:15', 'title': 'overnight'},
-      {'time': '09:45', 'end': '10:30', 'title': 'active'},
-      {'time': '11:00', 'end': '11:30', 'title': 'first'},
-      {'time': '11:00', 'end': '12:00', 'title': 'later'},
-      {'time': '13:00', 'title': 'invalid end'},
-      {'time': '23:00', 'end': '23:59', 'title': 'tomorrow finish'},
-      {'time': '', 'allDay': true, 'title': 'deadline'},
-    ]);
-    expect(doc.days['2026-12-31']!.first.toJson(), {
-      'time': '00:00',
-      'end': '01:00',
-      'title': 'tomorrow finish',
-    });
+    expect(
+      doc.days[doc.date]!.map(
+        (i) => i.toJson()
+          ..remove('startMs')
+          ..remove('endMs'),
+      ),
+      [
+        {'time': '00:00', 'end': '10:15', 'title': 'overnight'},
+        {'time': '09:45', 'end': '10:30', 'title': 'active'},
+        {'time': '11:00', 'end': '11:30', 'title': 'first'},
+        {'time': '11:00', 'end': '12:00', 'title': 'later'},
+        {'time': '13:00', 'title': 'invalid end'},
+        {'time': '23:00', 'end': '01:00', 'title': 'tomorrow finish'},
+        {'time': '', 'allDay': true, 'title': 'deadline'},
+      ],
+    );
+    final interval = doc.days.values
+        .expand((rows) => rows)
+        .singleWhere((r) => r.title == 'tomorrow finish');
+    expect(interval.startMs, DateTime.utc(2026, 12, 30, 15).millisecondsSinceEpoch);
+    expect(interval.endMs, DateTime.utc(2026, 12, 30, 17).millisecondsSinceEpoch);
     expect(doc.days['2026-12-31']!.last.toJson(), {
       'time': '',
       'allDay': true,
@@ -202,6 +211,67 @@ void main() {
     );
     expect(doc.days.keys.last, '2027-01-05');
     expect(jsonEncode(doc.toJson()), isNot(contains('opaque')));
+  });
+
+  test('true instants distinguish a 23:59 boundary, midnight and an overnight carry', () {
+    final events = [
+      for (final (title, start, end) in [
+        ('long', '2026-12-30T22:00Z', '2026-12-31T01:00Z'),
+        ('midnight', '2026-12-30T23:00Z', '2026-12-31T00:00Z'),
+        ('early', '2026-12-30T23:30Z', '2026-12-30T23:59Z'),
+        ('instant', '2026-12-30T23:59Z', null),
+      ])
+        object('action', 'id-$title', {'title': title, 'start': start, 'end': ?end}),
+    ];
+    final last = DateTime.utc(2026, 12, 30, 23, 59);
+    final midnight = last.add(const Duration(minutes: 1));
+    List<WidgetItem> at(DateTime now) => WidgetSnapshot.today(events, now: now, zone: 'UTC').items;
+    expect(at(last.subtract(const Duration(seconds: 1))).map((i) => i.title), [
+      'long',
+      'midnight',
+      'early',
+      'instant',
+    ]);
+    final remaining = at(last);
+    expect(remaining.map((item) => item.title), ['long', 'midnight']);
+    expect(remaining.last.endMs, midnight.millisecondsSinceEpoch);
+    expect(remaining.last.end, '00:00');
+    expect(at(midnight).single.toJson(), {
+      'title': 'long',
+      'time': '00:00',
+      'end': '01:00',
+      'startMs': DateTime.utc(2026, 12, 30, 22).millisecondsSinceEpoch,
+      'endMs': DateTime.utc(2026, 12, 31, 1).millisecondsSinceEpoch,
+    });
+    expect(at(DateTime.utc(2026, 12, 31, 1)), isEmpty);
+  });
+
+  test('a repeated New York hour retains its true interval and instant ordering', () {
+    final start = DateTime.utc(2026, 11, 1, 5, 45);
+    final end = DateTime.utc(2026, 11, 1, 6, 15);
+    final actions = [
+      object('action', 'dst', {
+        'title': 'ongoing',
+        'start': start.toIso8601String(),
+        'end': end.toIso8601String(),
+      }),
+      object('action', 'future', {'title': 'next', 'start': '2026-11-01T06:10:00Z'}),
+    ];
+    WidgetSnapshot at(DateTime now) =>
+        WidgetSnapshot.today(actions, now: now, zone: 'America/New_York');
+    for (final now in [DateTime.utc(2026, 11, 1, 5, 50), DateTime.utc(2026, 11, 1, 6, 5)]) {
+      final doc = at(now);
+      expect(doc.items.map((row) => row.title), ['ongoing', 'next']);
+      expect(doc.toJson().list<Json>('items').first, {
+        'time': '01:45',
+        'end': '01:15',
+        'title': 'ongoing',
+        'startMs': start.millisecondsSinceEpoch,
+        'endMs': end.millisecondsSinceEpoch,
+      });
+      expect(doc.days[doc.date]!.first.toJson(), doc.items.first.toJson());
+    }
+    expect(at(end).items, isEmpty);
   });
 
   test('daily and global caps are chronological across a DST transition', () {
@@ -332,6 +402,213 @@ void main() {
       await app.close();
     }
   });
+
+  testWidgets('a membership-only denial immediately removes both public projections', (
+    tester,
+  ) async {
+    final host = _Host();
+    final app = PhaseApp(tester, platform: host);
+    try {
+      await app.start(populated: false, route: '/settings');
+      final policy = await app.request(const GetObject('policy'));
+      await app.request(
+        SaveEdits([
+          const Edit('collection', {'title': 'restricted', 'members': <String>[]}, id: 'set'),
+          Edit(
+            'policy',
+            {
+              'rules': [
+                {'collectionId': 'set', 'mode': 'denied'},
+              ],
+            },
+            id: 'policy',
+            expected: policy?.v ?? 0,
+          ),
+          const Edit('record', {'text': 'previously public', 'widget': true}, id: 'note'),
+          Edit('action', {
+            'title': 'schedule',
+            'start': boardTime.add(const Duration(hours: 1)).toUtc().toIso8601String(),
+          }, id: 'event'),
+        ]),
+      );
+      await app.settle();
+      expect(host.widget.writes.last.note!.snippet, 'previously public');
+      expect(host.widget.writes.last.items.single.title, 'schedule');
+      final count = host.widget.writes.length;
+      final changes = <DataChange>[];
+      final sub = app.worker.changes.listen(changes.add);
+      await app.request(
+        const SaveEdits([
+          Edit(
+            'collection',
+            {
+              'members': ['note', 'event'],
+            },
+            id: 'set',
+            expected: 1,
+          ),
+        ]),
+      );
+      await app.settle();
+      unawaited(sub.cancel());
+      expect(changes.single.types, {'collection', 'outbox'});
+      expect(host.widget.writes.length, greaterThan(count));
+      expect(host.widget.writes.last.note, isNull);
+      expect(host.widget.writes.last.items, isEmpty);
+    } finally {
+      await app.close();
+    }
+  });
+
+  testWidgets(
+    'paused Android owner syncs a peer edit and revocation then refreshes its zone',
+    (tester) async {
+      final host = AndroidHost(qa: 'test');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final channel = host.channel;
+      final docs = <Json>[];
+      var zone = 'UTC';
+      var rejectPublish = false;
+      messenger.setMockStreamHandler(
+        const EventChannel('app.prism.next/android/intents'),
+        MockStreamHandler.inline(onListen: (_, _) {}),
+      );
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'widget.publish') {
+          if (rejectPublish) throw PlatformException(code: 'detached');
+          final args = call.arguments! as Map<Object?, Object?>;
+          docs.add(jsonDecode(args['snapshot']! as String) as Json);
+        }
+        return switch (call.method) {
+          'device.timeZone' => zone,
+          'reminders.precision' => 'exact',
+          'reminders.receipts' => <Object>[],
+          _ => null,
+        };
+      });
+      final clock = PrismClock(now: () => DateTime.utc(2026, 12, 30, 8, 30), zoneId: 'UTC');
+      final app = PhaseApp(tester, platform: host, allowLoopback: true, clock: clock);
+      final service = CollectionService();
+      Future<Object?> dispatch(String method, {int requests = 1}) async {
+        final replies = List.generate(requests, (_) => Completer<Object?>());
+        for (final reply in replies) {
+          unawaited(
+            messenger.handlePlatformMessage(
+              channel.name,
+              channel.codec.encodeMethodCall(MethodCall(method)),
+              (bytes) => reply.complete(channel.codec.decodeEnvelope(bytes!)),
+            ),
+          );
+        }
+        // Pump the UI isolate while SQLCipher and the loopback server use real time.
+        for (var i = 0; i < 40 && replies.any((reply) => !reply.isCompleted); i++) {
+          await app.settle(loops: 2);
+        }
+        expect(replies.every((reply) => reply.isCompleted), isTrue);
+        final results = await Future.wait(replies.map((r) => r.future));
+        return results.toSet().single;
+      }
+
+      void lifecycle(AppLifecycleState state) =>
+          tester.binding.handleAppLifecycleStateChanged(state);
+      void expectPaused() {
+        final visibility = app.library.visibility!;
+        expect(visibility.active, isFalse);
+        expect(visibility.backgroundSync, isFalse);
+        expect(visibility.syncInterval, isNull);
+      }
+
+      try {
+        await app.start(populated: false, route: '/settings');
+        final worker = app.worker;
+        await tester.runAsync(() async {
+          await service.open(app);
+          await app.library.request(const SetForeground(true));
+          await service.peer.send(
+            const SaveEdits([
+              Edit('record', {'widget': true, 'text': 'opted in'}, id: 'private-note-id'),
+            ]),
+          );
+          await service.peer.send(const SyncLibrary());
+          await worker.send(const SyncLibrary());
+        });
+        await app.settle();
+        expect(docs.last.mapAt('note')!['snippet'], 'opted in');
+        lifecycle(AppLifecycleState.inactive);
+        lifecycle(AppLifecycleState.hidden);
+        lifecycle(AppLifecycleState.paused);
+        await app.settle();
+        expectPaused();
+        await tester.runAsync(() async {
+          await service.peer.send(
+            const SaveEdits([
+              Edit('record', {'widget': false}, id: 'private-note-id', expected: 1),
+              Edit('action', {
+                'title': 'same day',
+                'start': '2026-12-30T09:00Z',
+              }, id: 'private-first-id'),
+              Edit('action', {
+                'title': 'cross day',
+                'start': '2026-12-30T20:00Z',
+              }, id: 'private-next-id'),
+            ]),
+          );
+          await service.peer.send(const SyncLibrary());
+        });
+        await app.settle();
+        expect(docs.last['note'], isNotNull);
+        expect(docs.last['items'], isEmpty);
+        zone = 'Asia/Shanghai';
+        final network = app.library.network;
+        await tester.runAsync(() => service.message('reset'));
+        expect(await dispatch('widget.backgroundSync', requests: 2), isTrue);
+        expectPaused();
+        expect(app.library.network, network + 1);
+        final report = await tester.runAsync(() => service.message('report'));
+        expect(report!.list<String>('trace'), isNot(contains('/api/events')));
+        expect(docs.last['note'], isNull);
+        expect(docs.last.list<Json>('items').single['time'], '17:00');
+        expect(docs.last.mapAt('days')!.list<Json>('2026-12-31').single['time'], '04:00');
+        expect(jsonEncode(docs.last), isNot(contains('private-')));
+        expect(app.container.read(clockProvider).zoneId, zone);
+        rejectPublish = true;
+        expect(await dispatch('widget.backgroundSync'), isFalse);
+        rejectPublish = false;
+        expectPaused();
+        zone = 'UTC';
+        await dispatch('device.timeZoneChanged');
+        await app.settle();
+        expectPaused();
+        expect(docs.last.list<Json>('items').map((row) => row['time']), ['09:00', '20:00']);
+        expect(app.container.read(todayProvider).requireValue.day.actions, hasLength(2));
+        zone = 'Asia/Shanghai';
+        lifecycle(AppLifecycleState.hidden);
+        lifecycle(AppLifecycleState.inactive);
+        lifecycle(AppLifecycleState.resumed);
+        await app.settle();
+        expect(app.worker, same(worker));
+        expect(app.container.read(clockProvider).zoneId, zone);
+        expect(app.container.read(todayProvider).requireValue.day.actions, hasLength(1));
+        expect(docs.last.mapAt('days')!.list<Json>('2026-12-31').single['time'], '04:00');
+        final saved = await app.request(
+          const SaveEdits([
+            Edit('record', {'text': 'new local edit'}),
+          ]),
+        );
+        expect(saved.single.data['zone'], zone);
+      } finally {
+        if (tester.binding.lifecycleState != AppLifecycleState.resumed) {
+          lifecycle(AppLifecycleState.hidden);
+          lifecycle(AppLifecycleState.inactive);
+          lifecycle(AppLifecycleState.resumed);
+          await app.settle();
+        }
+        await app.close();
+        await tester.runAsync(service.close);
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   testWidgets('schedule editor starts opted in, saves false, and restores the per-item choice', (
     tester,

@@ -294,6 +294,11 @@ void main() {
         }),
     ];
     final doc = WidgetSnapshot.today(rows, now: now, zone: 'UTC');
+    final item = {
+      'time': '09:05',
+      'title': 'action',
+      'startMs': now.add(const Duration(minutes: 5)).millisecondsSinceEpoch,
+    };
     bus.setMockMethodCallHandler(windows, (call) async {
       expect(call.method, 'widget.publish');
       final map = call.arguments as Map<Object?, Object?>;
@@ -302,9 +307,7 @@ void main() {
         'dark': true,
         'date': '2026-12-29',
         'days': {
-          '2026-12-29': [
-            {'time': '09:05', 'title': 'action'},
-          ],
+          '2026-12-29': [item],
           for (final date in [
             '2026-12-30',
             '2026-12-31',
@@ -315,9 +318,7 @@ void main() {
           ])
             date: <Object>[],
         },
-        'items': [
-          {'time': '09:05', 'title': 'action'},
-        ],
+        'items': [item],
         'direction': 'direction',
       });
       return null;

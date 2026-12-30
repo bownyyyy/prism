@@ -62,10 +62,8 @@ internal object WidgetSuite {
     @Synchronized
     fun publish(context: Context, input: String) {
         val now = ZonedDateTime.now()
-        val date = now.toLocalDate()
-        val time = now.toLocalTime()
-        val suite = PublicWidgetSnapshot.filtered(input, date, time, true).toString()
-        val agenda = PublicAgenda.filtered(suite, date, time, true).toString()
+        val suite = PublicWidgetSnapshot.filtered(input, now, true).toString()
+        val agenda = PublicAgenda.filtered(suite, now, true).toString()
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = prefs.all
         if (suite == previous[SUITE] && agenda == previous[LEGACY]) {
@@ -82,16 +80,14 @@ internal object WidgetSuite {
         read(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all, now)
 
     internal fun read(prefs: Map<String, *>, now: ZonedDateTime): JSONObject {
-        val date = now.toLocalDate()
-        val time = now.toLocalTime()
         // On upgrade, never promote additional fields found in a legacy value.
         // A revoked or damaged suite key must never fall back to older data.
         val source = if (prefs.containsKey(SUITE)) {
             prefs[SUITE] as? String
         } else {
-            PublicAgenda.filtered(prefs[LEGACY] as? String ?: "", date, time, false).toString()
+            PublicAgenda.filtered(prefs[LEGACY] as? String ?: "", now, false).toString()
         }
-        return PublicWidgetSnapshot.filtered(source.orEmpty(), date, time, false)
+        return PublicWidgetSnapshot.filtered(source.orEmpty(), now, false)
     }
 
     fun build(context: Context, kind: WidgetKind, width: Int = kind.width, height: Int = kind.height): RemoteViews {

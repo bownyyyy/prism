@@ -109,7 +109,8 @@ class WidgetPublisher {
   WidgetPublisher(this.library, this.widget, this.clock);
   final Library library;
   final WidgetBridge widget;
-  final PrismClock clock;
+  PrismClock clock;
+  bool _published = false;
   Future<void>? _active;
   bool _pending = false, _disposed = false, _dark = false;
   String _theme = WidgetSnapshot.defaultTheme, _accent = WidgetSnapshot.defaultAccent;
@@ -128,18 +129,26 @@ class WidgetPublisher {
     return _active ??= _drain();
   }
 
-  Future<void> flush({Duration timeout = const Duration(seconds: 2)}) async {
-    await _active?.timeout(timeout, onTimeout: () {});
+  Future<bool> flush({Duration timeout = const Duration(seconds: 2)}) async {
+    try {
+      await _active?.timeout(timeout);
+      return _published && !_disposed;
+    } on TimeoutException {
+      return false;
+    }
   }
 
   Future<void> _drain() async {
     try {
       while (_pending && !_disposed) {
         _pending = false;
-        final now = clock.now;
+        _published = false;
+        final now = clock.utcNow;
         WidgetSnapshot snapshot;
+        var loaded = false;
         try {
           snapshot = await library.request(GetWidgetSnapshot(now, theme: _theme, accent: _accent));
+          loaded = true;
         } catch (_) {
           snapshot = WidgetSnapshot.today(
             const [],
@@ -152,6 +161,7 @@ class WidgetPublisher {
         if (_disposed || _pending) continue;
         try {
           await widget.publish(snapshot, dark: _dark);
+          _published = loaded;
         } catch (_) {
           // A detached launcher or OS widget is not a vault failure.
         }

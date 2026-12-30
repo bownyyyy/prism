@@ -192,7 +192,8 @@ Finder get notesQuery =>
 Finder keyOf(String id) => find.byKey(ValueKey(id));
 
 class PhaseApp {
-  PhaseApp(this.tester, {this.previews, this.allowLoopback = false, this.platform});
+  PhaseApp(this.tester, {this.previews, this.allowLoopback = false, this.platform, this.clock});
+  final PrismClock? clock;
   final PlatformBridge? platform;
   final WidgetTester tester;
   final bool allowLoopback;
@@ -259,6 +260,7 @@ class PhaseApp {
       key: vault.copyKey(),
       projection: projection,
       allowLoopback: allowLoopback,
+      zone: clock?.zoneId,
     );
   }
 
@@ -269,7 +271,13 @@ class PhaseApp {
         platformProvider.overrideWithValue(platform ?? host),
         if (platform == null) voiceSessionProvider.overrideWithValue(() => host.voice),
         filesProvider.overrideWithValue(files),
-        clockProvider.overrideWithValue(PrismClock(now: () => boardTime)),
+        if (clock case final testClock?) ...[
+          deviceZoneProvider.overrideWith((ref) => testClock.zoneId),
+          clockProvider.overrideWith(
+            (ref) => PrismClock(now: () => testClock.utcNow, zoneId: ref.watch(deviceZoneProvider)),
+          ),
+        ] else
+          clockProvider.overrideWithValue(PrismClock(now: () => boardTime)),
         bootProvider.overrideWith((ref) async => worker),
         libraryProvider.overrideWithValue(library),
         if (previews != null) liveFeedProvider.overrideWith((ref) => FeedController(previews!)),

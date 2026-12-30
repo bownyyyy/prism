@@ -117,7 +117,12 @@ class Card {
     snapshot_ = ReadSnapshot(profile_);
     SYSTEMTIME now{};
     GetLocalTime(&now);
-    SetTimer(hwnd_, 1, 60000u - now.wSecond * 1000u - now.wMilliseconds, nullptr);
+    UINT delay = 60000u - now.wSecond * 1000u - now.wMilliseconds;
+    if (snapshot_.next_change_ms) {
+      const auto until = snapshot_.next_change_ms - NowMs();
+      delay = static_cast<UINT>(std::clamp<int64_t>(until, 1, delay));
+    }
+    SetTimer(hwnd_, 1, delay, nullptr);
     BOOL dark = snapshot_.dark;
     DwmSetWindowAttribute(hwnd_, 20, &dark, sizeof(dark));
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -224,9 +229,7 @@ class Card {
           return ((value[0]-L'0') * 10 + value[1]-L'0') * 60 + (value[3]-L'0') * 10 + value[4]-L'0';
         };
         const int at = item.all_day ? minute : minutes(time);
-        const bool ongoing = !item.end.empty() && at <= minute && minutes(item.end) > minute;
-        if (!item.all_day && !ongoing && at <= minute) continue;
-        Text(dc, item.all_day ? L"全天" : ongoing ? L"进行中" : time, box(16,y,62,y+24), 12, secondary);
+        Text(dc, item.all_day ? L"全天" : item.ongoing ? L"进行中" : time, box(16,y,62,y+24), 12, secondary);
         fill(box(65,y+4,68,y+20), bands[at<300 || at>=1200 ? 0 : at<540 ? 1 : at<840 ? 2 : at<1080 ? 3 : 4]);
         Text(dc, item.title, box(78,y,300,y+24), 13, ink);
         y += 25;

@@ -565,9 +565,12 @@ void main() {
       'date': '2026-12-29',
       'days': {...emptyDays, '2026-12-29': widget.documents.single['items']},
       'items': [
-        {'time': '08:05', 'title': '预约 5'},
-        {'time': '08:06', 'title': '预约 6'},
-        {'time': '08:07', 'title': '预约 7'},
+        for (final i in [5, 6, 7])
+          {
+            'time': '08:0$i',
+            'title': '预约 $i',
+            'startMs': day.add(Duration(minutes: i)).millisecondsSinceEpoch,
+          },
       ],
       'direction': '长期方向',
       'theme': 'dark',

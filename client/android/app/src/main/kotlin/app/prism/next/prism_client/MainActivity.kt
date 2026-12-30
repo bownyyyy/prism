@@ -2,7 +2,10 @@ package app.prism.next.prism_client
 
 import android.Manifest
 import android.app.ActivityManager.TaskDescription
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
@@ -11,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
@@ -22,6 +26,7 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
+import kotlinx.coroutines.CompletableDeferred
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -47,6 +52,13 @@ class MainActivity : FlutterActivity() {
     private var intentChannel: EventChannel? = null
     private var audioChannel: EventChannel? = null
     @Volatile private var connected = false
+    private val zoneReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (connected && intent.action == Intent.ACTION_TIMEZONE_CHANGED) {
+                methods?.invokeMethod("device.timeZoneChanged", null)
+            }
+        }
+    }
 
     private fun elapsed() = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
     private fun stamp(stage: String) {
@@ -61,6 +73,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        isForeground.set(true)
         audio.resume()
         stamp("resume")
     }
@@ -128,6 +141,8 @@ class MainActivity : FlutterActivity() {
         // Before the first frame, use the last known secure preference.
         applyCapturePolicy(getSharedPreferences("prism_privacy", 0).getBoolean("secure", false))
         super.onCreate(savedInstanceState)
+        ContextCompat.registerReceiver(this, zoneReceiver, IntentFilter(Intent.ACTION_TIMEZONE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED)
         stamp("engine")
         WindowCompat.setDecorFitsSystemWindows(window, false)
         applyWindowTheme(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
@@ -168,7 +183,6 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        isActive.set(true)
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         connected = true
@@ -189,6 +203,8 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        attachedChannel = methods
+        isActive.set(true)
     }
 
     private fun dispatch(call: MethodCall, reply: MethodChannel.Result) {
@@ -325,6 +341,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onPause() {
+        isForeground.set(false)
         audio.pause()
         super.onPause()
     }
@@ -335,12 +352,20 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(zoneReceiver)
         audio.destroy()
         super.onDestroy()
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         connected = false
+        if (attachedChannel === methods) {
+            isActive.set(false)
+            isForeground.set(false)
+            attachedChannel = null
+            handoff?.complete(false)
+            handoff = null
+        }
         permission?.error("cancelled", null, null)
         permission = null
         audio.destroy()
@@ -352,11 +377,32 @@ class MainActivity : FlutterActivity() {
         audioChannel = null
         intentChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
-        isActive.set(false)
     }
 
     internal companion object {
         val isActive = AtomicBoolean(false)
+        val isForeground = AtomicBoolean(false)
+        private var attachedChannel: MethodChannel? = null
+        private var handoff: CompletableDeferred<Boolean>? = null
+
+        // Main-thread only. Detachment completes any outstanding job as a
+        // retry. The worker bounds this entire exchange to 25 seconds.
+        suspend fun runAttachedBackgroundSync(): Boolean {
+            val channel = attachedChannel ?: return false
+            handoff?.let { return it.await() && attachedChannel === channel }
+            val pending = CompletableDeferred<Boolean>()
+            handoff = pending
+            return try {
+                channel.invokeMethod("widget.backgroundSync", null, object : MethodChannel.Result {
+                    override fun success(result: Any?) { pending.complete(result == true) }
+                    override fun error(code: String, message: String?, details: Any?) { pending.complete(false) }
+                    override fun notImplemented() { pending.complete(false) }
+                })
+                pending.await() && attachedChannel === channel
+            } finally {
+                if (handoff === pending) handoff = null
+            }
+        }
         const val CHANNEL = "app.prism.next/android"
         private const val POST_NOTIFICATIONS = 2902
         private val io = Executors.newSingleThreadExecutor()

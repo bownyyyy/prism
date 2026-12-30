@@ -1,7 +1,7 @@
 part of 'data_worker.dart';
 
 final class _Runtime {
-  _Runtime(this.dao, this.host, this.zone, this.allowLoopback)
+  _Runtime(this.dao, this.host, String? zone, this.allowLoopback)
     : local = LocalStore(dao, zone: zone) {
     final url = dao.meta<String>('server_url'), token = dao.meta<String>('device_token');
     if (url != null && token != null) {
@@ -12,9 +12,9 @@ final class _Runtime {
   }
   final ObjectDao dao;
   final SendPort host;
-  final String? zone;
+  String? get zone => local.zone;
   final bool allowLoopback;
-  final LocalStore local;
+  LocalStore local;
   final _computed = <(String, int, String), Future<Object?>>{};
   ApiClient? _api;
   ApiClient? _pairing;

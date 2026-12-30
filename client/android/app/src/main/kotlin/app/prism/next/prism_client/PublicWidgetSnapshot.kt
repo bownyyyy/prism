@@ -2,15 +2,22 @@ package app.prism.next.prism_client
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 /** Only the explicitly projected widget fields may cross the preference boundary. */
 internal object PublicWidgetSnapshot {
     private val accent = Regex("#[0-9A-Fa-f]{6}")
 
-    fun filtered(source: String, date: LocalDate, time: LocalTime, publishing: Boolean): JSONObject {
+    fun filtered(source: String, date: LocalDate, time: LocalTime, publishing: Boolean) =
+        filtered(source, ZonedDateTime.of(date, time, ZoneId.systemDefault()), publishing)
+
+    fun filtered(source: String, now: ZonedDateTime, publishing: Boolean): JSONObject {
+        val date = now.toLocalDate()
         val out = emptyAgenda(date).put("theme", "system").put("accent", "")
         val input = widgetObject(source, 32768)?.takeIf { it.canDisplay() } ?: return out
         val theme = input.opt("theme")
@@ -31,64 +38,114 @@ internal object PublicWidgetSnapshot {
 
         // A present but malformed/empty days map must never revive stale items.
         val today = date.toString()
-        if (!input.has("days")) {
-            if (publishing || input.opt("date") == today) {
-                out.put("items", JSONArray(rows(input.optJSONArray("items")).filter { it.active(time) }.take(4)))
+        val active = mutableListOf<JSONObject>()
+        val seen = mutableSetOf<Triple<Long, Long?, String>>()
+        val nowMs = now.toInstant().toEpochMilli()
+        val nextDay = date.plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli()
+        fun collect(valid: List<JSONObject>, sameDay: Boolean) {
+            for (row in valid) {
+                val start = row.opt("startMs") as? Long
+                if (start == null) {
+                    if (sameDay && row.active(now.toLocalTime())) active.add(row)
+                    continue
+                }
+                val end = row.opt("endMs") as? Long
+                if (start >= nextDay || (end ?: start) <= nowMs) continue
+                if (!seen.add(Triple(start, end, row.getString("title")))) continue
+                // Don't rewrite the persisted day buckets when projecting a read.
+                val projected = JSONObject().put("title", row.getString("title"))
+                    .put("startMs", start).put("time", localTime(start, now.zone))
+                if (end != null) projected.put("endMs", end).put("end", localTime(end, now.zone))
+                active.add(projected)
             }
+        }
+        if (!input.has("days")) {
+            collect(rows(input.optJSONArray("items"), now), publishing || input.opt("date") == today)
+            out.put("items", JSONArray(active.take(4)))
             return out
         }
         val days = JSONObject()
         out.put("days", days)
         val sourceDays = input.optJSONObject("days") ?: return out
-        val start = if (publishing) date else {
-            val raw = input.opt("date") as? String ?: return out
-            if (raw.length != 10) return out
-            runCatching { LocalDate.parse(raw) }.getOrNull() ?: return out
-        }
+        // A zone change can race the channel write. Keep the source buckets
+        // if the publisher and receiver are on adjacent calendar dates.
+        val raw = (input.opt("date") as? String)?.takeIf { it.length == 10 }
+        val origin = raw?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val start = if (publishing) {
+            origin?.takeIf { it in date.minusDays(2)..date.plusDays(2) } ?: date
+        } else origin ?: return out
+        if (publishing) out.put("date", start.toString())
         var remaining = 32
         for (offset in 0L..6L) {
             val key = start.plusDays(offset).toString()
             val list = sourceDays.optJSONArray(key) ?: continue
-            val valid = rows(list).take(minOf(12, remaining))
+            val valid = rows(list, now).take(minOf(12, remaining))
             remaining -= valid.size
             if (publishing) days.put(key, JSONArray(valid))
-            if (key == today) {
-                val active = valid.filter { it.active(time) }
-                out.put("items", JSONArray(active.take(4)))
-                // Only the in-memory read projection is narrowed to today.
-                if (!publishing) days.put(key, JSONArray(active))
-            }
+            collect(valid, key == today)
         }
+        active.sortWith(order(now))
+        out.put("items", JSONArray(active.take(4)))
+        if (!publishing) days.put(today, JSONArray(active))
         return out
     }
 
-    private fun rows(items: JSONArray?): List<JSONObject> {
+    private val formatter = DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.ROOT)
+    private fun localTime(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).atZone(zone).format(formatter)
+
+    private fun order(now: ZonedDateTime) = compareBy<JSONObject>(
+        { it.has("allDay") },
+        { row -> (row.opt("startMs") as? Long) ?: if (row.has("allDay")) Long.MAX_VALUE
+            else now.with(LocalTime.parse(row.getString("time"))).toInstant().toEpochMilli() },
+        { it.optLong("endMs", 0L) }, { it.optString("end") }, { it.getString("title") }
+    )
+
+    fun ongoing(row: JSONObject, now: ZonedDateTime): Boolean {
+        val start = row.opt("startMs") as? Long
+        if (start == null) return row.has("end") && !LocalTime.parse(row.getString("time")).isAfter(now.toLocalTime())
+        val end = row.opt("endMs") as? Long ?: return false
+        val current = now.toInstant().toEpochMilli()
+        return start <= current && current < end
+    }
+
+    private fun rows(items: JSONArray?, now: ZonedDateTime): List<JSONObject> {
         if (items == null) return emptyList()
         return (0 until items.length()).mapNotNull { item(items.optJSONObject(it)) }
-            .sortedWith(compareBy({ it.has("allDay") }, { it.getString("time") },
-                { it.optString("end") }, { it.getString("title") }))
+            .sortedWith(order(now))
     }
 
     fun nextRefreshEpochMs(snapshot: JSONObject, now: ZonedDateTime): Long {
         val date = now.toLocalDate()
         val midnight = date.plusDays(1).atStartOfDay(now.zone).plusSeconds(1)
-        val rows = if (snapshot.has("days")) snapshot.optJSONObject("days")?.optJSONArray(date.toString())
-            else snapshot.optJSONArray("items")
-        val next = nextBoundary(rows, now)
-        return minOf(midnight.toInstant().toEpochMilli(), next ?: Long.MAX_VALUE)
+        var next = midnight.toInstant().toEpochMilli()
+        if (!snapshot.has("days")) return minOf(next, nextBoundary(snapshot.optJSONArray("items"), now) ?: next)
+        val days = snapshot.optJSONObject("days") ?: return next
+        for (day in days.keys()) {
+            val boundary = nextBoundary(days.optJSONArray(day), now, day == date.toString())
+            if (boundary != null) next = minOf(next, boundary)
+        }
+        return next
     }
 }
 
 /** The v1 key retains its two-row limit and whole-document rollover. */
 internal object PublicAgenda {
-    fun filtered(source: String, date: LocalDate, time: LocalTime, publishing: Boolean): JSONObject {
+    fun filtered(source: String, date: LocalDate, time: LocalTime, publishing: Boolean) =
+        filtered(source, ZonedDateTime.of(date, time, ZoneId.systemDefault()), publishing)
+
+    fun filtered(source: String, now: ZonedDateTime, publishing: Boolean): JSONObject {
+        val date = now.toLocalDate()
         val out = emptyAgenda(date)
         val input = widgetObject(source, if (publishing) 32768 else 8192)?.takeIf { it.canDisplay() } ?: return out
         if (!publishing && input.optString("date") != date.toString()) return out
         val items = input.optJSONArray("items") ?: return out
         val safe = out.getJSONArray("items")
         for (i in 0 until minOf(2, items.length())) {
-            item(items.optJSONObject(i))?.takeIf { it.active(time) }?.let { safe.put(it) }
+            val row = item(items.optJSONObject(i)) ?: continue
+            val boundary = (row.opt("endMs") ?: row.opt("startMs")) as? Long
+            if (boundary?.let { it > now.toInstant().toEpochMilli() } ?: row.active(now.toLocalTime())) {
+                safe.put(row)
+            }
         }
         return out.put("direction", label(input.opt("direction"), 200))
     }
@@ -97,12 +154,20 @@ internal object PublicAgenda {
         nextBoundary(snapshot.optJSONArray("items"), now)
 }
 
-private fun nextBoundary(rows: JSONArray?, now: ZonedDateTime): Long? {
+private fun nextBoundary(rows: JSONArray?, now: ZonedDateTime, sameDay: Boolean = true): Long? {
     if (rows == null) return null
     var next: Long? = null
     for (i in 0 until rows.length()) {
-        val row = rows.optJSONObject(i) ?: continue
+        val row = item(rows.optJSONObject(i)) ?: continue
         if (row.opt("allDay") == true) continue
+        if (row.has("startMs")) {
+            for (key in listOf("startMs", "endMs")) {
+                val epoch = row.opt(key) as? Long ?: continue
+                if (epoch > now.toInstant().toEpochMilli()) next = minOf(next ?: Long.MAX_VALUE, epoch)
+            }
+            continue
+        }
+        if (!sameDay) continue
         for (key in listOf("time", "end")) {
             val value = row.opt(key) as? String ?: continue
             if (!hourMinute.matches(value)) continue
@@ -138,13 +203,24 @@ private fun item(row: JSONObject?): JSONObject? {
     if (!row.canDisplay() || title.isBlank()) return null
     val out = JSONObject().put("time", hour).put("title", title)
     if (row.has("allDay")) {
-        if (row.opt("allDay") != true || hour.isNotEmpty() || row.has("end")) return null
+        if (row.opt("allDay") != true || hour.isNotEmpty() || row.has("end") ||
+            row.has("startMs") || row.has("endMs")) return null
         return out.put("allDay", true)
     }
     if (!hourMinute.matches(hour)) return null
+    if (row.has("startMs")) {
+        val start = row.opt("startMs") as? Long ?: return null
+        if (start !in 1_000_000_000_000L..4_102_444_800_000L) return null
+        out.put("startMs", start)
+        if (row.has("endMs")) {
+            val end = row.opt("endMs") as? Long ?: return null
+            if (end <= start || end > 4_102_444_800_000L || end - start > 7 * 86_400_000L) return null
+            out.put("endMs", end)
+        } else if (row.has("end")) return null
+    } else if (row.has("endMs")) return null
     if (row.has("end")) {
         val end = row.opt("end") as? String ?: return null
-        if (!hourMinute.matches(end) || end <= hour) return null
+        if (!hourMinute.matches(end) || !row.has("endMs") && end <= hour) return null
         out.put("end", end)
     }
     return out
