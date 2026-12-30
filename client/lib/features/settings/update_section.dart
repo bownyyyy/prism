@@ -35,7 +35,7 @@ class UpdateSection extends ConsumerWidget {
             action: const PrismStatusPill(status: PrismStatus.neutral, label: BuildVersion.channel),
             children: [
               Text(
-                'Prism ${BuildVersion.version}（${BuildVersion.build}）',
+                'Prism ${updates.currentVersion}（${updates.currentBuild}）',
                 style: PrismTypography.metric(PrismSize.section.sp, color: t.ink1),
               ),
               Wrap(

@@ -41,6 +41,8 @@ class UpdateController extends ChangeNotifier {
   bool _disposed = false, _started = false, _waitingForGrant = false;
   DownloadCancellation? _transfer;
   Future<void> _saving = Future.value();
+  String currentVersion = BuildVersion.version;
+  int currentBuild = BuildVersion.build;
   UpdatePreferences prefs = UpdatePreferences();
   UpdateCapabilities? capabilities;
   UpdatePhase phase = UpdatePhase.idle;

@@ -65,9 +65,10 @@ void main() {
             dpr: dpr,
           );
           if (name == '08-mobile-update') {
-            app.container.read(updateProvider).capabilities = UpdateCapabilities(
-              updates: Directory('updates'),
-            );
+            app.container.read(updateProvider)
+              ..currentVersion = '2.3.0'
+              ..currentBuild = 20300
+              ..capabilities = UpdateCapabilities(updates: Directory('updates'));
             app.go(settingsPath(5));
             await app.settle();
             expect(app.path, '/settings?tab=update');
