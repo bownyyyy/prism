@@ -1,4 +1,15 @@
-enum WindowIntent { open, capture, voice, lock, unlock, exit, flush, cornerHidden, cornerShown }
+enum WindowIntent {
+  open,
+  capture,
+  voice,
+  lock,
+  unlock,
+  exit,
+  flush,
+  cornerHidden,
+  cornerShown,
+  timeChanged,
+}
 
 abstract interface class WindowBridge {
   Stream<WindowIntent> get intents;

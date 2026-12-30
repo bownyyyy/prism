@@ -13,27 +13,30 @@ using V = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
 using List = flutter::EncodableList;
 std::string LocalTimeZone() {
+  // ICU's process default can outlive WM_TIMECHANGE. Resolve the live
+  // Windows key on every call, including on systems with older ICU builds.
+  DYNAMIC_TIME_ZONE_INFORMATION info{};
+  if (GetDynamicTimeZoneInformation(&info) == TIME_ZONE_ID_INVALID) return {};
+  const auto key_length = wcsnlen(info.TimeZoneKeyName, std::size(info.TimeZoneKeyName));
   // System ICU is optional on older Windows installations. Its UChar
   // buffer contains UTF-16 code units, just like wchar_t on Windows.
   if (auto icu = LoadLibraryExW(L"icu.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
-    using GetZone = int32_t(__cdecl*)(wchar_t*, int32_t, int32_t*);
-    const auto symbol = GetProcAddress(icu, "ucal_getDefaultTimeZone");
+    using GetZone = int32_t(__cdecl*)(const wchar_t*, int32_t, const char*, wchar_t*, int32_t, int32_t*);
+    const auto symbol = GetProcAddress(icu, "ucal_getTimeZoneIDForWindowsID");
     GetZone get_zone = nullptr;
     static_assert(sizeof(get_zone) == sizeof(symbol));
     std::memcpy(&get_zone, &symbol, sizeof(get_zone));
     wchar_t zone[128]{};
     int32_t status = 0;
-    const auto length = get_zone ? get_zone(zone, ARRAYSIZE(zone), &status) : 0;
+    const auto length = get_zone ? get_zone(info.TimeZoneKeyName, static_cast<int32_t>(key_length),
+                                            nullptr, zone, ARRAYSIZE(zone), &status) : 0;
     FreeLibrary(icu);
     if (status <= 0 && length > 0 && length < static_cast<int32_t>(ARRAYSIZE(zone))) {
       auto id = Utf8(std::wstring_view(zone, length));
       if (!id.empty() && id != "Etc/Unknown") return id;
     }
   }
-  DYNAMIC_TIME_ZONE_INFORMATION info{};
-  if (GetDynamicTimeZoneInformation(&info) == TIME_ZONE_ID_INVALID) return {};
-  const auto length = wcsnlen(info.TimeZoneKeyName, std::size(info.TimeZoneKeyName));
-  return Utf8(std::wstring_view(info.TimeZoneKeyName, length));
+  return Utf8(std::wstring_view(info.TimeZoneKeyName, key_length));
 }
 const V& Field(const V& arg, const char* key) {
   static const V empty;
@@ -127,6 +130,7 @@ std::optional<LRESULT> NativeBridge::Message(UINT message, WPARAM w, LPARAM l) {
     return 0;
   }
   if (message == WM_QUERYENDSESSION) { Emit("flush"); return TRUE; }
+  if (message == WM_TIMECHANGE) { Emit("timeChange"); return 0; }
   if (profile_.benchmark && message == WM_WTSSESSION_CHANGE) {
     SetPropW(hwnd_, L"Prism.Session", reinterpret_cast<HANDLE>(w));
   }

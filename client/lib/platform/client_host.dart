@@ -231,7 +231,11 @@ final class ClientWindow implements WindowBridge {
   @override
   late final Stream<WindowIntent> intents = const EventChannel('app.prism.next/windows/events')
       .receiveBroadcastStream()
-      .map((e) => WindowIntent.values.where((v) => v.name == e).firstOrNull)
+      .map(
+        (e) => e == 'timeChange'
+            ? WindowIntent.timeChanged
+            : WindowIntent.values.where((v) => v.name == e).firstOrNull,
+      )
       .where((e) => e != null)
       .cast<WindowIntent>();
   @override

@@ -214,7 +214,7 @@ private fun item(row: JSONObject?): JSONObject? {
         out.put("startMs", start)
         if (row.has("endMs")) {
             val end = row.opt("endMs") as? Long ?: return null
-            if (end <= start || end > 4_102_444_800_000L || end - start > 7 * 86_400_000L) return null
+            if (end <= start || end > 4_102_444_800_000L || end - start > 366L * 86_400_000L) return null
             out.put("endMs", end)
         } else if (row.has("end")) return null
     } else if (row.has("endMs")) return null

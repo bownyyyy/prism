@@ -13,6 +13,7 @@ namespace {
 using namespace winrt::Windows::Data::Json;
 constexpr DWORD max_bytes = 24576;
 constexpr int64_t epoch_ticks = 116444736000000000LL;
+constexpr int max_interval_days = 366;
 bool LocalAt(int64_t ms, const TIME_ZONE_INFORMATION* zone, SYSTEMTIME& local) {
   if (ms < 0 || ms > 4102444800000LL) return false;
   ULARGE_INTEGER ticks{};
@@ -85,7 +86,7 @@ Rows ParseRows(const JsonArray& rows, size_t limit) {
     const auto start_ms = Epoch(row, L"startMs"), end_ms = Epoch(row, L"endMs");
     if ((row.HasKey(L"startMs") && !start_ms) ||
         (row.HasKey(L"endMs") && (!start_ms || end_ms <= start_ms ||
-            end_ms - start_ms > 7 * 86400000LL))) continue;
+            end_ms - start_ms > max_interval_days * 86400000LL))) continue;
     if (row.HasKey(L"allDay")) {
       if (!all_day || !time.empty() || row.HasKey(L"end") || start_ms) continue;
     } else if (!ValidTime(time) || (row.HasKey(L"end") &&
@@ -154,12 +155,16 @@ PublicSnapshot Decode(const std::string& json, int64_t now_ms, const TIME_ZONE_I
   if (source.HasKey(L"days")) {
     auto days = source.GetNamedObject(L"days");
     const std::wstring origin(source.GetNamedString(L"date", L""));
-    // Allow a zone change between serialization and publication. Reads
-    // also include the full duration of an interval on the last cached day.
-    const int earliest = publish_days ? -2 : -14;
-    int first = 2;
-    while (first >= earliest && Date(now, first) != origin) --first;
-    if (first < earliest) {
+    // Allow a zone change between serialization and publication. On reads
+    // the last bucket may still hold a live interval months after publication.
+    int first = publish_days ? -2 : -(max_interval_days + 6 + 2);
+    int last = 2;
+    while (first < last) {
+      const int mid = first + (last - first) / 2;
+      if (Date(now, mid) < origin) first = mid + 1;
+      else last = mid;
+    }
+    if (Date(now, first) != origin) {
       if (!publish_days) return snapshot;
       first = 0;
     }

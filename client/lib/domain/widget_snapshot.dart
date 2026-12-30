@@ -83,12 +83,17 @@ final class WidgetSnapshot {
   }) {
     final clock = PrismClock(zoneId: zone);
     final today = _day(clock.localize(now));
-    final days = {for (var i = 0; i < 7; i++) _key(today.add(Duration(days: i))): <WidgetItem>[]};
+    const windowDays = 7;
+    late final windowStart = clock.onDay(today, hour: 0);
+    late final windowEnd = clock.onDay(today.add(const Duration(days: windowDays)), hour: 0);
+    final days = {
+      for (var i = 0; i < windowDays; i++) _key(today.add(Duration(days: i))): <WidgetItem>[],
+    };
     void addAction(ActionObject action) {
       if (!action.showOnWidget || action.done || action.skipped) return;
       final title = _label(action.title);
       if (title.isEmpty) return;
-      final start = action.start;
+      var start = action.start;
       if (start == null) {
         final raw = action.data.string('deadline');
         if (raw == null) return;
@@ -99,15 +104,18 @@ final class WidgetSnapshot {
         days[date]?.add(WidgetItem._(title, ''));
         return;
       }
-      final startMs = start.millisecondsSinceEpoch;
-      final until = action.end?.millisecondsSinceEpoch;
-      final endMs = until != null && until > startMs ? until : null;
-      if (startMs < 1000000000000 ||
-          (endMs ?? startMs) > 4102444800000 ||
-          endMs != null && endMs - startMs > const Duration(days: 7).inMilliseconds ||
-          (endMs ?? startMs) <= now.millisecondsSinceEpoch) {
-        return;
+      var end = action.end;
+      if (end != null && end.millisecondsSinceEpoch <= start.millisecondsSinceEpoch) end = null;
+      if (!(end ?? start).isAfter(now) || !start.isBefore(windowEnd)) return;
+      // Only clip spans beyond the native wire limit. The calendar window
+      // itself can cover 169 hours when daylight saving time ends.
+      if (end != null && end.difference(start) > const Duration(days: 366)) {
+        if (start.isBefore(windowStart)) start = windowStart;
+        if (end.isAfter(windowEnd)) end = windowEnd;
       }
+      final startMs = start.millisecondsSinceEpoch;
+      final endMs = end?.millisecondsSinceEpoch;
+      if (startMs < 1000000000000 || (endMs ?? startMs) > 4102444800000) return;
       final wall = clock.localize(start);
       final startDay = _day(wall);
       // Store a single interval, including its true exclusive end. Native
@@ -119,7 +127,7 @@ final class WidgetSnapshot {
           carry ? '00:00' : PrismClock.hhmm(wall),
           startMs: startMs,
           endMs: endMs,
-          end: endMs == null ? null : PrismClock.hhmm(clock.localize(action.end!)),
+          end: end == null ? null : PrismClock.hhmm(clock.localize(end)),
         ),
       );
     }

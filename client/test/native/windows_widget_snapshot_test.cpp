@@ -7,8 +7,8 @@
 #include <iostream>
 
 namespace {
-int64_t Utc(WORD month, WORD day, WORD hour, WORD minute) {
-  SYSTEMTIME time{2026, month, 0, day, hour, minute, 0, 0};
+int64_t Utc(WORD month, WORD day, WORD hour, WORD minute, WORD year = 2026) {
+  SYSTEMTIME time{year, month, 0, day, hour, minute, 0, 0};
   FILETIME file{};
   if (!SystemTimeToFileTime(&time, &file)) std::terminate();
   ULARGE_INTEGER ticks{};
@@ -24,6 +24,20 @@ std::string Item(int64_t start, int64_t end = 0) {
 
 std::string Days(const std::string& date, const std::string& rows) {
   return R"({"date":")" + date + R"(","days":{")" + date + R"(":[)" + rows + "]}}";
+}
+
+void CheckLongInterval(const std::string& date, int64_t start, int64_t end,
+                       const TIME_ZONE_INFORMATION& zone) {
+  const auto doc = Days(date, Item(start, end));
+  constexpr int64_t day = 86400000LL;
+  for (const auto at : {start, start + day, start + 6 * day, end - 1}) {
+    const auto live = prism::ProjectSnapshot(doc, at, &zone);
+    assert(live.items.size() == 1 && live.items[0].ongoing);
+    assert(live.items[0].time == L"09:00" && live.items[0].end == L"09:00");
+    assert(live.items[0].start_ms == start && live.items[0].end_ms == end);
+    assert(live.next_change_ms == end);
+  }
+  assert(prism::ProjectSnapshot(doc, end, &zone).items.empty());
 }
 }  // namespace
 
@@ -60,6 +74,12 @@ int main() {
     assert(live.next_change_ms == Utc(11,1,6,15));
   }
   assert(ProjectSnapshot(dst, Utc(11,1,6,15), &ny).items.empty());
+  CheckLongInterval("2026-12-29", Utc(12,29,9,0), Utc(1,6,9,0,2027), utc);
+  CheckLongInterval("2026-10-29", Utc(10,29,13,0), Utc(11,5,14,0), ny);
+  CheckLongInterval("2026-01-01", Utc(1,1,9,0), Utc(1,2,9,0,2027), utc);
+  const auto start = Utc(12,30,8,0);
+  const auto too_long = Days(date, Item(start, start + 366LL * 86400000LL + 1));
+  assert(ProjectSnapshot(too_long, Utc(12,30,8,30), &utc).items.empty());
   const auto shifted = Days(date, Item(Utc(12,30,9,0)) + "," + Item(Utc(12,30,20,0)) +
       R"(,{"title":"deadline","time":"","allDay":true})");
   const auto today = ProjectSnapshot(shifted, Utc(12,30,8,30), &east);
@@ -69,7 +89,6 @@ int main() {
   const auto bad = Days(date, R"({"time":"10:00","title":"bad","startMs":"1800000000000"},
       {"time":"10:00","title":"bad","endMs":1800000000000},
       {"time":"10:00","title":"bad","startMs":1800000000000.25},
-      {"time":"10:00","title":"bad","startMs":1800000000000,"endMs":1800604800001},
       {"time":"10:00","title":"bad","private":true},
       {"time":"10:00","title":"legacy"})");
   const auto legacy = ProjectSnapshot(bad, Utc(12,30,8,30), &utc);
@@ -91,5 +110,5 @@ int main() {
   assert(prism::ReadSnapshot(profile).items.empty());
   prism::fs::remove(file);
   prism::fs::remove(profile.root);
-  std::cout << "PASS midnight, repeated hour, zone rollover, schema and public file round-trip\n";
+  std::cout << "PASS midnight, repeated hour, long intervals, zone rollover, schema and public file round-trip\n";
 }

@@ -362,6 +362,30 @@ class WidgetSuiteTest {
         assertTrue(read(doc, Instant.parse(end).atZone(zone)).hours().isEmpty())
     }
 
+    @Test fun cachedLongIntervalsRemainOngoingUntilTheirExactEnd() {
+        for ((zone, start, end) in listOf(
+            Triple("UTC", "2026-12-29T09:00:00Z", "2027-01-06T09:00:00Z"),
+            Triple("America/New_York", "2026-10-29T13:00:00Z", "2026-11-05T14:00:00Z"),
+            Triple("UTC", "2026-01-01T09:00:00Z", "2027-01-02T09:00:00Z")
+        )) {
+            val first = Instant.parse(start).atZone(ZoneId.of(zone))
+            val until = Instant.parse(end).atZone(first.zone)
+            val doc = cache(first.toString(), instant(start, end))
+            val last = until.minusNanos(1_000_000)
+            for (now in listOf(first, first.plusDays(1), first.plusDays(6), last)) {
+                val live = read(doc, now)
+                assertEquals(listOf("09:00"), live.hours())
+                val item = live.getJSONArray("items").getJSONObject(0)
+                assertEquals(ms(start), item.getLong("startMs"))
+                assertEquals(ms(end), item.getLong("endMs"))
+                assertEquals("09:00", item.getString("end"))
+                assertTrue(PublicWidgetSnapshot.ongoing(item, now))
+            }
+            assertEquals(ms(end), PublicWidgetSnapshot.nextRefreshEpochMs(read(doc, last), last))
+            assertTrue(read(doc, until).hours().isEmpty())
+        }
+    }
+
     @Test fun cachedInstantsReprojectAcrossDatesAndAllDayRowsStayOnTheCalendar() {
         val doc = cache("2026-12-30T08:00Z",
             instant("2026-12-30T09:00:00Z"), instant("2026-12-30T20:00:00Z"),
@@ -380,7 +404,7 @@ class WidgetSuiteTest {
         for (bad in listOf<Any>(start.toString(), start + 0.5, true, -1L, 4102444800001L, JSONObject.NULL)) {
             rows.put(row("12:00", "bad").put("startMs", bad))
         }
-        for (end in listOf(start, start - 1, start + 604800001L)) {
+        for (end in listOf(start, start - 1, start + 366L * 86_400_000L + 1)) {
             rows.put(row("12:00", "bad").put("startMs", start).put("endMs", end))
         }
         rows.put(row("12:00", "bad").put("endMs", start))

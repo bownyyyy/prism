@@ -270,6 +270,8 @@ class _ForegroundState extends ConsumerState<_Foreground> with WidgetsBindingObs
           _setForeground(_windowVisible);
         case WindowIntent.flush:
           unawaited(_flush());
+        case WindowIntent.timeChanged:
+          unawaited(_refreshZone().catchError((Object _) {}));
         case WindowIntent.cornerHidden:
         case WindowIntent.cornerShown:
           unawaited(

@@ -274,6 +274,64 @@ void main() {
     expect(at(end).items, isEmpty);
   });
 
+  test('long intervals retain their real bounds through day six and expire at the end', () {
+    for (final (zone, start, end, hours) in [
+      ('UTC', DateTime.utc(2026, 12, 29, 9), DateTime.utc(2027, 1, 6, 9), 192),
+      ('America/New_York', DateTime.utc(2026, 10, 29, 13), DateTime.utc(2026, 11, 5, 14), 169),
+    ]) {
+      final event = object('action', 'long-id', {
+        'title': 'long event',
+        'start': start.toIso8601String(),
+        'end': end.toIso8601String(),
+      });
+      WidgetSnapshot at(DateTime now) => WidgetSnapshot.today([event], now: now, zone: zone);
+      expect(end.difference(start).inHours, hours);
+      for (final day in [0, 1, 6]) {
+        final doc = at(start.add(Duration(days: day, hours: 3)));
+        final row = doc.items.single;
+        expect(doc.days.values.expand((rows) => rows).single, same(row));
+        expect(row.time, day == 0 ? '09:00' : '00:00');
+        expect(row.end, '09:00');
+        expect(row.startMs, start.millisecondsSinceEpoch);
+        expect(row.endMs, end.millisecondsSinceEpoch);
+      }
+      expect(at(end.subtract(const Duration(milliseconds: 1))).items.single.title, 'long event');
+      expect(at(end).items, isEmpty);
+    }
+  });
+
+  test('multi-year spans clip only the wire interval to seven local calendar dates', () {
+    const start = '2024-01-01T00:00Z', end = '2029-01-01T00:00Z';
+    final event = object('action', 'long-id', {'title': 'multi-year', 'start': start, 'end': end});
+    final doc = WidgetSnapshot.today(
+      [
+        event,
+        object('action', 'past', {'title': 'ended', 'start': start, 'end': '2026-10-30T16:00Z'}),
+        object('action', 'later', {'title': 'outside', 'start': '2026-11-06T05:00Z', 'end': end}),
+        object('action', 'last', {'title': 'inside', 'start': '2026-11-06T04:59Z', 'end': end}),
+      ],
+      now: DateTime.utc(2026, 10, 30, 16),
+      zone: 'America/New_York',
+    );
+    final cutoff = DateTime.utc(2026, 11, 6, 5).millisecondsSinceEpoch;
+    expect(doc.days.values.expand((rows) => rows).map((row) => row.title), [
+      'multi-year',
+      'inside',
+    ]);
+    expect(doc.items.single.toJson(), {
+      'time': '00:00',
+      'end': '00:00',
+      'title': 'multi-year',
+      'startMs': DateTime.utc(2026, 10, 30, 4).millisecondsSinceEpoch,
+      'endMs': cutoff,
+    });
+    final last = doc.days['2026-11-05']!.single;
+    expect(last.startMs, cutoff - 60000);
+    expect(last.endMs, cutoff);
+    expect(event.data['start'], start);
+    expect(event.data['end'], end);
+  });
+
   test('daily and global caps are chronological across a DST transition', () {
     final doc = WidgetSnapshot.today(
       [
@@ -402,6 +460,75 @@ void main() {
       await app.close();
     }
   });
+
+  testWidgets(
+    'a resumed Windows timeChange immediately updates the widget and subsequent local writes',
+    (tester) async {
+      // Establish the initial state before mounting any lifecycle observer.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final host = WindowsHost(qa: 'test');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      late MockStreamHandlerEventSink events;
+      messenger.setMockStreamHandler(
+        const EventChannel('app.prism.next/windows/events'),
+        MockStreamHandler.inline(
+          onListen: (_, sink) {
+            events = sink;
+          },
+        ),
+      );
+      var zone = 'UTC';
+      final docs = <Json>[];
+      messenger.setMockMethodCallHandler(host.channel, (call) async {
+        if (call.method == 'widget.publish') {
+          final args = call.arguments! as Map<Object?, Object?>;
+          docs.add(jsonDecode(args['snapshot']! as String) as Json);
+        }
+        return switch (call.method) {
+          'device.timeZone' => zone,
+          'window.isMaximized' => false,
+          'reminders.precision' => 'exact',
+          'reminders.receipts' => <Object>[],
+          _ => null,
+        };
+      });
+      final clock = PrismClock(now: () => DateTime.utc(2026, 12, 30, 8, 30), zoneId: 'UTC');
+      final app = PhaseApp(tester, platform: host, clock: clock);
+      try {
+        await app.start(populated: false, route: '/settings');
+        final worker = app.worker;
+        await app.request(
+          const SaveEdits([
+            Edit('action', {'title': 'cross day', 'start': '2026-12-30T20:00Z'}),
+          ]),
+        );
+        await app.settle();
+        expect(tester.binding.lifecycleState, AppLifecycleState.resumed);
+        expect(docs.last.list<Json>('items').single['time'], '20:00');
+        expect(app.container.read(todayProvider).requireValue.day.actions, hasLength(1));
+        final writes = docs.length;
+        zone = 'Asia/Shanghai';
+        events.success('timeChange');
+        await app.settle();
+        expect(tester.binding.lifecycleState, AppLifecycleState.resumed);
+        expect(app.worker, same(worker));
+        expect(docs.length, greaterThan(writes));
+        expect(docs.last['items'], isEmpty);
+        expect(docs.last.mapAt('days')!.list<Json>('2026-12-31').single['time'], '04:00');
+        expect(app.container.read(clockProvider).zoneId, zone);
+        expect(app.container.read(todayProvider).requireValue.day.actions, isEmpty);
+        final saved = await app.request(
+          const SaveEdits([
+            Edit('record', {'text': 'new local edit'}),
+          ]),
+        );
+        expect(saved.single.data['zone'], zone);
+      } finally {
+        await app.close();
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 
   testWidgets('a membership-only denial immediately removes both public projections', (
     tester,
