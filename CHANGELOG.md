@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Structured multi-field elicitation cards (`request_wait` form mode) allowing single-choice, multi-choice, toggle, and text inputs with smart defaults and one-click submission in a single turn.
+- First-class schedule tools (`propose_schedule` and `commit_schedule`) compressing draft conflict checking, creation, update, and adoption into single-hop calls with structured error recovery (`reason`, `field`, `hint`, `retryable`).
+- Automatic native IANA timezone detection across Android (`TimeZone.getDefault().id`), Windows (live system ICU mapping + `WM_TIMECHANGE` updates), and Dart (`PrismClock.resolveZoneId` + `SetZone`), eliminating manual timezone confirmation turns.
+- Persisted authoritative `adoption` action receipts on adopted schedule plans, enabling guarded action-only undo across peer devices and after app restarts.
+- Four-layer desktop and home-screen widget synchronization: default-visible non-local schedules (including AI-adopted and AI-committed items with per-schedule opt-out), direct event-driven publishing with pause/exit flush, 7-day rolling UTC-instant public snapshots supporting ongoing/overnight/all-day/DST/offline timezone rollover, Android exact boundary & midnight alarms with boot recovery and low-power `WorkManager` cross-device sync (including attached-paused handoff), and Windows tray low-frequency sync.
+
+### Changed
+- Assistant interaction prompt now follows an autonomy gradient: reuses known context and timezone, proactively proposes editable drafts with sensible defaults for reversible actions, batches multi-dimensional clarifications into one form, and removes redundant per-turn `get_work` calls.
+- Schedule proposal cards display full local date, start–end time ranges, durations, and modification indicators for existing actions; chat tool summaries now map all current tool names and distinct error reasons instead of generic fallbacks.
+- `discover` now indexes built-in tool IDs, usage guidance, and bilingual keywords; `commit_schedule` / `prism:decision` supports natural confirmation phrases and explicit multi-draft `artifactId` targeting while strictly blocking form-generated text from authorizing schedule writes.
+
+### Fixed
+- Eliminated the `stale` self-abort race condition during concurrent `poll()` and transactional writes by committing `run.refs` and run state atomically via `t.onCommit`, and guarded SSE stream writes against disconnected clients.
+- Fixed cross-device plan adoption sync so UI adoption updates `artifact.status = 'adopted'`, reconciles pinned work and moved-action references atomically, settles only explicitly bound confirmation waits (`confirmArtifactId`), preserves unrelated waits, and clears optimistic conflict state.
+- Preserved assistant waiting questions in conversation history without duplicating the card header, routed single-wait chat replies cleanly, and ensured collection-based privacy revocations clear public widget snapshots immediately.
+
 ## [2.4.0] - 2026-12-30
 
 ### Added
