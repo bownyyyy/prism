@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/data/db/dao_objects.dart';
+import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/design_system/components/prism_markdown.dart';
 import 'package:prism_client/design_system/components/prism_omnibox.dart';
@@ -17,8 +18,15 @@ import 'package:prism_client/state/capture.dart';
 import 'package:prism_client/state/session.dart';
 
 class MainComposer extends ConsumerStatefulWidget {
-  const MainComposer({super.key, this.conversationId, this.onSent, this.autofocus = false});
+  const MainComposer({
+    super.key,
+    this.conversationId,
+    this.waiting,
+    this.onSent,
+    this.autofocus = false,
+  });
   final String? conversationId;
+  final WorkObject? waiting;
   final VoidCallback? onSent;
   final bool autofocus;
   @override
@@ -82,10 +90,16 @@ class _MainComposerState extends ConsumerState<MainComposer> {
     if (send ? !_draft.canSend : _chat || !_draft.canSave) return;
     final editing = _text.value;
     if (editing.isComposingRangeValid && !editing.composing.isCollapsed) return;
+    final waiting = widget.waiting;
+    final reply =
+        send &&
+        waiting != null &&
+        waiting.actionsAt(ref.read(clockProvider).now).contains(WorkAction.reply);
     final saved = await attempt(
       context,
       () => _draft.submit(
         send: send,
+        replyTo: reply ? waiting : null,
         conversationId: widget.conversationId ?? PrismConstants.mainConversationId,
         origin: send ? null : RecordOrigin.personal,
         expressed: send ? null : ref.read(clockProvider).utcIso(),

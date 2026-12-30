@@ -2,8 +2,8 @@
 export const components = 'list table gallery timeline calendar board map graph document compare chart form'.split(' ')
 export const extensions = 'schema collection view skill tool plugin automation'.split(' ')
 export const active = o => !!o && !o.deleted && (o.data.status ?? 'active') === 'active'
-export const check = (ok, message, code='invalid') => {
-  if (!ok) throw Object.assign(new Error(message), {code})
+export const check = (ok, message, code='invalid', meta) => {
+  if (!ok) throw Object.assign(new Error(message), {code, ...(meta ?? {})})
 }
 export const isId = s => typeof s === 'string' && /^[a-zA-Z0-9_:.-]{1,190}$/.test(s) &&
   !['__proto__','prototype','constructor'].includes(s)

@@ -171,7 +171,7 @@ export class Transaction {
   }
 }
 
-export function ownerChange(t,c,deviceId) {
+export function ownerChange(t,c,deviceId,adoption) {
   const {id,type,expected,operationId,compensates}=c
   check(isId(id)&&isId(operationId)&&Number.isInteger(expected)&&expected>=0,'请核对操作编号')
   const prev=t.get(id,true)
@@ -192,7 +192,7 @@ export function ownerChange(t,c,deviceId) {
     const original=t.read('log/'+compensates)
     check(original?.targetId===id && canUndo(original,t.get),'原有内容已变化，不能直接撤销','conflict')
   }
-  let data=c.data
+  let data=c.data,refs=c.refs
   if(!c.deleted&&type==='memory'&&data&&typeof data==='object'&&!Array.isArray(data)){
     if(prev&&!Object.hasOwn(data,'text'))data={...prev.data,...data}
     if(data.ownerLocked===undefined){
@@ -200,11 +200,22 @@ export function ownerChange(t,c,deviceId) {
       else if(prev.data.ownerLocked!==undefined)data={...data,ownerLocked:prev.data.ownerLocked}
     }
   }
-  if(!c.deleted&&type==='artifact'&&prev?.data.kind==='note_proposal'&&data?.status){
-    data={...prev.data,...data,kind:'note_proposal',conversationId:prev.data.conversationId,workId:prev.data.workId}
+  if(!c.deleted&&type==='artifact'&&['note_proposal','plan'].includes(prev?.data.kind)&&data?.status){
+    data={...prev.data,...data,kind:prev.data.kind,conversationId:prev.data.conversationId,workId:prev.data.workId}
+    if(prev.data.kind==='plan')refs??=prev.refs
+  }
+  if(!c.deleted&&type==='artifact'&&data?.kind==='plan'){
+    // The service supplies the verified batch separately from the client
+    // patch. A later status edit cannot replace a receipt with arbitrary IDs.
+    data={...data}
+    delete data.adoption
+    if(data.status==='adopted'&&prev?.data.kind==='plan'){
+      const receipt=prev.data.status==='adopted'?prev.data.adoption:adoption
+      if(receipt)data.adoption=receipt
+    }
   }
   const o=t.put(type,data,id,{expected,operationId,compensates,deleted:c.deleted,author:'user',local:c.local,
-    refs:c.refs,at:c.at,basis:'owner',migration:c.migration})
+    refs,at:c.at,basis:'owner',migration:c.migration})
   return o
 }
 export function visibleToOwner(t,o,path=new Set()) {

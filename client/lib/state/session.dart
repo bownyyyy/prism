@@ -18,7 +18,23 @@ import 'package:prism_client/platform/client_host.dart';
 import 'package:prism_client/platform/platform_bridge.dart';
 
 final platformProvider = Provider<PlatformBridge>((ref) => ClientHost());
-final clockProvider = Provider<PrismClock>((ref) => PrismClock());
+final _deviceZoneProvider = FutureProvider<String?>((ref) async {
+  final platform = ref.watch(platformProvider);
+  String? raw;
+  try {
+    raw = await platform.localTimeZone().timeout(const Duration(seconds: 2));
+  } catch (_) {
+    // Headless tests, detached activities and older hosts may lack the method.
+  }
+  return PrismClock.resolveZoneId(raw);
+});
+final clockProvider = Provider<PrismClock>(
+  (ref) => PrismClock(
+    zoneId: ref.watch(
+      _deviceZoneProvider.select((zone) => zone.valueOrNull ?? PrismClock.resolveZoneId(null)),
+    ),
+  ),
+);
 final initialPathProvider = Provider<String?>((ref) => null);
 
 /// Cross-object previews depend on current source versions and access, not
@@ -73,7 +89,7 @@ final bootProvider = FutureProvider<DataWorker>((ref) async {
     host,
     allowLoopback: kDebugMode && host is ClientHost && host.qa != null,
     projection: Platform.isAndroid ? Projection.android : Projection.desktop,
-    zone: ref.watch(clockProvider).zoneId,
+    zone: ref.watch(_deviceZoneProvider.future),
   );
   if (disposed) await worker.close();
   return worker;
@@ -350,7 +366,9 @@ final todayProvider = StateNotifierProvider<ProjectionReader<DayDetails>, AsyncV
   final clock = ref.watch(clockProvider);
   return ProjectionReader(
     ref.watch(libraryProvider),
-    () => LoadDay(clock.now, includeChat: false),
+    // Send the instant, not a TZDateTime tied to the UI isolate's database.
+    // The worker converts it with the same resolved zone when loading the day.
+    () => LoadDay(clock.utcNow, includeChat: false),
     projectionTypes,
     interval: const Duration(minutes: 1),
   );

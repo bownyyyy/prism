@@ -18,6 +18,20 @@ const safeConfig = {
 const textInput = text=>({type:'text',text,text_elements:[]})
 const failure = code => Object.assign(new Error(code), {code})
 
+// Provider messages and stderr may echo credentials or conversation text.
+// Only return a fixed category, never the matching line or request payload.
+function diagnostic(detail){
+  const text=String(detail??'')
+  if(/authenticat|unauthorized|forbidden|401|403/i.test(text))return 'authorization'
+  if(/rate limit|quota|429/i.test(text))return 'rate_limit'
+  if(/timed? ?out|timeout/i.test(text))return 'timeout'
+  if(/connection|network|ECONN/i.test(text))return 'connection'
+  if(/context length|context window/i.test(text))return 'context_length'
+  if(/invalid.*schema|invalid.*tool/i.test(text))return 'tool_schema'
+  if(/panic|out of memory/i.test(text))return 'process_failure'
+  return 'unknown'
+}
+
 // Deployment configuration belongs to the runner, never to individual requests.
 export function providerOptions({baseUrl,reasoningEffort}={}) {
   if(reasoningEffort!==undefined&&!['none','minimal','low','medium','high','xhigh'].includes(reasoningEffort))
@@ -99,7 +113,7 @@ export async function openSession({instructions, tools, model, apiKey, binary = 
       if (!p) return
       pending.delete(msg.id)
       clearTimeout(p.timer)
-      if(msg.error){debug?.(p.method,msg.error.message);p.reject(failure('rpc_'+p.method))}
+      if(msg.error){debug?.(p.method,diagnostic(msg.error.message));p.reject(failure('rpc_'+p.method))}
       else p.resolve(msg.result)
       return
     }
@@ -116,7 +130,7 @@ export async function openSession({instructions, tools, model, apiKey, binary = 
     if (method==='turn/completed') {
       if (p.turn.status==='completed') t.resolve()
       else {
-        debug?.('turn',p.turn.error?.message)
+        debug?.('turn',diagnostic(p.turn.error?.message))
         t.reject(failure(p.turn.status==='interrupted'?'interrupted':'model_failed'))
       }
     }
@@ -183,9 +197,16 @@ wire_api="responses"
     const version=execFileSync(binary,['--version'],{...options,timeout:10000,encoding:'utf8'}).trim()
     if (version!=='codex-cli '+VERSION) throw failure('wrong_codex_version')
     const args=['app-server']
-    child=spawn(binary,args,{...options,stdio:['pipe','pipe',fixturePort?'inherit':'ignore']})
-    child.once('error',()=>fail(failure('launch_failed')))
-    child.once('exit',()=>fail(failure('exited')))
+    child=spawn(binary,args,{...options,stdio:['pipe','pipe',fixturePort?'inherit':'pipe']})
+    let stderrTail=Buffer.alloc(0)
+    child.stderr?.on('data',chunk=>{
+      stderrTail=Buffer.concat([stderrTail,chunk.subarray(-2048)]).subarray(-2048)
+    })
+    child.once('error',err=>{debug?.('launch',err?.code??'error');fail(failure('launch_failed'))})
+    child.once('exit',(code,sig)=>{
+      if((code||sig)&&!closed)debug?.('exit',diagnostic(stderrTail),{code,sig})
+      fail(failure('exited'))
+    })
     child.stdin.on('error',()=>fail(failure('closed')))
     createInterface({input:child.stdout}).on('line',line=>{
       try{receive(line)}catch{fail(failure('protocol_error'))}
@@ -197,7 +218,7 @@ wire_api="responses"
       developerInstructions:'仅可使用此回合提供的工具。',config:safeConfig,approvalPolicy:'never',sandbox:'read-only',environments:[],cwd,model
     })
     if (opened.isolatedDynamicTools!==true || opened.modelProvider!==provider) {
-      debug?.('isolation',opened.isolatedDynamicTools,opened.modelProvider)
+      debug?.('isolation','isolation_unconfirmed')
       throw failure('isolation_unconfirmed')
     }
     model=opened.model

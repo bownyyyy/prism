@@ -10,7 +10,7 @@ final class GetConversationPage extends DataRequest<List<MessageObject>> {
   List<MessageObject> _run(_Runtime r) => r.dao.conversationPage(id, limit: limit, offset: offset);
 }
 
-typedef PlanPreview = ({ArtifactObject artifact, bool adopted});
+typedef PlanPreview = ({ArtifactObject artifact, bool adopted, bool canUndo});
 typedef DayDetails = ({
   Hydration day,
   List<NoteRow> todayNotes,
@@ -69,7 +69,11 @@ final class LoadDay extends DataRequest<DayDetails> {
         if (plans != null)
           for (final row in plans)
             if (_project(dao, row['id']! as String) case final ArtifactObject a)
-              (artifact: a, adopted: dao.meta<int>('adopted/${a.id}') == a.v),
+              (
+                artifact: a,
+                adopted: a.status == 'adopted' || dao.meta<int>('adopted/${a.id}') == a.v,
+                canUndo: r.local.canUndoPlan(a),
+              ),
       ],
       activity: includeChat ? dao.activities() : const [],
     );

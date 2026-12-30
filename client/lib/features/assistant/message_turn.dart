@@ -10,6 +10,7 @@ import 'package:prism_client/design_system/components/tool_run_summary.dart';
 import 'package:prism_client/domain/models/activity.dart';
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
+import 'package:prism_client/features/assistant/labels.dart';
 import 'package:prism_client/features/shared/linked_objects.dart';
 import 'package:prism_client/features/shared/media.dart';
 import 'package:prism_client/features/today/proposal.dart';
@@ -53,10 +54,10 @@ class MessageTurn extends ConsumerWidget {
               .reversed
               .toList();
     final events = records
-        .where(
-          (a) => a.operation != null && !a.operation!.startsWith('codex.') && a.result != 'denied',
-        )
+        .where((a) => a.operation != null && !a.operation!.startsWith('codex.'))
         .toList();
+    final attention =
+        events.where((a) => a.failed).firstOrNull ?? events.where((a) => a.pending).firstOrNull;
     final finish = records.where((e) => e.operation == 'codex.finish').firstOrNull;
     final elapsed = finish?.toJson()['elapsedMs'] ?? finish?.toJson().mapAt('usage')?['elapsedMs'];
     final refs = {for (final r in message.evidence) r.id: r};
@@ -76,15 +77,19 @@ class MessageTurn extends ConsumerWidget {
           ),
         if (!me && events.isNotEmpty)
           ToolRunSummary(
-            summary: events.take(3).map((a) => _operation(a.operation!)).join(' · '),
+            summary: attention == null
+                ? events.take(3).map((a) => operationLabel(a.operation)).join(' · ')
+                : '${operationLabel(attention.operation)} · ${resultLabel(attention.result, reason: attention.reason)}',
             elapsed: elapsed is num ? '${(elapsed / 1000).toStringAsFixed(1)}s' : null,
             steps: [
               for (final a in events)
                 PrismToolStep(
-                  name: _operation(a.operation!),
+                  name: operationLabel(a.operation),
+                  failure: toolFailureLabel(a.result, reason: a.reason),
+                  pending: a.pending ? resultLabel(a.result) : null,
                   source: a.toJson().string('source') ?? a.type ?? '个人资料库',
                   permission: a.toJson().string('permission') ?? (a.after != null ? '写入' : '读取'),
-                  onOpen: a.type == 'record' && a.targetId != null
+                  onOpen: !a.failed && !a.pending && a.type == 'record' && a.targetId != null
                       ? () => context.go(notePath(a.targetId!))
                       : null,
                 ),
@@ -112,6 +117,8 @@ class MessageTurn extends ConsumerWidget {
                 slots: plan.artifact.slots,
                 source: plan.artifact.ref,
                 adopted: plan.adopted,
+                adoption: plan.artifact.adoption,
+                canUndo: plan.canUndo,
               ),
       ],
     );
@@ -237,18 +244,6 @@ class MessageTurn extends ConsumerWidget {
     // region otherwise consumes right-clicks on the Markdown itself.
     return context.handset ? interactive : SelectionArea(child: interactive);
   }
-
-  String _operation(String op) => switch (op) {
-    'search_memory' => '检索笔记',
-    'read_object' => '读取原件',
-    'plan.preview' => '检查日程冲突',
-    'read_schedule' => '查看日程',
-    'list_objects' => '查看资料',
-    'read_objects' => '读取原件',
-    'create_object' => '写入资料',
-    'search' => '查找资料',
-    _ => '使用工具',
-  };
 }
 
 /// Reserve a fixed footer so hovering never moves a message or the scroll anchor.

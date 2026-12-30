@@ -309,9 +309,22 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
     final messages = detail?.messages ?? const <MessageObject>[];
     final artifacts = detail?.artifacts ?? const <ArtifactObject>[];
     final works = detail?.works ?? const <WorkObject>[];
+    final waiting = works.where((w) => w.asksQuestion).singleOrNull;
+    final last = messages.lastOrNull;
+    // Waiting questions and later answers can share one work id. Show its
+    // proposal only once, on the most recent assistant turn for that work.
+    final lastAssistant = {
+      for (final message in messages)
+        if (message.role == 'assistant' && message.workId != null) message.workId!: message.id,
+    };
     final plans = [
       for (final item in artifacts)
-        if (item.kind == 'plan') (artifact: item, adopted: detail!.adoptedPlans.contains(item.id)),
+        if (item.isPlan)
+          (
+            artifact: item,
+            adopted: detail!.adoptedPlans.contains(item.id),
+            canUndo: detail.undoablePlans.contains(item.id),
+          ),
     ];
     final proposals = artifacts.where((a) => a.isNoteProposal && a.proposalStatus != 'dismissed');
     final targets = <String, List<ArtifactObject>>{};
@@ -401,7 +414,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                   child: MessageTurn(
                     message,
                     activity: detail!.activity,
-                    plans: plans,
+                    plans: lastAssistant[message.workId] == message.id ? plans : const [],
                     compact: compact,
                     canAsk: !archived,
                     highlight: hit?.id == message.id && hit?.v == message.v ? hit?.passage : null,
@@ -422,7 +435,18 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
               if (latest) ...[
                 for (final w in works)
                   if (w.asksQuestion)
-                    WorkEditor(w, compact: true, onOpen: () => context.go(taskPath(w.id)))
+                    WorkEditor(
+                      w,
+                      compact: true,
+                      hideQuestionTitle:
+                          w == works.first &&
+                          last != null &&
+                          last.role == 'assistant' &&
+                          last.workId == w.id &&
+                          last.text.trim() == w.question?.trim() &&
+                          !targets.containsKey(last.id),
+                      onOpen: () => context.go(taskPath(w.id)),
+                    )
                   else if (w.status == 'waiting')
                     Align(
                       alignment: Alignment.centerLeft,
@@ -435,16 +459,14 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                   else
                     LiveReply(w, key: ValueKey('work:${w.id}')),
                 for (final p in plans)
-                  if (p.artifact.slots.isNotEmpty &&
-                      !messages.any(
-                        (m) =>
-                            m.role != 'user' && m.workId != null && m.workId == p.artifact.workId,
-                      ))
+                  if (p.artifact.slots.isNotEmpty && !lastAssistant.containsKey(p.artifact.workId))
                     Proposal(
                       key: ValueKey((p.artifact.id, p.artifact.v)),
                       slots: p.artifact.slots,
                       source: p.artifact.ref,
                       adopted: p.adopted,
+                      adoption: p.artifact.adoption,
+                      canUndo: p.canUndo,
                     ),
                 for (final a in trailing) NoteProposalCard(a, key: ValueKey(a.id)),
               ] else
@@ -593,6 +615,12 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
               MainComposer(
                 key: ValueKey('composer-${widget.id}'),
                 conversationId: widget.id,
+                waiting:
+                    waiting != null &&
+                        !detail!.pendingWork.contains(waiting.id) &&
+                        waiting.data['pending'] != true
+                    ? waiting
+                    : null,
                 autofocus: widget.autofocus,
                 onSent: () => _page(0),
               );

@@ -1,5 +1,6 @@
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/dynamic_ext.dart';
+import 'package:prism_client/domain/models/life.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
 
 typedef ObjectLookup = PrismObject? Function(String id);
@@ -10,9 +11,15 @@ enum AccessMode { full, readOnly, noAnalysis, denied }
 /// The owner can still read private notes. These restrictions govern assistant
 /// access and derived projections, not an owner's ability to edit their notes.
 final class PolicyEvaluator {
-  const PolicyEvaluator(this.lookup, {this.version, this.fieldProjection = false});
+  const PolicyEvaluator(
+    this.lookup, {
+    this.version,
+    this.fieldProjection = false,
+    this.pendingAdoption,
+  });
   final ObjectLookup lookup;
   final VersionLookup? version;
+  final bool Function(String planId, String? actionId)? pendingAdoption;
 
   /// Only a projection that checks individual fields may keep the rest of
   /// a restricted row. Other readers conservatively suppress the whole row.
@@ -89,13 +96,57 @@ final class PolicyEvaluator {
     _ => AccessMode.denied,
   };
 
+  bool _adoptionAdvance(WorkObject work, SourceRef ref, PrismObject? source) {
+    if (ref.v == null ||
+        ref.start != null ||
+        ref.end != null ||
+        source == null ||
+        source.deleted ||
+        source.author != 'user' ||
+        source.v != ref.v! + 1) {
+      return false;
+    }
+    bool adoptedHere(ArtifactObject plan) =>
+        plan.isPlan &&
+        !plan.deleted &&
+        plan.status == 'adopted' &&
+        plan.author == 'user' &&
+        (plan.workId == work.id ||
+            work.conversationId != null && plan.conversationId == work.conversationId);
+    if (source is ArtifactObject) {
+      return adoptedHere(source) && pendingAdoption?.call(source.id, null) == true;
+    }
+    if (source is! ActionObject) return false;
+    // Later turns and distinct works in the same conversation can retain
+    // the plan in evidence without listing it among their own deliveries.
+    for (final edge in [
+      for (final a in work.artifacts)
+        if (a.string('id') case final id?) SourceRef(id, v: a.number('v')),
+      ...work.evidence,
+    ]) {
+      final plan = lookup(edge.id);
+      if (plan is ArtifactObject &&
+          adoptedHere(plan) &&
+          (edge.v == null || plan.v == edge.v! + 1) &&
+          plan.slots.any((s) => s.id == source.id && s.v == ref.v) &&
+          pendingAdoption?.call(plan.id, source.id) == true) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Derived previews must honor the current policy, including a local
   /// tightening still waiting for sync. Personal originals stay readable.
   /// Unlike allows(), archived memories may be inspected here for recovery.
   bool canProject(PrismObject? root) {
     final seen = <String>{};
     bool visit(PrismObject? o) {
-      if (o == null || !ownerVisible(o) || mode(o).index >= AccessMode.noAnalysis.index) {
+      // Work evidence is checked below against the pending adoption as well
+      // as the ordinary head. Other owner-visible reads stay strict.
+      if (o == null ||
+          o is! WorkObject && !ownerVisible(o) ||
+          mode(o).index >= AccessMode.noAnalysis.index) {
         return false;
       }
       if (!seen.add(o.id)) return true;
@@ -112,7 +163,8 @@ final class PolicyEvaluator {
             !o.evidence.any((e) => e.id == r.id)) {
           return true;
         }
-        return r.matches(source) && visit(source);
+        return (r.matches(source) || o is WorkObject && _adoptionAdvance(o, r, source)) &&
+            visit(source);
       });
     }
 

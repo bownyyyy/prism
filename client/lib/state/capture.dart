@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/core/ids.dart';
+import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/record.dart';
 import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
@@ -231,6 +232,7 @@ class CaptureController extends ChangeNotifier {
 
   Future<PrismObject?> submit({
     required bool send,
+    WorkObject? replyTo,
     SourceRef? source,
     String conversationId = PrismConstants.mainConversationId,
     RecordOrigin? origin,
@@ -243,18 +245,33 @@ class CaptureController extends ChangeNotifier {
     _notify();
     try {
       await ensureSaved();
-      final saved = await library.request(
-        SubmitCapture(
-          key,
-          {..._header, 'expressed': ?expressed},
-          send: send,
-          createConversation: createConversation,
-          source: source,
-          conversationId: conversationId,
-          origin: origin,
-          opId: PrismIds.operationId(),
-        ),
-      );
+      final PrismObject saved;
+      if (send &&
+          replyTo != null &&
+          replyTo.conversationId == conversationId &&
+          key == DraftKeys.chat(conversationId) &&
+          !createConversation &&
+          source == null &&
+          !hasMedia &&
+          _header.list<Object?>('refs').isEmpty) {
+        await library.request(
+          ControlWork(replyTo.id, replyTo.v, WorkAction.reply, text: text, fromChat: true),
+        );
+        saved = replyTo;
+      } else {
+        saved = await library.request(
+          SubmitCapture(
+            key,
+            {..._header, 'expressed': ?expressed},
+            send: send,
+            createConversation: createConversation,
+            source: source,
+            conversationId: conversationId,
+            origin: origin,
+            opId: PrismIds.operationId(),
+          ),
+        );
+      }
       _header = const {};
       _dirty = false;
       _sequence++;

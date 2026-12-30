@@ -240,7 +240,7 @@ class _GroupState extends ConsumerState<_Group> {
       dateTimeText(items.first.event.at, timeOnly: true),
       if (items.length > 1) '${items.length} 步',
       if (event.trigger != null) triggerLabel(event.trigger),
-      resultLabel(items.first.event.result),
+      resultLabel(items.first.event.result, reason: items.first.event.reason),
     ];
     final actions = Wrap(
       spacing: 6,
@@ -397,7 +397,7 @@ class _Detail extends StatelessWidget {
         spacing: 7,
         children: [
           label(
-            '${actorLabel(e.author)} · ${operationLabel(e.operation)} · ${resultLabel(e.result)} · ${dateTimeText(e.at)}',
+            '${actorLabel(e.author)} · ${operationLabel(e.operation)} · ${resultLabel(e.result, reason: e.reason)} · ${dateTimeText(e.at)}',
             size: PrismSize.secondary,
             medium: true,
             lines: null,

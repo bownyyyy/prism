@@ -6,11 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/assistant.dart';
+import 'package:prism_client/domain/models/prism_object.dart';
 import 'package:prism_client/features/assistant/controller.dart';
 import 'package:prism_client/shell/voice_sheet.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/capture.dart';
 import 'package:prism_client/state/session.dart';
+
+part 'reply_form.dart';
 
 class DraftVoice extends ConsumerStatefulWidget {
   const DraftVoice({
@@ -70,11 +73,12 @@ class WorkEditor extends ConsumerStatefulWidget {
     this.action = WorkAction.reply,
     this.compact = false,
     this.focus = false,
+    this.hideQuestionTitle = false,
     this.onOpen,
   }) : super(key: ValueKey(DraftKeys.work(work.id, work.v, action)));
   final WorkObject work;
   final WorkAction action;
-  final bool compact, focus;
+  final bool compact, focus, hideQuestionTitle;
   final VoidCallback? onOpen;
   @override
   ConsumerState<WorkEditor> createState() => _WorkEditorState();
@@ -84,10 +88,12 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
   final _text = TextEditingController();
   final _focus = FocusNode();
   late final _key = DraftKeys.work(widget.work.id, widget.work.v, widget.action);
+  _FormReply? _form;
   bool _ready = false, _sending = false, _focused = false;
   String? _error;
   @override
   void dispose() {
+    _form?.dispose();
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -98,6 +104,7 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
     final current = ref.read(taskProvider(w.id)).valueOrNull;
     final draft = ref.read(captureProvider(_key));
     final value = _text.value;
+    final form = _form;
     if (_sending ||
         !_ready ||
         current == null ||
@@ -106,7 +113,8 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
         !current.work.actionsAt(ref.read(clockProvider).now).contains(widget.action) ||
         value.isComposingRangeValid && !value.composing.isCollapsed ||
         draft.text != value.text ||
-        draft.text.trim().isEmpty) {
+        form?.composing == true ||
+        !(form?.canSubmit ?? draft.text.trim().isNotEmpty)) {
       return;
     }
     setState(() {
@@ -114,9 +122,17 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
       _error = null;
     });
     try {
-      await ref
-          .read(libraryProvider)
-          .request(ControlWork(w.id, w.v, widget.action, text: value.text));
+      final request = ControlWork(
+        w.id,
+        w.v,
+        widget.action,
+        text: form?.replyText ?? value.text,
+        answers: form?.answers,
+      );
+      final library = ref.read(libraryProvider);
+      // Drain coalesced edits before the worker consumes this draft.
+      await draft.ensureSaved();
+      await library.request(request);
       if (!mounted) return;
       ref.invalidate(captureProvider(_key));
       if (widget.action == WorkAction.amend) Navigator.pop(context);
@@ -143,8 +159,20 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
         !current.work.actionsAt(ref.read(clockProvider).now).contains(widget.action);
     if (!_ready && draft.ready) {
       _text.text = draft.text;
+      if (w.form case final WaitForm schema when reply) {
+        _form = _FormReply(schema, draft);
+      }
       _ready = true;
     }
+    final form = _form;
+    void changeText(String value) {
+      if (form == null) {
+        draft.update({'text': value});
+      } else {
+        form.save(note: value);
+      }
+    }
+
     if (compact && current?.pending == true) {
       return PrismCard(
         subtle: true,
@@ -176,13 +204,13 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
             focus: _focus,
             label: reply ? '语音回答' : '语音输入',
             enabled: enabled,
-            changed: (value) => draft.update({'text': value}),
+            changed: changeText,
           ),
         PrismButton(
           key: const ValueKey('work-send'),
-          label: reply ? '发送回答' : '提交补充',
+          label: form == null ? (reply ? '发送回答' : '提交补充') : form.schema.submitLabel ?? '确认并继续',
           trailing: PrismIcons.arrowRight,
-          onPressed: enabled && draft.text.trim().isNotEmpty ? _submit : null,
+          onPressed: enabled && (form?.canSubmit ?? draft.text.trim().isNotEmpty) ? _submit : null,
         ),
       ],
     );
@@ -199,25 +227,41 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
             color: t.sigNeed,
             lines: null,
           ),
-          if (widget.onOpen != null)
-            HoverTile(touch: true, onTap: widget.onOpen, child: title)
-          else
-            title,
+          if (!widget.hideQuestionTitle)
+            if (widget.onOpen != null)
+              HoverTile(touch: true, onTap: widget.onOpen, child: title)
+            else
+              title,
         ] else
           Text('补充说明', style: PrismTypography.section),
+        if (form != null)
+          for (final field in form.schema.fields)
+            _WaitInput(
+              key: ValueKey('wait-${field.id}'),
+              field: field,
+              form: form,
+              enabled: enabled,
+            ),
         Field(
           key: ValueKey(reply ? 'reply-field' : 'amend-field'),
           controller: _text,
           focus: _focus,
           active: enabled,
           fill: t.pane,
-          contentPadding: compact ? null : const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-          minLines: compact ? 1 : 2,
-          lines: 6,
-          hint: reply ? '写下你的回答…' : '接下来按什么要求做？',
+          contentPadding: compact || form != null
+              ? null
+              : const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+          minLines: compact || form != null ? 1 : 2,
+          lines: form != null ? 1 : 6,
+          hint: form != null
+              ? '补充说明（可选）'
+              : reply
+              ? '写下你的回答…'
+              : '接下来按什么要求做？',
           style: PrismTypography.input.copyWith(color: t.ink1),
-          onChanged: (s) => draft.update({'text': s}),
+          onChanged: changeText,
         ),
+        if (form?.error case final String error) label(error, color: t.sigErr, lines: null),
         if (stale && current != null || _error != null || draft.error != null)
           label(stale ? '问题已更新，请查看最新' : _error ?? '草稿暂未保存，请重试。', color: t.sigErr, lines: null),
         Wrap(

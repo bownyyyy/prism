@@ -21,8 +21,14 @@ String operationLabel(String? value) => switch (value) {
   'remove' => '移除',
   'undo' => '撤销',
   'purge' => '彻底删除',
-  'search_memory' => '查找资料',
-  'read_evidence' => '读取原件',
+  'propose_schedule' => '生成日程草案',
+  'commit_schedule' => '确认写入日程',
+  'search_memory' || 'search' => '查找资料',
+  'read_evidence' || 'read_object' || 'read_objects' => '读取原件',
+  'plan.preview' => '检查日程冲突',
+  'read_schedule' => '查看日程',
+  'list_objects' => '查看资料',
+  'create_object' => '写入资料',
   'follow_links' => '查看关联',
   'get_day_context' => '查阅日程',
   'discover' => '查找工具',
@@ -61,27 +67,50 @@ String triggerLabel(String? v) => switch (v) {
   null || '' => '未注明',
   _ => '其他',
 };
-String resultLabel(String? v) => switch (v) {
-  'committed' => '已提交',
-  'ok' => '已记录',
-  'read' => '已读取',
-  'denied' => '未获准',
-  'failed' => '失败',
-  'conflict' => '版本冲突',
-  'invalid' => '无效',
-  'obsolete' => '已失效',
-  'duplicate' => '已处理',
-  'expired' => '已到期',
-  'completed' => '已完成',
-  'waiting' => '等待中',
-  'running' => '进行中',
-  'paused' => '已暂停',
-  'queued' => '已排队',
-  'cancelled' => '已取消',
-  'reconciling' => '正在核对',
-  'unknown' => '结果待核对',
-  _ => '未注明',
-};
+String? toolFailureLabel(String? result, {String? reason}) {
+  final generic = switch (result) {
+    'denied' => '未获准',
+    'invalid' => '无效',
+    'not_found' => '找不到目标',
+    'precondition_failed' => '前置条件未满足',
+    'conflict' => '版本已变化',
+    'expired' => '已到期',
+    'extension' => '扩展出错',
+    'unavailable' => '暂不可用',
+    'failed' => '失败',
+    _ => null,
+  };
+  if (generic == null) return null;
+  return switch (reason) {
+    'schedule_conflict' => '时间有冲突',
+    'already_adopted' => '草案已采纳',
+    'ambiguous_drafts' => '存在多份草案',
+    'draft_modified_after_confirmation' => '草案已更新',
+    'version_mismatch' => '版本已变化',
+    'form_reply_cannot_authorize' => '表单回复不能直接写入日程',
+    _ => generic,
+  };
+}
+
+String resultLabel(String? v, {String? reason}) =>
+    toolFailureLabel(v, reason: reason) ??
+    switch (v) {
+      'committed' => '已提交',
+      'ok' => '已记录',
+      'read' => '已读取',
+      'obsolete' => '已失效',
+      'duplicate' => '已处理',
+      'completed' => '已完成',
+      'waiting' => '等待中',
+      'running' => '进行中',
+      'paused' => '已暂停',
+      'queued' => '已排队',
+      'pending' => '待处理',
+      'cancelled' => '已取消',
+      'reconciling' => '正在核对',
+      'unknown' => '结果待核对',
+      _ => '未注明',
+    };
 
 String groupDigits(int n) =>
     n.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');

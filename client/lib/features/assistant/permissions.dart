@@ -486,7 +486,7 @@ class _RuleEditState extends ConsumerState<_RuleEdit> {
               key: const ValueKey('rule-from'),
               title: '开始',
               value: _from,
-              initial: DateUtils.dateOnly(ref.read(clockProvider).now.toLocal()),
+              initial: DateUtils.dateOnly(ref.read(clockProvider).now),
               onChanged: (date) => setState(() {
                 _from = date;
                 _scopeDirty = true;
@@ -497,7 +497,7 @@ class _RuleEditState extends ConsumerState<_RuleEdit> {
               key: const ValueKey('rule-to'),
               title: '结束',
               value: _to,
-              initial: DateUtils.addDaysToDate(_from ?? ref.read(clockProvider).now.toLocal(), 1),
+              initial: DateUtils.addDaysToDate(_from ?? ref.read(clockProvider).now, 1),
               onChanged: (date) => setState(() {
                 _to = date;
                 _scopeDirty = true;

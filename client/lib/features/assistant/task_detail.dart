@@ -478,7 +478,7 @@ class _Trace extends StatelessWidget {
                 label(
                   event.after != null && receipts.contains(event.operationId)
                       ? '回执 · ${event.operationId} · v${event.after}'
-                      : resultLabel(event.result),
+                      : resultLabel(event.result, reason: event.reason),
                   color: t.ink2,
                   lines: 2,
                 ),

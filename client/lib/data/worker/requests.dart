@@ -97,14 +97,23 @@ final class Erase extends DataRequest<void> {
 }
 
 final class ControlWork extends DataRequest<void> {
-  const ControlWork(this.id, this.expected, this.action, {this.text});
+  const ControlWork(
+    this.id,
+    this.expected,
+    this.action, {
+    this.text,
+    this.answers,
+    this.fromChat = false,
+  });
   final String id;
   final int expected;
   final WorkAction action;
   final String? text;
+  final Json? answers;
+  final bool fromChat;
   @override
   void _run(_Runtime r) {
-    r.local.control(id, expected, action, text: text);
+    r.local.control(id, expected, action, text: text, answers: answers, fromChat: fromChat);
     r._feed?.invalidate(stopping: id);
   }
 }
@@ -186,6 +195,14 @@ final class AdoptSchedule extends DataRequest<List<PrismObject>> {
   final SourceRef? proposal;
   @override
   List<PrismObject> _run(_Runtime r) => r.local.adopt(slots, proposal: proposal);
+}
+
+final class UndoSchedule extends DataRequest<void> {
+  const UndoSchedule(this.receipt, {this.proposal});
+  final AdoptionReceipt receipt;
+  final SourceRef? proposal;
+  @override
+  void _run(_Runtime r) => r.local.undoSchedule(receipt, proposal: proposal);
 }
 
 final class GetWidgetSnapshot extends DataRequest<WidgetSnapshot> {

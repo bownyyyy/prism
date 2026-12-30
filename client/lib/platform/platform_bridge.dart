@@ -12,6 +12,7 @@ abstract interface class PlatformBridge {
   WidgetBridge get widget;
   AudioCapture get audio;
   Future<void> setFlagSecure(bool enabled);
+  Future<String?> localTimeZone();
   Future<String> privateDirectory();
   Future<String?> legacyVaultPath();
   Stream<({String? text, List<Uri> files})> get sharedContent;

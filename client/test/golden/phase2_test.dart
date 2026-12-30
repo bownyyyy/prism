@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_client/data/update/update_controller.dart';
+import 'package:prism_client/features/assistant/message_turn.dart';
 import 'package:prism_client/features/settings/update_section.dart';
 import 'package:prism_client/platform/update_bridge.dart';
 import 'package:prism_client/shell/navigation.dart';
@@ -99,6 +100,16 @@ void main() {
           FocusManager.instance.primaryFocus?.unfocus();
           await app.settle(loops: 8);
           await app.waitForImages();
+          if (name == '01-chat') {
+            final speaker = find.descendant(
+              of: find.byType(MessageTurn),
+              matching: find.text('Prism'),
+            );
+            final viewport = find
+                .ancestor(of: speaker, matching: find.byType(SingleChildScrollView))
+                .first;
+            expect(tester.getRect(speaker).top, greaterThanOrEqualTo(tester.getRect(viewport).top));
+          }
           final boundary = tester.renderObject<RenderRepaintBoundary>(keyOf('phase2-root'));
           final image = await tester.runAsync(() => boundary.toImage(pixelRatio: dpr));
           try {

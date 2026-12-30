@@ -120,7 +120,8 @@ void main() {
   verify(
     'Shortcuts respect the active composer, Ctrl+Shift+Enter saves privately, Enter never commits IME',
     (app, t) async {
-      await app.start(draft: {'text': '未发的主草稿'});
+      // Exercise ordinary message creation without a waiting reply target.
+      await app.start(question: false, draft: {'text': '未发的主草稿'});
       final box = find.descendant(of: find.byType(PrismOmnibox), matching: find.byType(TextField));
       expect(find.text('未发的主草稿'), findsOneWidget);
       await t.showKeyboard(box);
@@ -160,6 +161,20 @@ void main() {
       expect(find.text('重启恢复'), findsOneWidget);
     },
   );
+
+  verify('Ctrl+Enter in a chat with one legacy waiting question replies to that work', (
+    app,
+    t,
+  ) async {
+    await app.start(route: chatPath('prism:main'));
+    final box = find.descendant(of: find.byType(PrismOmnibox), matching: find.byType(TextField));
+    final before = await app.request(const ListObjects('message'));
+    await app.text(box, '留三分钟');
+    await app.key(LogicalKeyboardKey.enter);
+    expect((await app.request(const LoadTask('asking')))!.pending, isTrue);
+    expect(await app.request(GetDraft(DraftKeys.chat('prism:main'))), isNull);
+    expect(await app.request(const ListObjects('message')), hasLength(before.length));
+  });
 
   verify(
     'Palette searches local records, collections and actions; opens the actual schedule editor',

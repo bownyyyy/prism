@@ -186,12 +186,35 @@ typedef ConversationDetail = ({
   ConversationObject conversation,
   List<MessageObject> messages,
   List<WorkObject> works,
+  Set<String> pendingWork,
   List<ArtifactObject> artifacts,
   List<Activity> activity,
   Set<String> adoptedPlans,
+  Set<String> undoablePlans,
   int offset,
   bool more,
 });
+
+Activity? _conversationActivity(ObjectDao dao, Activity event) {
+  if (event.workId != null && _project(dao, event.workId) == null) return null;
+  final target = event.targetId;
+  if (target == null) return event;
+  if (dao.purged(target)) return null;
+  final head = dao.head(target);
+  if (head != null) return dao.policy.canProject(head) ? event : null;
+  if (!event.failed) return null;
+  // A missing target may be a built-in tool or a failed lookup. Retain only
+  // safe operation metadata, never a source label, reference or broken link.
+  return Activity({
+    'id': event.id,
+    'at': event.at,
+    'workId': event.workId,
+    'runId': event.runId,
+    'operation': event.operation,
+    'result': event.result,
+    'reason': event.reason,
+  });
+}
 
 final class LoadConversationDetail extends DataRequest<ConversationDetail> {
   const LoadConversationDetail(
@@ -252,23 +275,31 @@ final class LoadConversationDetail extends DataRequest<ConversationDetail> {
       for (final row in artifacts)
         if (_project(dao, row['id']! as String) case final ArtifactObject a) a,
     ];
+    final works = _conversationWork(dao, conversationId, DateTime.now());
     return (
       offset: start,
       conversation: conversation,
       messages: messages.length > limit ? messages.sublist(1) : messages,
       more: messages.length > limit,
-      works: _conversationWork(dao, conversationId, DateTime.now()),
+      works: works,
+      pendingWork: {
+        for (final w in works)
+          if (dao.pendingFor(w.id)) w.id,
+      },
       artifacts: projected,
       adoptedPlans: {
         for (final a in projected)
-          if (a.kind == 'plan' && dao.meta<int>('adopted/${a.id}') == a.v) a.id,
+          if (a.kind == 'plan' &&
+              (a.status == 'adopted' || dao.meta<int>('adopted/${a.id}') == a.v))
+            a.id,
+      },
+      undoablePlans: {
+        for (final a in projected)
+          if (r.local.canUndoPlan(a)) a.id,
       },
       activity: [
         for (final row in events)
-          if (Activity(decodeObject(row['payload_json'])) case final activity)
-            if ((activity.workId == null || _project(dao, activity.workId) != null) &&
-                (activity.targetId == null || _project(dao, activity.targetId) != null))
-              activity,
+          ?_conversationActivity(dao, Activity(decodeObject(row['payload_json']))),
       ],
     );
   }

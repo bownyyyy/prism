@@ -121,7 +121,7 @@ final class DataWorker {
   static Future<DataWorker> openPlatform(
     PlatformBridge host, {
     required Projection projection,
-    String? zone,
+    FutureOr<String?> zone,
     bool allowLoopback = false,
   }) async {
     // The private path and the OS-wrapped key are independent. Queue all
@@ -129,20 +129,21 @@ final class DataWorker {
     // thread round trip while the Flutter surface is being established.
     Uint8List? owned;
     try {
-      final (source, directory, key) = await (
+      final (source, directory, key, zoneId) = await (
         host.legacyVaultPath(),
         host.privateDirectory(),
         host.vault.getOrCreateMasterKey('prism.next.local.v2').then((bytes) {
           owned = bytes;
           return bytes;
         }),
+        Future<String?>.value(zone),
       ).wait;
       return open(
         path: p.join(directory, 'prism_v2.sqlite'),
         key: key,
         projection: projection,
         bridge: host.vault,
-        zone: zone,
+        zone: zoneId,
         allowLoopback: allowLoopback,
         legacy: source == null
             ? null

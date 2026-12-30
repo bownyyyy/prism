@@ -3,12 +3,38 @@
 #include "task_reminders.h"
 #include "updater.h"
 #include <roapi.h>
+#include <cstring>
+#include <cwchar>
+#include <iterator>
 
 namespace prism {
 namespace {
 using V = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
 using List = flutter::EncodableList;
+std::string LocalTimeZone() {
+  // System ICU is optional on older Windows installations. Its UChar
+  // buffer contains UTF-16 code units, just like wchar_t on Windows.
+  if (auto icu = LoadLibraryExW(L"icu.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+    using GetZone = int32_t(__cdecl*)(wchar_t*, int32_t, int32_t*);
+    const auto symbol = GetProcAddress(icu, "ucal_getDefaultTimeZone");
+    GetZone get_zone = nullptr;
+    static_assert(sizeof(get_zone) == sizeof(symbol));
+    std::memcpy(&get_zone, &symbol, sizeof(get_zone));
+    wchar_t zone[128]{};
+    int32_t status = 0;
+    const auto length = get_zone ? get_zone(zone, ARRAYSIZE(zone), &status) : 0;
+    FreeLibrary(icu);
+    if (status <= 0 && length > 0 && length < static_cast<int32_t>(ARRAYSIZE(zone))) {
+      auto id = Utf8(std::wstring_view(zone, length));
+      if (!id.empty() && id != "Etc/Unknown") return id;
+    }
+  }
+  DYNAMIC_TIME_ZONE_INFORMATION info{};
+  if (GetDynamicTimeZoneInformation(&info) == TIME_ZONE_ID_INVALID) return {};
+  const auto length = wcsnlen(info.TimeZoneKeyName, std::size(info.TimeZoneKeyName));
+  return Utf8(std::wstring_view(info.TimeZoneKeyName, length));
+}
 const V& Field(const V& arg, const char* key) {
   static const V empty;
   const auto map = std::get_if<Map>(&arg);
@@ -171,7 +197,7 @@ void NativeBridge::Call(const flutter::MethodCall<V>& call, Reply result) {
     SetPropW(hwnd_, L"Prism.Frame", reinterpret_cast<HANDLE>(number + 1));
     const auto vsync = Field(arg, "vsync").TryGetLongValue().value_or(1);
     SetPropW(hwnd_, L"Prism.Interactive", reinterpret_cast<HANDLE>(vsync > 0 ? vsync : 1));
-  } else if (m == "update.capabilities" || m == "update.confirmHealthy" ||
+  } else if (m == "device.timeZone" || m == "update.capabilities" || m == "update.confirmHealthy" ||
              m == "update.applyDelta" || m == "update.launchInstaller" || m == "update.rollback" ||
              m == "widget.publish" || m == "widget.setCornerVisible" ||
              m == "dpapi.protect" || m == "dpapi.unprotect" ||
@@ -196,6 +222,7 @@ void NativeBridge::Call(const flutter::MethodCall<V>& call, Reply result) {
 std::optional<V> NativeBridge::Execute(Job& job) {
   auto& a = job.args;
   auto& method = job.method;
+  if (method == "device.timeZone") return V(LocalTimeZone());
   if (method == "update.capabilities") {
     const auto info = UpdateCapabilities(profile_);
     return V(Map{

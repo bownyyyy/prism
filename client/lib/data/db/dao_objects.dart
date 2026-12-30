@@ -81,7 +81,19 @@ final class ObjectDao {
   final void Function(DataChange event)? onChange;
   Database get sql => db.handle;
   bool get mobile => projection == Projection.android;
-  PolicyEvaluator get policy => PolicyEvaluator((id) => head(id), version: revision);
+  PolicyEvaluator get policy =>
+      PolicyEvaluator((id) => head(id), version: revision, pendingAdoption: _pendingAdoption);
+
+  bool _pendingAdoption(String planId, String? actionId) => sql
+      .select(
+        r'''SELECT 1 FROM outbox_targets p JOIN outbox_commands c ON c.op_id=p.op_id
+      WHERE p.id=? AND json_extract(c.payload_json,'$.adopt')=1
+        AND (? IS NULL OR EXISTS (
+          SELECT 1 FROM outbox_targets a WHERE a.op_id=p.op_id AND a.id=?))
+      LIMIT 1''',
+        [planId, actionId, actionId],
+      )
+      .isNotEmpty;
 
   final _ids = <String>{}, _types = <String>{};
   void changed(String id, String type) {
@@ -589,6 +601,35 @@ final class ObjectDao {
     changed(id, 'conflict');
   }
 
+  // An adoption can reconcile several works, including a later question
+  // whose evidence still points to an earlier work's plan or moved action.
+  Iterable<String> _adoptionWorkTargets(List<Json> changes) sync* {
+    final owners = <String>{};
+    final plans = <String, int>{}, moves = <String, int>{};
+    for (final change in changes) {
+      final previous = change.number('expected') ?? 0;
+      if (previous < 1) continue;
+      final id = change.string('id')!;
+      if (change['type'] == 'action') {
+        moves[id] = previous;
+      } else if (change['type'] == 'artifact' && change.mapAt('data')?['status'] == 'adopted') {
+        plans[id] = previous;
+        final owner = head(id)?.data.string('workId') ?? change.mapAt('data')?.string('workId');
+        if (owner != null) owners.add(owner);
+      }
+    }
+    if (plans.isEmpty && moves.isEmpty) return;
+    final rows = sql.select("SELECT * FROM objects_head WHERE type='work' AND deleted=0");
+    for (final row in rows) {
+      final work = _read(row) as WorkObject;
+      if (owners.contains(work.id) ||
+          work.evidence.any((r) => r.v != null && (plans[r.id] == r.v || moves[r.id] == r.v)) ||
+          plans.entries.any((p) => work.waitsForPlan(p.key, version: p.value))) {
+        yield work.id;
+      }
+    }
+  }
+
   void enqueue(Json command, {int? order}) {
     final op = command['id']! as String;
     final changes = command.list<Json>('changes');
@@ -614,8 +655,17 @@ final class ObjectDao {
       next,
       'queued',
     ]);
-    for (final c in changes) {
-      final id = c['type'] == 'control' ? c.mapAt('data')!['workId'] : c['id'];
+    final targets = <String>{
+      for (final c in changes)
+        (c['type'] == 'control' ? c.mapAt('data')!.string('workId') : c.string('id'))!,
+    };
+    if (command['adopt'] == true) {
+      for (final workId in _adoptionWorkTargets(changes)) {
+        targets.add(workId);
+        changed(workId, 'work');
+      }
+    }
+    for (final id in targets) {
       sql.execute('INSERT OR IGNORE INTO outbox_targets VALUES(?,?)', [op, id]);
     }
     changed(op, 'outbox');

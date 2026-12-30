@@ -62,7 +62,11 @@ List<SavedReply> _olderReplies(ObjectDao dao, WorkObject work) {
   for (final row in rows) {
     final key = row['key']! as String;
     final data = decodeObject(row['content_json']);
-    final text = data.string('text') ?? '';
+    final note = data.string('text') ?? '';
+    final summary = data.string('summary') ?? '';
+    final text = summary.isEmpty
+        ? note
+        : [summary, if (note.trim().isNotEmpty) note.trim()].join('；');
     if (text.trim().isEmpty) continue;
     final match = key == recovered
         ? null

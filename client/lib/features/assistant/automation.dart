@@ -159,7 +159,7 @@ class _AutomationEditState extends ConsumerState<_AutomationEdit> {
   late DateTime? _expiry = wall(widget.item?.expiresAt);
 
   DateTime _tomorrow() {
-    final now = ref.read(clockProvider).now.toLocal();
+    final now = ref.read(clockProvider).now;
     return DateTime(now.year, now.month, now.day + 1, now.hour, now.minute);
   }
 

@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto'
-import {ref,pairKey} from '../app/domain.js'
+import {ref,pairKey,userTypes} from '../app/domain.js'
 import {allowed,reader,memoryScope,externalMaterial} from '../core/visibility.mjs'
-import {check} from '../app/extensions.js'
+import {check,isId} from '../app/extensions.js'
 import {runnerClient} from './client.mjs'
 import {runKeyedSerializedOperation} from './orca.mjs'
 import {assemble,dedupe} from './context.mjs'
@@ -19,7 +19,15 @@ const threadKey=id=>'thread/'+id
 const purposeOf=w=>w.data.kind==='chat'?'chat':'background'
 const label={chat:'对话',look:'整理手记',tidy:'整理记忆',automation:'委托'}
 const maintenance=['relation','claim','memory','wiki']
-const isWrite=(name,args)=>['apply_change','record_decision'].includes(name)||name==='invoke'&&['prism:extension.rollback','prism:decision'].includes(args?.id)
+const isWrite=(name,args)=>['apply_change','record_decision','propose_schedule','commit_schedule'].includes(name)||name==='invoke'&&['prism:extension.rollback','prism:decision'].includes(args?.id)
+const policyKeyFor=name=>name==='propose_schedule'?'apply_change':name==='commit_schedule'?'prism:decision':name
+const errorTarget=(name,args)=>{
+  const id=['propose_schedule','commit_schedule'].includes(name)?
+    args?.artifactId??args?.slots?.[0]?.id??args?.messageId:args?.id
+  return isId(id)?id:undefined
+}
+const argKeys=(args,tool)=>args&&typeof args==='object'&&!Array.isArray(args)?
+  Object.keys(args).filter(key=>Object.hasOwn(tool?.inputSchema.properties??{},key)).sort().slice(0,12):[]
 const nowIso=ms=>new Date(ms).toISOString()
 // A missing session followed by compaction during its very first handoff
 // has no reliable history. Normal compaction can resync in the live thread.
@@ -175,17 +183,22 @@ export function createRuntime({
   }
   function tool(t,run,{name,args,callId},semanticMatches){
     const w=guard(t,run)
-    check(!run.wait,'工作已进入等待','expired')
-    check(run.input.tools.some(x=>x.name===name)&&!t.get('policy')?.data.disabledTools?.includes(name),'工具未开放','denied')
-    check(args&&typeof args==='object'&&!Array.isArray(args),'请核对工具参数')
+    check(!run.wait,'工作已进入等待','expired',{reason:'work_waiting',retryable:false})
+    const disabled=t.get('policy')?.data.disabledTools??[]
+    const policyKey=policyKeyFor(name)
+    check(run.input.tools.some(x=>x.name===name)&&!disabled.includes(name)&&!disabled.includes(policyKey),
+      '工具未开放','denied',{reason:'tool_disabled',hint:'请改用已开放的工具或告知用户相关权限已关闭',retryable:false})
+    check(args&&typeof args==='object'&&!Array.isArray(args),'请核对工具参数','invalid',{reason:'invalid_args',hint:'args 必须为 JSON 对象',retryable:true})
     const operationId='bot:'+hash([run.workId,run.messageId??'',name,isWrite(name,args)?args:callId])
     const event={operation:name,workId:w.id,runId:run.id,trigger:label[run.kind],operationId}
-    let value,wait,pins,untrusted=run.untrusted,refs=run.refs
+    let value,wait,pins,untrusted=run.untrusted,refs=run.refs,version=run.version
     const existing=isWrite(name,args)&&state(t,'effect/'+operationId)
-    if(existing){
+    const decision=name==='commit_schedule'||name==='invoke'&&args.id==='prism:decision'
+    if(existing&&!decision){
       const {targetId,version}=existing.data
       check(committed(t,w.id,operationId)&&valid(t,existing.data.refs,run.purpose),'回执对应的资料已经变化','expired')
       value={status:'committed',committed:true,operationId,id:targetId,v:version,targetId,version,refs:existing.data.refs,duplicate:true}
+      if(name==='propose_schedule')value={...value,...invoke(t,{name,args,run,operationId})}
       refs=dedupe([...run.refs,...existing.data.refs])
     }else if(name==='get_work'){
       const receipts=union(w.data.receipts,run.receipts)
@@ -193,6 +206,7 @@ export function createRuntime({
         results:results(t,w,receipts,o=>o&&visible(t,o,run.purpose))}
     }else if(name==='request_wait'){
       wait=waitPatch(t,args,run,visible,clock())
+      if(wait.waitPlanTargets)refs=dedupe([...refs,...wait.waitPlanTargets])
       value={accepted:true,wait}
     }else if(name==='checkpoint'){
       const known=new Set(run.refs.map(r=>r.id))
@@ -200,8 +214,12 @@ export function createRuntime({
       pins=[...new Set([...run.pins,...args.ids])].slice(-16)
       value={accepted:true}
     }else{
+      if(name==='apply_change'||name==='propose_schedule'&&args.artifactId){
+        const updating=name==='propose_schedule'?{id:args.artifactId,type:'artifact',data:{kind:'plan'}}:args
+        check(mayUpdate(t,w,run,updating,union(w.data.receipts,run.receipts)),'这次要求新建，请保留已有成果','denied',
+          {reason:'fresh_required',field:name==='propose_schedule'?'artifactId':'id',hint:'请省略已有成果的编号和版本，新建一份成果',retryable:true})
+      }
       if(name==='apply_change'){
-        check(mayUpdate(t,w,run,args,union(w.data.receipts,run.receipts)),'这次要求新建，请保留已有成果','denied')
         const sources=args.data?.refs??[]
         check(Array.isArray(sources)&&sources.length<=128,'请分组提交来源，每组不超过 128 条')
         if(['wiki','claim','memory'].includes(args.type)){
@@ -230,6 +248,15 @@ export function createRuntime({
       check(!value?.then,'工具网关需要同步事务')
       const refsRead=resultRefs(value).filter(r=>validRef(t,r,run.purpose,visible))
       refs=dedupe([...run.refs,...refsRead])
+      // Adoption may advance this same work after a reply, or an earlier
+      // question shown in context.open. Keep those writes in the same guard.
+      if(decision){
+        version=t.get(w.id).v
+        refs=refs.map(r=>{
+          const changed=t.heads.get(r.id)
+          return changed?.type==='work'&&changed.v===r.v+1?ref(changed):r
+        })
+      }
       untrusted ||= !!value?.untrusted||refsRead.some(r=>externalMaterial(t.get(r.id)))
     }
     const lease=state(t,runKey(run.id)).data
@@ -238,7 +265,7 @@ export function createRuntime({
       setState(t,lease.key,{...lease,pending:[operationId]})
       update(t,w,{status:'reconciling'})
       t.log({...event,result:'unknown'})
-      return {unknown:true,value:{error:'unknown',operationId},refs,untrusted}
+      return {unknown:true,value:{error:'unknown',reason:'pending_receipt',message:'正在核对操作回执',operationId,retryable:false}}
     }
     if(isWrite(name,args)&&!value?.error&&!value?.unchanged||value?.quarantine){
       receipt=value.operationId??operationId
@@ -258,10 +285,22 @@ export function createRuntime({
         effects:lease.effects||!!receipt,receipts:union(lease.receipts,receipts)})
     }
     if(existing||['get_work','checkpoint','request_wait'].includes(name))t.log({...event,result:value?.error?'denied':existing?'duplicate':isWrite(name,args)?'committed':'ok'})
-    return {value,wait,pins,untrusted,refs,receipts}
+    // Publish the lease and its in-memory guard together, before a queued
+    // poll can observe the new revision with the old run.refs.
+    const applyRunState=()=>{
+      run.version=version
+      run.refs=refs
+      if(name==='read_evidence'&&!value?.error)run.read.add(args.id)
+      run.untrusted=untrusted
+      if(wait)run.wait=wait
+      if(pins)run.pins=pins
+      run.receipts=union(run.receipts,receipts)
+    }
+    t.onCommit?.(applyRunState)
+    return {value,applyRunState:t.onCommit?undefined:applyRunState}
   }
   async function call(run,event){
-    if(run.signal?.aborted)return {error:'expired',message:'工作已停止'}
+    if(run.signal?.aborted)return {error:'expired',reason:'run_aborted',message:'工作已停止',retryable:false}
     run.toolCalls++
     return runKeyedSerializedOperation(queues,run.id,async()=>{
       try{
@@ -271,13 +310,14 @@ export function createRuntime({
             guard(t,run)
             const disabled=t.get('policy')?.data.disabledTools??[]
             check(search&&version===1&&run.kind==='chat'&&!run.wait&&
-              !disabled.includes('invoke')&&!disabled.includes(id),'未启用这个外部入口','denied')
+              !disabled.includes('invoke')&&!disabled.includes(id),'未启用这个外部入口','denied',{reason:'search_disabled',retryable:false})
           })
           const result=await search({event,run,guard})
           await tx(t=>{
             guard(t,run)
             const lease=state(t,runKey(run.id)).data
             setState(t,lease.key,{...lease,untrusted:true})
+            if(t.onCommit)t.onCommit(()=>{run.untrusted=true})
           })
           run.untrusted=true
           progressed(run,hash([event.name,event.args]))
@@ -293,22 +333,27 @@ export function createRuntime({
           }),run.signal,t=>{guard(t,run);return memoryScope(t,run,event.args.type)})
         }
         const output=await computeTx(t=>tool(t,run,event,matches))
-        run.refs=output.refs
-        if(event.name==='read_evidence'&&!output.value?.error) run.read.add(event.args.id)
-        run.untrusted=output.untrusted
-        if(output.wait)run.wait=output.wait
-        if(output.pins)run.pins=output.pins
-        run.receipts=union(run.receipts,output.receipts)
+        output.applyRunState?.()
         if(output.unknown)run.abort.abort('unknown')
         if(output.value?.error)run.denials++
         else if(!output.value?.duplicate&&!output.value?.unchanged)progressed(run,hash([event.name,event.args]))
         return output.value
       }catch(err){
-        const known=['denied','expired','invalid','conflict'].includes(err.code)
+        const known=['denied','expired','invalid','conflict','extension','not_found','precondition_failed'].includes(err.code)
+        const code=known?err.code:'unavailable'
+        const reason=known?(err.reason??err.code):'unavailable'
+        const targetId=errorTarget(event.name,event.args)??run.messageId
+        const declaration=run.input.tools.find(x=>x.name===event.name)
+        const keys=argKeys(event.args,declaration)
         run.denials++
-        await tx(t=>t.log({operation:run.input.tools.some(x=>x.name===event.name)?event.name:'unknown_tool',
-          workId:run.workId,runId:run.id,result:'denied',reason:known?err.code:'unavailable'}))
-        return {error:known?err.code:'unavailable',message:known?err.message:'这项操作没有完成'}
+        await tx(t=>t.log({operation:declaration?.name??'unknown_tool',
+          workId:run.workId,runId:run.id,result:code,reason,
+          ...(targetId?{targetId}:{}),
+          ...(event.name==='apply_change'&&userTypes.includes(event.args?.type)?{type:event.args.type}:{}),
+          ...(known&&err.field?{field:err.field}:{}),argKeys:keys}))
+        return {error:code,reason,message:known?err.message:'这项操作没有完成',
+          ...(known&&err.field?{field:err.field}:{}),hint:known?(err.hint??err.message):'请稍后再试',
+          retryable:err.retryable??['invalid','conflict','not_found'].includes(code)}
       }
     })
   }
@@ -337,10 +382,22 @@ export function createRuntime({
         turns:run.reuse?run.prior.turns+1:1,policy:run.policy,untrusted:run.untrusted,pins,
         compacted:!!result.compacted,needsRebuild:needsRebuild(run,result,status)})
     }
-    if(status!=='paused'&&outcome.reply&&!run.wait?.question){
+    const replyText=status==='waiting'&&run.wait?.question?run.wait.question:outcome.reply?result.text:null
+    if(status!=='paused'&&replyText&&run.conversationId){
       const citations=refs.filter(r=>run.read.has(r.id)&&['record','wiki','claim','topic','question','answer','experience'].includes(t.get(r.id)?.type))
-      t.put('message',{conversationId:run.conversationId,role:'assistant',text:result.text,replyTo:run.messageId,
-        runId:run.id,workId:w.id,refs:citations},undefined,{author:'bot',workId:w.id,runId:run.id,refs})
+      // A follow-up may legitimately advance a schedule it replies to. Keep
+      // the access and erasure edges without pinning that schedule in history.
+      const mutable=new Set()
+      for(const r of refs){
+        const o=t.get(r.id)
+        if(o?.type!=='artifact'||o.data.kind!=='plan'||o.data.status!=='draft')continue
+        mutable.add(o.id)
+        if(Array.isArray(o.data.slots))for(const slot of o.data.slots)if(slot?.id&&t.get(slot.id)?.type==='action')mutable.add(slot.id)
+      }
+      const historyRefs=refs.map(r=>mutable.has(r.id)?{id:r.id}:r)
+      t.put('message',{conversationId:run.conversationId,role:'assistant',text:replyText,replyTo:run.messageId,
+        runId:run.id,workId:w.id,refs:citations,...(status==='waiting'&&run.wait?.form?{waitForm:run.wait.form}:{})},
+        undefined,{author:'bot',workId:w.id,runId:run.id,refs:historyRefs})
     }
     update(t,w,{status,...run.wait,receipts,refs:run.wait?refs:w.data.refs,artifacts:outcome.artifacts,
       missing:run.wait?[]:outcome.missing,reason:run.wait?null:outcome.reason})
@@ -380,8 +437,16 @@ export function createRuntime({
                 progressed(run)
                 run.firstDeltaMs??=Math.max(0,clock()-run.started)
               }
-              emit({type:'delta',seq:++run.seq,runId:run.id,workId:run.workId,conversationId:run.conversationId,text:delta})
-            }).catch(()=>abort.abort('stale'))
+              return ++run.seq
+            }).then(async seq=>{
+              if(!abort.signal.aborted)try{
+                await emit({type:'delta',seq,runId:run.id,workId:run.workId,conversationId:run.conversationId,text:delta})
+              }catch{}
+            }).catch(err=>{
+              run.abortSource='delta'
+              run.abortDetail=err?.reason??err?.code??'error'
+              abort.abort('stale')
+            })
           }}),abort.signal)
         if(output.missing&&run.reuse){
           run.reuse=false
@@ -393,6 +458,7 @@ export function createRuntime({
             const lease=state(t,runKey(run.id)).data
             const refs=dedupe([...run.refs,...input.refs])
             setState(t,lease.key,{...lease,refs,untrusted:lease.untrusted||input.untrusted})
+            if(t.onCommit)t.onCommit(()=>{run.refs=refs;run.untrusted ||= input.untrusted})
             return {...input,refs}
           })
           run.refs=run.input.refs
@@ -426,6 +492,7 @@ export function createRuntime({
           }else update(t,w,{status:stalled?'paused':'failed',reason,receipts})
         }
         t.log({operation:'codex.stop',result:current?t.get(w.id).data.status:'obsolete',reason:cause,workId:w.id,runId:run.id,
+          ...(run.abortSource?{abortSource:run.abortSource,abortDetail:run.abortDetail}:{}),
           usage:{measurement:'unknown',...metrics(run)}})
       })
     }finally{
@@ -448,6 +515,8 @@ export function createRuntime({
           if(Date.parse(row.data.leaseUntil)<clock()+leaseMs/2)setState(t,row.data.key,{...row.data,leaseUntil:nowIso(clock()+leaseMs)})
         }catch(err){
           if(typeof err==='function')throw err
+          run.abortSource='poll'
+          run.abortDetail=err?.reason??err?.code??'error'
           abort.abort('stale')
         }
       }

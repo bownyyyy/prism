@@ -16,12 +16,16 @@ class PrismScheduleEntry {
     required this.title,
     required this.period,
     this.detail,
+    this.duration,
+    this.adjustsExisting = false,
     this.fixed = false,
   });
   final String time;
   final String title;
   final DaylightPeriod period;
   final String? detail;
+  final String? duration;
+  final bool adjustsExisting;
   final bool fixed;
 }
 
@@ -261,9 +265,9 @@ class ScheduleProposalCard extends StatelessWidget {
             builder: (context, box) {
               final fontSize = MediaQuery.textScalerOf(context).scale(PrismSize.badge.sp);
               final cell = (box.maxWidth - (days.length - 1) * 5) / days.length;
-              // Reserve five full-width characters. Reduce only horizontal
-              // padding on tight desktops, then use the phone layout.
-              if (!compact && cell >= 5 * fontSize + 12) {
+              // Keep ranges legible by stacking detailed slots in narrow cells.
+              final detailed = days.any((day) => day.entry?.duration != null);
+              if (!compact && cell >= (detailed ? 17 : 5) * fontSize + 12) {
                 return Table(
                   defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
                   columnWidths: {
@@ -366,10 +370,12 @@ class _DayTile extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(color: t.subtle, borderRadius: BorderRadius.circular(7)),
-        child: Text(
-          '周${day.weekday} ${entry.time} · ${entry.title}',
-          style: PrismTypography.metric(PrismSize.caption.sp, color: t.ink1),
-        ),
+        child: entry.duration != null
+            ? _SlotDetails(entry, weekday: day.weekday)
+            : Text(
+                '周${day.weekday} ${entry.time} · ${entry.title}',
+                style: PrismTypography.metric(PrismSize.caption.sp, color: t.ink1),
+              ),
       );
     }
     final fixed = entry?.fixed ?? false;
@@ -412,15 +418,69 @@ class _DayTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 padding: EdgeInsets.symmetric(horizontal: tight ? 2 : 5, vertical: 4),
-                child: Text(
-                  '${entry.time}\n${entry.title}',
-                  style: PrismTypography.metric(PrismSize.badge.sp, color: t.ink1, height: 1.3),
-                ),
+                child: entry.duration != null
+                    ? _SlotDetails(entry)
+                    : Text(
+                        '${entry.time}\n${entry.title}',
+                        style: PrismTypography.metric(
+                          PrismSize.badge.sp,
+                          color: t.ink1,
+                          height: 1.3,
+                        ),
+                      ),
               ),
             ),
           ],
         ],
       ),
+    );
+  }
+}
+
+class _SlotDetails extends StatelessWidget {
+  const _SlotDetails(this.entry, {this.weekday});
+  final PrismScheduleEntry entry;
+  final String? weekday;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.prism;
+    final range = Text(
+      '${entry.time} · ${entry.duration}',
+      style: PrismTypography.metric(PrismSize.caption.sp, color: t.ink2),
+    );
+    final title = Wrap(
+      spacing: 7,
+      runSpacing: 3,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (weekday != null)
+          Text('周$weekday', style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink3)),
+        Text(
+          entry.title,
+          style: PrismTypography.ui(PrismSize.label.sp, weight: FontWeight.w500, color: t.ink1),
+        ),
+        if (entry.adjustsExisting)
+          const PrismStatusPill(status: PrismStatus.neutral, label: '调整已有日程'),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (weekday != null && box.maxWidth >= MediaQuery.textScalerOf(context).scale(420)) {
+          return Wrap(
+            spacing: 14,
+            runSpacing: 3,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [range, title],
+          );
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 3,
+          children: [range, title],
+        );
+      },
     );
   }
 }

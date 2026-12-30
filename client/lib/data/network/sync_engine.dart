@@ -176,6 +176,11 @@ final class SyncEngine {
       return;
     }
     if (prior != null && prior.v > remote.v) return;
+    if (remote.type == 'artifact' &&
+        remote.status != 'adopted' &&
+        (dao.meta<int>('adopted/$id') ?? 0) >= remote.v) {
+      dao.setMeta('adopted/$id', null);
+    }
     if (dao.mobile &&
         remote.softDeleted &&
         remote.type == 'record' &&

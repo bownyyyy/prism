@@ -276,7 +276,7 @@ class _NoteEditorState extends ConsumerState<_NoteEditor> {
             AssistantDateTimeButton(
               title: '发生时间',
               value: date,
-              initial: ref.read(clockProvider).now.toLocal(),
+              initial: ref.read(clockProvider).now,
               onChanged: _busy
                   ? null
                   : (value) => setState(() => _occurred = value.toUtc().toIso8601String()),

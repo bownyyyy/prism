@@ -181,7 +181,7 @@ class MainActivity : FlutterActivity() {
             channel.setMethodCallHandler { call, reply ->
                 if (!connected) return@setMethodCallHandler
                 when (call.method) {
-                    "storage.privateDirectory", "storage.legacyVaultPath",
+                    "device.timeZone", "storage.privateDirectory", "storage.legacyVaultPath",
                     "keystore.getOrCreateMasterKey", "keystore.unwrapLegacyKey" ->
                         dispatch(call, reply)
                     else -> runOnUiThread { if (connected) dispatch(call, reply) }
@@ -193,6 +193,7 @@ class MainActivity : FlutterActivity() {
     private fun dispatch(call: MethodCall, reply: MethodChannel.Result) {
         try {
             when (call.method) {
+                "device.timeZone" -> reply.success(java.util.TimeZone.getDefault().id)
                 "maps.open" -> {
                     val lat = checkNotNull(call.argument<Double>("latitude"))
                     val lon = checkNotNull(call.argument<Double>("longitude"))

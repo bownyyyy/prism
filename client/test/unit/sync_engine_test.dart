@@ -55,6 +55,22 @@ void main() {
     vault.dispose();
   });
 
+  test('incoming drafts and conflict resolution invalidate optimistic adoption markers', () async {
+    final revised = object('artifact', 'plan', {'kind': 'plan', 'status': 'draft'}, v: 2);
+    dao.write(() {
+      dao.putHead(object('artifact', 'plan', {'kind': 'plan'}));
+      dao.setMeta('adopted/plan', 2);
+    });
+    await SyncEngine(dao, _Transport((_) => SyncPage(cursor: 1, rows: [_row(revised)]))).sync();
+    expect(dao.meta<int>('adopted/plan'), isNull);
+    dao.write(() {
+      dao.setMeta('adopted/plan', 2);
+      dao.putConflict(revised.withData({'status': 'adopted'}), revised);
+    });
+    expect(local.resolve('plan', Resolution.acceptRemote, expectedRemote: 2)!.status, 'draft');
+    expect(dao.meta<int>('adopted/plan'), isNull);
+  });
+
   test('a mobile remote deletion keeps only a complete immediately preceding revision', () async {
     dao.db.close();
     open(Projection.android);

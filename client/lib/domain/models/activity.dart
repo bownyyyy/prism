@@ -9,6 +9,19 @@ final class Activity {
   String? get operationId => _json.string('operationId');
   String? get operation => _json.string('operation');
   String? get result => _json.string('result');
+  String? get reason => _json['reason'] is String ? _json.string('reason') : null;
+  bool get failed => const {
+    'not_found',
+    'invalid',
+    'conflict',
+    'expired',
+    'extension',
+    'unavailable',
+    'failed',
+    'precondition_failed',
+    'denied',
+  }.contains(result);
+  bool get pending => const {'unknown', 'running', 'queued', 'pending'}.contains(result);
   String? get author => _json.string('author');
   String? get workId => _json.string('workId');
   String? get runId => _json.string('runId');

@@ -13,11 +13,15 @@ class PrismToolStep {
     required this.name,
     required this.source,
     required this.permission,
+    this.failure,
+    this.pending,
     this.onOpen,
   });
   final String name;
   final String source;
   final String permission;
+  final String? failure;
+  final String? pending;
   final VoidCallback? onOpen;
 }
 
@@ -128,8 +132,15 @@ class _ToolRunSummaryState extends State<ToolRunSummary> with SingleTickerProvid
                             style: PrismButtonStyle.ghost,
                           ),
                         Text(
-                          step.permission,
-                          style: PrismTypography.ui(PrismSize.caption.sp, color: t.ink3),
+                          step.failure ?? step.pending ?? step.permission,
+                          style: PrismTypography.ui(
+                            PrismSize.caption.sp,
+                            color: step.failure != null
+                                ? t.sigErr
+                                : step.pending != null
+                                ? t.sigWait
+                                : t.ink3,
+                          ),
                         ),
                       ],
                     ),
@@ -173,7 +184,13 @@ class _ToolRunSummaryState extends State<ToolRunSummary> with SingleTickerProvid
                       height: 6,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: widget.running ? t.sigWork : t.sigOk,
+                        color: widget.steps.any((s) => s.failure != null)
+                            ? t.sigErr
+                            : widget.running
+                            ? t.sigWork
+                            : widget.steps.any((s) => s.pending != null)
+                            ? t.sigWait
+                            : t.sigOk,
                       ),
                     ),
                   ),

@@ -73,7 +73,11 @@ export function createRunner({secret,apiKey,model,binary,open=openSession,max=4,
             if(!idle.length) throw new Error('busy')
             await drop(idle[0][0])
           }
-          const session=await open({instructions,tools,model,binary,apiKey,...provider})
+          const debug=(stage,category,exit)=>{
+            const safe=/^[a-zA-Z_]{1,40}$/.test(category)?category:'unknown'
+            console.warn('[prism runner]',stage,safe,...(exit?[exit.code,exit.sig]:[]))
+          }
+          const session=await open({instructions,tools,model,binary,apiKey,debug,...provider})
           e={session,signature}
           live.set(sessionId,e)
         }

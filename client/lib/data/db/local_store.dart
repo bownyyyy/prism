@@ -353,7 +353,11 @@ final class LocalStore {
           if (restoreExact && e.type == 'schema') 'migration': true,
           'at': at,
           'deleted': e.deleted,
-          'data': thin ? {'text': o.text, 'just': data['just'] == true} : o.data,
+          'data': thin
+              ? {'text': o.text, 'just': data['just'] == true}
+              : adopt && e.type == 'artifact'
+              ? e.fields
+              : o.data,
           if (wire['refs'] != null && !thin) 'refs': wire['refs'],
         });
       }
@@ -638,16 +642,26 @@ final class LocalStore {
     }
   }
 
-  void control(String workId, int expected, WorkAction action, {String? text}) {
+  void control(
+    String workId,
+    int expected,
+    WorkAction action, {
+    String? text,
+    Json? answers,
+    bool fromChat = false,
+  }) {
+    final error = WaitForm.answerError(answers);
+    if (error != null) throw ArgumentError(error);
     dao.write(() {
+      if (dao.pendingFor(workId)) throw StateError('操作正在同步');
       final w = dao.visible(workId);
       final now = DateTime.now().toUtc();
       if (w is! WorkObject || w.v != expected || !w.actionsAt(now).contains(action)) {
         throw const StaleRevision();
       }
-      if (dao.pendingFor(workId)) throw StateError('操作正在同步');
-      final reply = action == WorkAction.reply || action == WorkAction.amend;
-      if (reply && (text == null || text.trim().isEmpty)) throw StateError('请先输入内容');
+      final reply = action == WorkAction.reply;
+      final needsText = action == WorkAction.amend || reply && (answers == null || answers.isEmpty);
+      if (needsText && (text == null || text.trim().isEmpty)) throw StateError('请先输入内容');
       final command = <String, Object?>{
         'id': PrismIds.operationId(),
         'changes': [
@@ -661,34 +675,79 @@ final class LocalStore {
               'workId': workId,
               'expected': expected,
               'action': action.name,
-              if (reply) 'text': text,
+              if (reply || action == WorkAction.amend) 'text': text ?? '',
+              if (reply && answers != null && answers.isNotEmpty) 'answers': answers,
             },
           },
         ],
       };
       checkOutbound(dao, command);
       dao.enqueue(command);
-      if (reply) dao.putDraft(DraftKeys.work(workId, expected, action), null);
+      if (reply && fromChat) {
+        dao.putDraft(DraftKeys.chat(w.conversationId!), null);
+      } else if (reply || action == WorkAction.amend) {
+        dao.putDraft(DraftKeys.work(workId, expected, action), null);
+      }
       dao.changed(workId, 'work');
     });
   }
 
   List<PrismObject> adopt(List<PlanSlot> slots, {SourceRef? proposal}) => dao.write(() {
+    if (slots.isEmpty) throw ArgumentError('Empty schedule');
+    final ids = [for (final slot in slots) slot.id ?? PrismIds.operationId()];
+    Edit? adoption;
     if (proposal != null) {
       final artifact = dao.visible(proposal.id);
-      if (artifact == null ||
-          artifact.type != 'artifact' ||
-          artifact.data['kind'] != 'plan' ||
+      if (artifact is! ArtifactObject ||
+          !artifact.isPlan ||
+          proposal.v == null ||
           !proposal.matches(artifact) ||
+          artifact.status == 'adopted' ||
           dao.meta<int>('adopted/${proposal.id}') == proposal.v) {
         throw const StaleRevision();
       }
+      // Check the exact pre-image before any action head changes. Only a
+      // revision advanced by this batch may move forward with the plan.
+      for (final ref in artifact.evidence) {
+        if (!ref.matches(dao.head(ref.id))) throw const StaleRevision();
+      }
+      final moved = <String, ActionObject>{};
+      for (final slot in slots) {
+        if (slot.id == null) continue;
+        final prior = dao.head(slot.id!);
+        if (prior is! ActionObject || prior.deleted || prior.local || prior.v != slot.v) {
+          throw const StaleRevision();
+        }
+        moved[prior.id] = prior;
+      }
+      final receipt = AdoptionReceipt([for (final id in ids) AdoptedAction.capture(id, moved[id])]);
+      SourceRef advance(SourceRef ref) {
+        final prior = moved[ref.id];
+        if (prior == null || ref.v != prior.v) return ref;
+        return SourceRef(ref.id, v: prior.v + 1, start: ref.start, end: ref.end);
+      }
+
+      adoption = Edit(
+        'artifact',
+        {
+          'status': 'adopted',
+          'adoption': receipt.toJson(),
+          if (artifact.data['refs'] != null)
+            'refs': [
+              for (final ref in artifact.data.list<Json>('refs'))
+                {...ref, ...advance(SourceRef.fromJson(ref)).toJson()},
+            ],
+        },
+        id: artifact.id,
+        expected: artifact.v,
+        refs: artifact.refs.map(advance).toList(),
+      );
     }
     final actions = dao.unfinishedActions();
     SchedulePlanner.verify(slots, actions);
     final written = _save(
       [
-        for (final s in slots)
+        for (final (i, s) in slots.indexed)
           Edit(
             'action',
             {
@@ -698,18 +757,67 @@ final class LocalStore {
               'zone': ?zone,
               'fixed': false,
             },
-            id: s.id,
+            id: ids[i],
             expected: s.v ?? 0,
           ),
+        ?adoption,
       ],
       now: DateTime.now(),
       adopt: true,
     );
     if (proposal != null) {
-      dao.setMeta('adopted/${proposal.id}', proposal.v);
       dao.changed(proposal.id, 'artifact');
+      // The caller builds its undo list from these action revisions.
+      return List<PrismObject>.unmodifiable(written.whereType<ActionObject>());
     }
     return written;
+  });
+
+  // A single stale target disables the whole undo. Deleting just the new
+  // actions when the moves can no longer be restored would lose user edits.
+  bool canUndoPlan(ArtifactObject plan) =>
+      plan.adoption != null && !dao.hasConflict(plan.id) && _canUndoSchedule(plan.adoption!);
+
+  bool _canUndoSchedule(AdoptionReceipt receipt, {bool trial = false}) =>
+      receipt.actions.isNotEmpty &&
+      receipt.actions.every((target) {
+        final action = dao.head(target.id);
+        return action is ActionObject &&
+            !action.deleted &&
+            (trial || !action.local) &&
+            action.v == target.v &&
+            !dao.hasConflict(action.id);
+      });
+
+  void undoSchedule(AdoptionReceipt receipt, {SourceRef? proposal}) => dao.write(() {
+    if (proposal != null) {
+      final plan = dao.head(proposal.id);
+      if (plan is! ArtifactObject ||
+          plan.v != proposal.v ||
+          !dao.policy.canProject(plan) ||
+          dao.hasConflict(plan.id) ||
+          jsonEncode(plan.adoption) != jsonEncode(receipt)) {
+        throw const StaleRevision();
+      }
+    }
+    if (!_canUndoSchedule(receipt, trial: proposal == null)) throw const StaleRevision();
+    final created = <ObjectTarget>[];
+    final moved = <Edit>[];
+    for (final action in receipt.actions) {
+      final previous = action.restoreFields;
+      if (previous == null) {
+        created.add((id: action.id, type: 'action', expected: action.v));
+      } else {
+        // All targets were version-checked above in this transaction. Restore
+        // only adoption's fields and preserve any unrelated data and refs.
+        final current = dao.head(action.id, media: true)! as ActionObject;
+        final restored = {...current.data}
+          ..removeWhere((key, _) => adoptedActionKeys.contains(key))
+          ..addAll(previous);
+        moved.add(Edit('action', restored, id: action.id, expected: action.v, refs: current.refs));
+      }
+    }
+    _softDelete(created, const {}, restoreMoves: moved);
   });
 
   PrismObject? resolve(String id, Resolution choice, {Json? merged, int? expectedRemote}) =>
@@ -719,6 +827,7 @@ final class LocalStore {
         final remote = dao.head(id, media: true);
         if ((remote?.v ?? 0) != (expectedRemote ?? c.remote?.v ?? 0)) throw const StaleRevision();
         dao.clearConflict(id);
+        if (c.local is ArtifactObject) dao.setMeta('adopted/$id', null);
         if (choice == Resolution.acceptRemote) return dao.visible(id);
         if (choice == Resolution.mergeEdit && merged == null) {
           throw ArgumentError('Missing merge data');

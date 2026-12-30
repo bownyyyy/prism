@@ -3,12 +3,14 @@ import {searchGateway} from './search.mjs'
 import {secret as loadSecret} from '../bot/secrets.mjs'
 import {connectFences,writeFence} from './fences.mjs'
 import {createServer} from 'node:http'
+import {isDeepStrictEqual} from 'node:util'
 import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {check,isId,active} from '../app/extensions.js'
 import {now,conflicts,textRange} from '../app/domain.js'
 import {ownerChange,internal,MAIN_CHAT,visibleToOwner} from '../app/workspace.js'
 import {digest,policy,visible,invoke,verifyCode} from './gateway.mjs'
+import {adoptionReceipt,checkPlanRefs,reconcilePlan,reconcileWorks} from './adoption.mjs'
 import {calculations} from './calculations.mjs'
 import {database} from './database.mjs'
 import {localEmbedding} from './local-embedding.mjs'
@@ -44,7 +46,25 @@ function pair(t,{code,name,device}) {
   t.log({author:'user',operation:'pair',targetId:id})
   return {id,token,vault:t.read('vault')}
 }
-function mutate(t,device,command,runtime){
+function prepareAdoption(t,changes){
+  const movedActions=new Map(),drafts=new Map()
+  for(const c of changes){
+    if(c.deleted||t.read('applied/'+c.operationId))continue
+    const prev=t.get(c.id)
+    if(c.type==='action'&&prev?.type==='action'){
+      check(c.expected===prev.v,'日程已经变化，请重新试排','conflict')
+      movedActions.set(c.id,{from:prev.v,to:prev.v+1,previous:prev})
+    }
+    if(c.type==='artifact'&&prev?.type==='artifact'&&prev.data.kind==='plan'&&c.data?.status==='adopted'){
+      check(c.expected===prev.v&&prev.data.status==='draft','草案已经变化，请重新核对','conflict')
+      drafts.set(c,prev)
+    }
+  }
+  for(const [change,plan] of drafts)checkPlanRefs(t,plan,change,movedActions)
+  return {movedActions,drafts,actions:[]}
+}
+
+export function mutate(t,device,command,runtime){
   check(isId(command?.id),'缺少操作编号')
   const key='command/'+device+'/'+command.id
   const hash=digest(command)
@@ -68,9 +88,15 @@ function mutate(t,device,command,runtime){
     }
   }else{
     check(Array.isArray(command.changes) && command.changes.length>0 && command.changes.length<=128,'请核对操作数量')
+    const batch=command.adopt===true?prepareAdoption(t,command.changes):null
+    const advanced=new Map(),adopted=[]
     const modified=new Set(command.changes.map(c=>c.id))
     const busy=command.adopt?t.list('action').filter(x=>!modified.has(x.id)&&!x.data.done).map(o=>o.data):[]
-    for(const input of command.changes){
+    // Apply moves before status edits regardless of the client's ordering.
+    // Fingerprints and target ordering always refer to the original input.
+    const entries=[...command.changes.entries()]
+    if(batch?.drafts.size)entries.sort(([,a],[,b])=>Number(batch.drafts.has(a))-Number(batch.drafts.has(b)))
+    for(const [index,input] of entries){
       let c=input
       fail(!c.local && isId(c.operationId))
       const k='applied/'+c.operationId
@@ -90,7 +116,7 @@ function mutate(t,device,command,runtime){
       }
       if(c.type==='control'){
         const w=runtime.accept(t,{...c,author:'user'})
-        if(w)targets.push({id:w.id,v:w.v})
+        if(w)targets[index]={id:w.id,v:w.v}
       }else{
         check(Number.isFinite(Date.parse(c.at)),'请核对记录时间')
         if(command.adopt && c.type==='action'){
@@ -102,15 +128,29 @@ function mutate(t,device,command,runtime){
         const withdrawn=c.type==='memory'&&(c.data?.enabled===false||![undefined,'active','topic'].includes(c.data?.status))
         if(c.type==='policy'||c.deleted||c.type==='collection'||c.expected&&(['record','relation'].includes(c.type)||withdrawn))
           t.set('generation',policy(t)+1)
-        const o=ownerChange(t,c,device)
+        const plan=batch?.drafts.get(input)
+        let adoption
+        if(plan){
+          c=reconcilePlan(plan,c,batch.movedActions)
+          adoption=adoptionReceipt(batch.actions,batch.movedActions)
+          check(c.data.adoption==null||isDeepStrictEqual(c.data.adoption,adoption),'采纳回执与本次日程变更不一致，请重新同步','conflict',
+            {reason:'adoption_mismatch',field:'adoption.actions',retryable:false})
+        }
+        const o=ownerChange(t,c,device,adoption)
         verifyCode(o,t.compute)
+        if(batch&&!c.deleted&&(o.type==='action'||plan)){
+          advanced.set(o.id,{from:o.v-1,to:o.v})
+          if(plan)adopted.push(o)
+          else batch.actions.push(o)
+        }
         if(!c.compensates)runtime.accept(t,o)
-        targets.push({id:o.id,v:o.v})
+        targets[index]={id:o.id,v:o.v}
       }
       t.set(k,fingerprint)
     }
+    reconcileWorks(t,adopted,advanced)
   }
-  return t.set(key,{hash,targets,status:'committed',at:now()})
+  return t.set(key,{hash,targets:targets.filter(Boolean),status:'committed',at:now()})
 }
 async function readBody(req){
   check(req.headers['content-type']?.startsWith('application/json'),'需要 JSON 请求')
@@ -136,6 +176,23 @@ async function assets(req,res){
   res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-cache'})
   res.end(file);return true
 }
+export function safeWrite(streams,res,chunk){
+  try{
+    if(res.destroyed||res.writableEnded){streams.delete(res);return}
+    if(res.writableLength>512000){streams.delete(res);res.end();return}
+    res.write(chunk)
+  }catch{
+    streams.delete(res)
+    try{res.destroy()}catch{}
+  }
+}
+
+export function broadcast(streams,event){
+  if(!streams.size)return
+  const line=JSON.stringify(event)+'\n'
+  for(const res of streams.keys())safeWrite(streams,res,line)
+}
+
 export async function start({sqlite,url,host='127.0.0.1',port=0,admin,runner=runnerClient(),runtimeOptions={},embedding,voiceSecret=loadSecret}={}){
   if(!sqlite&&embedding===undefined&&process.env.PRISM_LOCAL_EMBEDDING==='e1')embedding={embed:localEmbedding()}
   const db=await database({sqlite,url,embedding,beforeIndex:sqlite?null:t=>connectFences(t,process.env.PRISM_FENCES)})
@@ -154,13 +211,8 @@ export async function start({sqlite,url,host='127.0.0.1',port=0,admin,runner=run
       res.end()
     }
   }
-  db.events.on('event',e=>{
-    for(const res of streams.keys())if(!res.destroyed){
-      if(res.writableLength>512000){streams.delete(res);res.end()}
-      else res.write(JSON.stringify(e)+'\n')
-    }
-  })
-  const keepAlive=setInterval(()=>{for(const res of streams.keys())res.write('\n')},15000)
+  db.events.on('event',e=>broadcast(streams,e))
+  const keepAlive=setInterval(()=>{for(const res of streams.keys())safeWrite(streams,res,'\n')},15000)
   const server=createServer(async(req,res)=>{
     const send=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
     res.setHeader('Cache-Control','no-store')
@@ -253,8 +305,9 @@ export async function start({sqlite,url,host='127.0.0.1',port=0,admin,runner=run
         fail(streams.size<32)
         streams.set(res,device)
         res.on('close',()=>streams.delete(res))
+        res.on('error',()=>{streams.delete(res);res.destroy()})
         res.writeHead(200,{'Content-Type':'application/x-ndjson','X-Accel-Buffering':'no'})
-        res.write('\n')
+        safeWrite(streams,res,'\n')
         return
       }
       if(path==='sync'){

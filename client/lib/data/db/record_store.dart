@@ -111,14 +111,24 @@ extension RecordStore on LocalStore {
     replaceMedia: true,
   );
 
-  DeleteResult softDelete(List<ObjectTarget> targets, Map<String, Json> media) => dao.write(() {
+  DeleteResult softDelete(List<ObjectTarget> targets, Map<String, Json> media) =>
+      dao.write(() => _softDelete(targets, media));
+
+  // Schedule undo uses the same trash backups and alarm cancellation inside
+  // the transaction that restores moved actions.
+  DeleteResult _softDelete(
+    List<ObjectTarget> targets,
+    Map<String, Json> media, {
+    List<Edit> restoreMoves = const [],
+  }) {
     final now = DateTime.now().toUtc();
     final undo = <ObjectTarget>[];
-    final edits = <Edit>[];
+    final edits = [...restoreMoves];
+    final restoreExact = restoreMoves.isNotEmpty;
     final seen = <String>{};
     void flush() {
       if (edits.isEmpty) return;
-      _save(edits, now: now);
+      _save(edits, now: now, restoreExact: restoreExact);
       edits.clear();
     }
 
@@ -156,7 +166,12 @@ extension RecordStore on LocalStore {
           final alarm = dao.head(row['id']! as String)! as ReminderObject;
           reminders.add({'id': alarm.id, 'v': alarm.v + 1, 'status': alarm.status});
           group.add(
-            Edit('reminder', const {'status': 'cancelled'}, id: alarm.id, expected: alarm.v),
+            Edit(
+              'reminder',
+              {if (restoreExact) ...alarm.data, 'status': 'cancelled'},
+              id: alarm.id,
+              expected: alarm.v,
+            ),
           );
         }
       }
@@ -173,7 +188,7 @@ extension RecordStore on LocalStore {
     }
     flush();
     return (count: undo.length, undo: List<ObjectTarget>.unmodifiable(undo));
-  });
+  }
 
   /// Ignore backups from a different deletion, location or redacted branch.
   /// Desktop can also recover a tombstone received from another device.

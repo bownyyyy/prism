@@ -85,6 +85,8 @@ class TestHost implements PlatformBridge {
   @override
   Future<void> setFlagSecure(bool enabled) async {}
   @override
+  Future<String?> localTimeZone() async => null;
+  @override
   Future<String> privateDirectory() async => throw UnsupportedError('No profile');
   @override
   Future<String?> legacyVaultPath() async => null;

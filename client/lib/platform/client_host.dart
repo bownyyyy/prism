@@ -72,6 +72,8 @@ sealed class ClientHost implements UpdatablePlatform {
   }
 
   @override
+  Future<String?> localTimeZone() => channel.invokeMethod<String>('device.timeZone');
+  @override
   Future<String> privateDirectory() => _directory;
   @override
   Future<void> setFlagSecure(bool enabled) async {}
