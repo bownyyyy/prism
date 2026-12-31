@@ -11,7 +11,7 @@ import {MAIN_CHAT,Workspace} from '../app/workspace.js'
 import {invoke} from '../core/gateway.mjs'
 
 async function fixture(t,runner={enabled:false}){
-  const s=await start({sqlite:':memory:',runner,runtimeOptions:{intervalMs:60000}})
+  const s=await start({sqlite:':memory:',runner,runtimeOptions:{intervalMs:60000,tidy:false}})
   t.after(()=>s.close())
   const send=(path,body,token='')=>fetch(s.origin+'/api/'+path,{
     method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},

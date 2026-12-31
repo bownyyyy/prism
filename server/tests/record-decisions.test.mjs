@@ -36,7 +36,7 @@ test('D13: real offline sync, read-back from Bot, manual reschedule preserved, l
     answer=results
     return {text:'NO_REPLY'}
   }}
-  const server=await start({sqlite:':memory:',runner,runtimeOptions:{lookDelay:0,intervalMs:60000}})
+  const server=await start({sqlite:':memory:',runner,runtimeOptions:{lookDelay:0,intervalMs:60000,tidy:false}})
   const s=await new Store().init({load:()=>({}),write:()=>{}})
   ctx.after(async()=>{s.stop();await server.close()})
   const record=await s.save('record',{text})

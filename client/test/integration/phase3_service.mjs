@@ -24,7 +24,7 @@ channel('http.server.request.start').subscribe(({request})=>{
 })
 const runner={enabled:false,health:async()=>true,forget:async()=>{}}
 const service=await start({sqlite:':memory:',host:'127.0.0.1',port:0,runner,
-  runtimeOptions:{intervalMs:60000,lookDelay:86400000,backgroundMs:86400000}})
+  runtimeOptions:{intervalMs:60000,lookDelay:86400000,backgroundMs:86400000,tidy:false}})
 await service.db.tx(t=>{
   t.put('conversation',{title:'隔离任务'},'thread')
   t.put('message',{role:'user',conversationId:'thread',text:'准备一份分享稿'},'origin',{author:'user'})

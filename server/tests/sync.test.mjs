@@ -129,7 +129,7 @@ test('Bot works through service, host tool, real receipts, conditional publicati
     onDelta('已')
     return {text:'已整理一份草案。',usage:{inputTokens:25,outputTokens:10}}
   }}
-  const {s,device}=await setup(ctx,{runner,runtimeOptions:{intervalMs:99999}})
+  const {s,device}=await setup(ctx,{runner,runtimeOptions:{intervalMs:99999,tidy:false}})
   const a=await device()
   const r=await a.save('record',{text:'果园里的树'})
   const c=await a.save('conversation',{title:'建议'})

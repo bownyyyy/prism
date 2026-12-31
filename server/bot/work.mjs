@@ -216,7 +216,7 @@ export function waitPatch(t,args,run,visible,now){
   return {question,...(form?{form}:{}),...(plan?{waitPlanTargets:[ref(plan)]}:{}),
     wakeAt,eventId,eventVersion:event?.v,expiresAt,goal:shortText(goal)?goal.slice(0,320):undefined}
 }
-export function schedule(t,{visible,now}){
+export function schedule(t,{visible,now,tidy=true}){
   const works=t.activeWorks?.()??t.list('work')
   const issued=(scope,key)=>t.hasOccurrence?.(scope,key)??works.some(w=>(w.data.automationId??w.data.kind)===scope&&w.data.occurrence===key)
   for(const w of works){
@@ -308,7 +308,7 @@ export function schedule(t,{visible,now}){
     }
   }
   const date=iso(now).slice(0,10)
-  if(new Date(now).getUTCHours()===3&&!issued('tidy',date)&&!t.get('policy')?.data.disabledTools?.includes('apply_change')){
+  if(tidy&&new Date(now).getUTCHours()===3&&!issued('tidy',date)&&!t.get('policy')?.data.disabledTools?.includes('apply_change')){
     const can=reader(t,'background',visible)
     const hasMemory=t.list('memory').some(o=>o.author==='bot'&&can(o))
     if(hasMemory||hasReflection(t,can,now))create(t,{kind:'tidy',occurrence:date,refs:[]})

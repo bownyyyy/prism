@@ -71,7 +71,7 @@ let configured = false
 const service = await start({
   voiceSecret: key => configured ? signer.get(key) : undefined,
   sqlite:':memory:',host:'127.0.0.1',port:0,embedding,runner,
-  runtimeOptions:{intervalMs:60000,lookDelay:86400000,backgroundMs:86400000},
+  runtimeOptions:{intervalMs:60000,lookDelay:86400000,backgroundMs:86400000,tidy:false},
 })
 answer({origin:service.origin,code:(await service.invite()).code})
 async function until(condition) {

@@ -28,7 +28,7 @@ channel('http.server.request.start').subscribe(({request})=>{
 })
 const service=await start({sqlite:':memory:',host:'127.0.0.1',port:0,
   runner:{enabled:false,health:async()=>true,forget:async()=>{}},
-  runtimeOptions:{intervalMs:60000,lookDelay:86400000,backgroundMs:86400000}})
+  runtimeOptions:{intervalMs:60000,lookDelay:86400000,backgroundMs:86400000,tidy:false}})
 if(process.argv.includes('--plugin')){
   // Only the screenshot fixture starts with a calculator. The device
   // integration tests install and verify their plugin via the real /sync.

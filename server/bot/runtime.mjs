@@ -65,7 +65,7 @@ async function cancellable(task,signal){
 export function createRuntime({
   tx,computeTx=tx,invoke,search,semantic,visible=allowed,policy=t=>t.get('policy')?.v??0,emit=()=>{},
   runner=runnerClient(),clock=Date.now,intervalMs=1200,lookDelay=20000,leaseMs=45000,
-  concurrency=2,backgroundMs=600000,stallMs=180000,cleanupMs=2000,rotateAfter=24,
+  concurrency=2,backgroundMs=600000,stallMs=180000,cleanupMs=2000,rotateAfter=24,tidy=true,
   report=code=>console.warn('[prism bot]',code)
 }){
   const live=new Map(), sessions=new Map(), queues=new Map(), cleaning=new Map()
@@ -158,7 +158,7 @@ export function createRuntime({
   }
   function select(t){
     const now=clock()
-    schedule(t,{now,visible})
+    schedule(t,{now,visible,tidy})
     const work=t.activeWorks?.()??t.list('work')
     const busy=new Set(work.filter(w=>w.data.status==='running'&&w.data.conversationId).map(w=>w.data.conversationId))
     for(const {run} of live.values())if(run.conversationId)busy.add(run.conversationId)

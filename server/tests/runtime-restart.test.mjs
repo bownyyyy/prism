@@ -74,7 +74,7 @@ test('真实 HTTP 双端改口，旧回合的工件和回执都能同步，重�
     amended.resolve({second,work,payload:JSON.parse(input.text)})
     return {text:'交付第二稿'}
   }}
-  const server=await start({sqlite:':memory:',runner,runtimeOptions:{intervalMs:60000}})
+  const server=await start({sqlite:':memory:',runner,runtimeOptions:{intervalMs:60000,tidy:false}})
   t.after(async()=>{hang.resolve();await server.close()})
   async function post(path,body,token=''){
     const res=await fetch(server.origin+'/api/'+path,{method:'POST',

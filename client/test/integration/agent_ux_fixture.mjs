@@ -89,7 +89,7 @@ const runner = {
 }
 const service = await start({
   sqlite: ':memory:', host: '127.0.0.1', port: 0, runner, voiceSecret: () => undefined,
-  runtimeOptions: { lookDelay: 86400000, intervalMs: 60000, backgroundMs: 86400000 },
+  runtimeOptions: { lookDelay: 86400000, intervalMs: 60000, backgroundMs: 86400000, tidy: false },
 })
 const reply = value => process.stdout.write(JSON.stringify(value) + '\n')
 reply({ origin: service.origin, code: (await service.invite()).code })
