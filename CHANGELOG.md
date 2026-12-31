@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.5.2] - 2026-12-31
+
 ### Added
 - Ships the complete v2.5.0 Agent UX, tool reliability, and four-layer desktop/home-screen widget synchronization release to GitHub Releases & OTA (structured multi-field elicitation forms, `propose_schedule`/`commit_schedule` tools, automatic Android/Windows IANA timezone detection, cross-device action-only undo receipts, and 7-day rolling UTC-instant widget sync with exact boundary alarms and low-power `WorkManager`).
 
