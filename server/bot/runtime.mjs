@@ -87,6 +87,79 @@ export function createRuntime({
       return !!o&&(!r.v||o.v===r.v)&&can(o)
     })
   }
+  const proposalResolution=(t,r,conversationId,can)=>{
+    if(!conversationId||r?.v==null)return null
+    const curr=t.get(r.id)
+    if(!curr||curr.deleted||curr.type!=='artifact'||curr.author!=='user'||curr.v!==r.v+1||
+      curr.data.conversationId!==conversationId)return null
+    const prev=t.read('rev/'+r.id+'/'+r.v)
+    if(!prev||prev.type!=='artifact'||prev.data.conversationId!==conversationId||
+      prev.data.kind!==curr.data.kind||prev.data.status!=='draft'||prev.data.workId!==curr.data.workId)return null
+    if(curr.data.kind==='note_proposal'&&['adopted','dismissed'].includes(curr.data.status)){
+      if(curr.data.text!==prev.data.text||curr.data.title!==prev.data.title||curr.data.occurred!==prev.data.occurred)return null
+      const sources=prev.refs??prev.data.refs??[]
+      if(!sources.every(s=>{const o=t.get(s.id);return !!o&&(!s.v||o.v===s.v)&&can(o)}))return null
+      if(curr.data.status==='adopted')return can(curr)?{ref:ref(curr),sources}:null
+      return {drop:true,sources}
+    }
+    if(curr.data.kind==='plan'&&curr.data.status==='adopted'&&can(curr)){
+      const moved=new Map()
+      for(const item of curr.data.adoption?.actions??[]){
+        if(item?.id&&Number.isInteger(item.v)&&Number.isInteger(item.previous?.v)&&item.v===item.previous.v+1){
+          moved.set(item.id,{from:item.previous.v,to:item.v})
+        }
+      }
+      return {ref:ref(curr),moved}
+    }
+    return null
+  }
+  // Allow an in-flight turn to survive the owner adopting/dismissing a note
+  // proposal or adopting a schedule plan without relaxing source/policy guards.
+  function reconcileGuardRefs(t,refs,conversationId,purpose){
+    if(!Array.isArray(refs))return {ok:false}
+    const can=reader(t,purpose,visible)
+    const moved=new Map(),resolved=[],extra=[]
+    let changed=false,dropped=false
+    const pending=[]
+    for(const r of refs){
+      const o=t.get(r.id)
+      if(o&&(!r.v||o.v===r.v)&&can(o)){resolved.push(r);continue}
+      const step=proposalResolution(t,r,conversationId,can)
+      if(step){
+        changed=true
+        if(step.drop)dropped=true
+        else resolved.push(step.ref)
+        if(step.sources?.length)extra.push(...step.sources)
+        if(step.moved)for(const [id,m] of step.moved)moved.set(id,m)
+        continue
+      }
+      pending.push(r)
+    }
+    for(const r of pending){
+      const step=moved.get(r.id)
+      const o=step&&r.v===step.from?t.get(r.id):null
+      if(o&&o.type==='action'&&o.v===step.to&&can(o)){
+        changed=true
+        resolved.push(ref(o))
+        continue
+      }
+      return {ok:false}
+    }
+    return {ok:true,changed,dropped,refs:changed?dedupe([...resolved,...extra]):refs}
+  }
+  function sameRefs(a,b){
+    return a.length===b.length&&a.every((r,i)=>r.id===b[i]?.id&&r.v===b[i]?.v)
+  }
+  function persistReconciledRun(t,run,nextRefs,dropped=false){
+    const lease=state(t,runKey(run.id))?.data
+    if(lease&&!sameRefs(lease.refs??[],nextRefs))setState(t,lease.key,{...lease,refs:nextRefs})
+    const apply=()=>{
+      run.refs=nextRefs
+      if(dropped)run.dismissedProposal=true
+    }
+    if(t.onCommit)t.onCommit(apply)
+    else apply()
+  }
   // A live turn always pins exact revisions in guard(). Between turns only
   // context projections may advance, and only while still readable. A
   // withdrawal, permission loss or changed evidence forces a cold handoff.
@@ -95,8 +168,14 @@ export function createRuntime({
     const context=new Set(prior.contextIds),can=reader(t,'chat',visible),refs=[]
     for(const r of prior.refs){
       const o=t.get(r.id)
-      if(!can(o)||r.v&&r.v!==o.v&&!context.has(r.id))return
-      refs.push(r.v&&r.v!==o.v?ref(o):r)
+      if(!can(o))return
+      if(r.v&&r.v!==o.v){
+        if(context.has(r.id)){refs.push(ref(o));continue}
+        const step=proposalResolution(t,r,o.data?.conversationId,can)
+        if(step&&!step.drop){refs.push(step.ref);continue}
+        return
+      }
+      refs.push(r)
     }
     return refs
   }
@@ -116,7 +195,7 @@ export function createRuntime({
     check(!run.signal?.aborted,'工作已停止','expired')
     const w=t.get(run.workId)
     check(w?.data.status==='running'&&w.data.runId===run.id&&w.v===run.version,'工作已经变化','expired')
-    check(policy(t)===run.policy&&valid(t,run.refs,run.purpose),'资料权限或内容已变化','denied')
+    check(policy(t)===run.policy&&reconcileGuardRefs(t,run.refs,run.conversationId,run.purpose).ok,'资料权限或内容已变化','denied')
     if(run.kind!=='chat')check(t.get('policy')?.data.background!==false,'已停止后台分析','denied')
     if(run.automationId){
       const a=t.get(run.automationId)
@@ -191,7 +270,7 @@ export function createRuntime({
     check(args&&typeof args==='object'&&!Array.isArray(args),'请核对工具参数','invalid',{reason:'invalid_args',hint:'args 必须为 JSON 对象',retryable:true})
     const operationId='bot:'+hash([run.workId,run.messageId??'',name,isWrite(name,args)?args:callId])
     const event={operation:name,workId:w.id,runId:run.id,trigger:label[run.kind],operationId}
-    let value,wait,pins,untrusted=run.untrusted,refs=run.refs,version=run.version
+    let value,wait,pins,untrusted=run.untrusted,refs=reconcileGuardRefs(t,run.refs,run.conversationId,run.purpose).refs,version=run.version
     const existing=isWrite(name,args)&&state(t,'effect/'+operationId)
     const decision=name==='commit_schedule'||name==='invoke'&&args.id==='prism:decision'
     if(existing&&!decision){
@@ -280,7 +359,7 @@ export function createRuntime({
     }
     const receipts=receipt?union([receipt],Array.from(t.changed.values()).filter(e=>
       e.workId===w.id&&e.runId===run.id&&e.result==='committed'&&e.after&&e.operationId).map(e=>e.operationId)):[]
-    if(receipt||wait||pins||untrusted!==lease.untrusted||refs.some((r,i)=>r.id!==run.refs[i]?.id||r.v!==run.refs[i]?.v)){
+    if(receipt||wait||pins||untrusted!==lease.untrusted||!sameRefs(refs,run.refs)){
       setState(t,lease.key,{...lease,refs,untrusted,pins:pins??lease.pins,wait:wait??lease.wait,
         effects:lease.effects||!!receipt,receipts:union(lease.receipts,receipts)})
     }
@@ -359,7 +438,13 @@ export function createRuntime({
   }
   function finish(t,run,result){
     const w=guard(t,run)
-    const refs=run.refs
+    const reconciled=reconcileGuardRefs(t,run.refs,run.conversationId,run.purpose)
+    if(reconciled.dropped){
+      const mark=()=>{run.dismissedProposal=true}
+      if(t.onCommit)t.onCommit(mark)
+      else mark()
+    }
+    const refs=reconciled.refs
     const maintenance=run.kind==='tidy'?applyReflection(t,run,result.text,clock(),hash):[]
     const receipts=union(w.data.receipts,state(t,runKey(run.id)).data.receipts,run.receipts,maintenance)
     const outcome=evaluate(t,w,run,receipts,result.text,o=>visible(t,o,run.purpose))
@@ -380,13 +465,26 @@ export function createRuntime({
         contextKeys:result.compacted?{page:contextKeys.page}:contextKeys,compactionGeneration,coreRefs,
         contextIds:[...contextIds].filter(id=>!run.read.has(id)&&!pins.includes(id)),
         turns:run.reuse?run.prior.turns+1:1,policy:run.policy,untrusted:run.untrusted,pins,
-        compacted:!!result.compacted,needsRebuild:needsRebuild(run,result,status)})
+        compacted:!!result.compacted,needsRebuild:!!(run.dismissedProposal||reconciled.dropped||needsRebuild(run,result,status))})
     }
     const replyText=status==='waiting'&&run.wait?.question?run.wait.question:outcome.reply?result.text:null
+    const dropNotes=new Set(),noteSources=[]
+    for(const r of refs){
+      const o=t.get(r.id)
+      if(o?.type==='artifact'&&o.data.kind==='note_proposal'){
+        dropNotes.add(o.id)
+        for(const src of o.refs??o.data.refs??[])if(src?.id)noteSources.push(src)
+      }
+    }
+    const waitRefs=dropNotes.size?dedupe([
+      ...refs.filter(r=>!dropNotes.has(r.id)),
+      ...noteSources.filter(r=>validRef(t,r,run.purpose,visible)),
+    ]):refs
     if(status!=='paused'&&replyText&&run.conversationId){
       const citations=refs.filter(r=>run.read.has(r.id)&&['record','wiki','claim','topic','question','answer','experience'].includes(t.get(r.id)?.type))
-      // A follow-up may legitimately advance a schedule it replies to. Keep
-      // the access and erasure edges without pinning that schedule in history.
+      // A follow-up may legitimately advance a schedule it replies to, or
+      // adopt/dismiss a note proposal. Keep the underlying sources pinned
+      // without letting proposal status changes hide the assistant message.
       const mutable=new Set()
       for(const r of refs){
         const o=t.get(r.id)
@@ -394,12 +492,12 @@ export function createRuntime({
         mutable.add(o.id)
         if(Array.isArray(o.data.slots))for(const slot of o.data.slots)if(slot?.id&&t.get(slot.id)?.type==='action')mutable.add(slot.id)
       }
-      const historyRefs=refs.map(r=>mutable.has(r.id)?{id:r.id}:r)
+      const historyRefs=waitRefs.map(r=>mutable.has(r.id)?{id:r.id}:r)
       t.put('message',{conversationId:run.conversationId,role:'assistant',text:replyText,replyTo:run.messageId,
         runId:run.id,workId:w.id,refs:citations,...(status==='waiting'&&run.wait?.form?{waitForm:run.wait.form}:{})},
         undefined,{author:'bot',workId:w.id,runId:run.id,refs:historyRefs})
     }
-    update(t,w,{status,...run.wait,receipts,refs:run.wait?refs:w.data.refs,artifacts:outcome.artifacts,
+    update(t,w,{status,...run.wait,receipts,refs:run.wait?waitRefs:w.data.refs,artifacts:outcome.artifacts,
       missing:run.wait?[]:outcome.missing,reason:run.wait?null:outcome.reason})
     t.log({operation:'codex.finish',result:status,workId:w.id,runId:run.id,trigger:label[run.kind],
       usage:{...result.usage,measurement:result.usage?'reported':'unknown',model:result.model??null,
@@ -468,7 +566,7 @@ export function createRuntime({
         check(!output.missing,'会话不可用')
         if(output.text?.trim())progressed(run)
         const status=await tx(t=>finish(t,run,output))
-        keep=run.kind==='chat'&&!needsRebuild(run,output,status)
+        keep=run.kind==='chat'&&!run.dismissedProposal&&!needsRebuild(run,output,status)
         if(keep)sessions.set(run.sessionId,{key:run.key,policy:run.policy})
         break
       }
@@ -485,8 +583,9 @@ export function createRuntime({
           const stalled=cause!=='disconnected'||receipts.length>0
           const reason=receipts.length?'有些操作已完成，请核对活动':cause==='timeout'?'后台工作超时':
             cause==='stalled'?'执行长时间没有进展，已暂停':stalled?'工作或资料已变化，已暂停':'消息已保存，执行器连接中断'
-          if(wait&&valid(t,refs,run.purpose)&&run.policy===policy(t)){
-            update(t,w,{status:'waiting',...wait,refs,receipts})
+          const reconciledWait=wait?reconcileGuardRefs(t,refs,run.conversationId,run.purpose):null
+          if(wait&&reconciledWait?.ok&&run.policy===policy(t)){
+            update(t,w,{status:'waiting',...wait,refs:reconciledWait.refs,receipts})
           }else if(cause==='shutdown'&&!receipts.length){
             update(t,w,{status:'queued',runId:null,reason:'服务恢复后继续'})
           }else update(t,w,{status:stalled?'paused':'failed',reason,receipts})
@@ -511,6 +610,8 @@ export function createRuntime({
         try{
           if(run.kind==='chat'&&clock()-run.progress>=stallMs){abort.abort('stalled');continue}
           guard(t,run)
+          const reconciled=reconcileGuardRefs(t,run.refs,run.conversationId,run.purpose)
+          if(reconciled.changed)persistReconciledRun(t,run,reconciled.refs,reconciled.dropped)
           const row=state(t,runKey(run.id))
           if(Date.parse(row.data.leaseUntil)<clock()+leaseMs/2)setState(t,row.data.key,{...row.data,leaseUntil:nowIso(clock()+leaseMs)})
         }catch(err){
@@ -574,7 +675,15 @@ export function createRuntime({
     await idle()
     await Promise.all([...sessions.keys()].map(forget))
   }
-  return {accept:(t,o)=>accept(t,o,{visible,now:clock(),lookDelay}),start,stop,tick,wake,idle,enabled:!!runner.enabled,
+  function reconcileLive(t){
+    for(const {run} of live.values()){
+      const w=t.get(run.workId)
+      if(!w||w.data.status!=='running'||w.data.runId!==run.id||w.v!==run.version||policy(t)!==run.policy)continue
+      const reconciled=reconcileGuardRefs(t,run.refs,run.conversationId,run.purpose)
+      if(reconciled.ok&&reconciled.changed)persistReconciledRun(t,run,reconciled.refs,reconciled.dropped)
+    }
+  }
+  return {accept:(t,o)=>accept(t,o,{visible,now:clock(),lookDelay}),reconcileLive,start,stop,tick,wake,idle,enabled:!!runner.enabled,
     health}
 }
 

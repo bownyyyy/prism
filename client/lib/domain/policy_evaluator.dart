@@ -136,6 +136,22 @@ final class PolicyEvaluator {
     return false;
   }
 
+  bool _noteProposalTransition(WorkObject work, SourceRef ref, PrismObject? source) {
+    if (ref.v == null ||
+        ref.start != null ||
+        ref.end != null ||
+        source is! ArtifactObject ||
+        !source.isNoteProposal ||
+        source.deleted ||
+        source.author != 'user' ||
+        source.v != ref.v! + 1 ||
+        source.proposalStatus != 'adopted' && source.proposalStatus != 'dismissed') {
+      return false;
+    }
+    return source.workId == work.id ||
+        work.conversationId != null && source.conversationId == work.conversationId;
+  }
+
   /// Derived previews must honor the current policy, including a local
   /// tightening still waiting for sync. Personal originals stay readable.
   /// Unlike allows(), archived memories may be inspected here for recovery.
@@ -162,6 +178,14 @@ final class PolicyEvaluator {
             source == null &&
             !o.evidence.any((e) => e.id == r.id)) {
           return true;
+        }
+        if (o is WorkObject && _noteProposalTransition(o, r, source)) {
+          final proposal = source! as ArtifactObject;
+          if (proposal.proposalStatus == 'adopted') return visit(proposal);
+          return proposal.evidence.every((e) {
+            final base = lookup(e.id);
+            return e.matches(base) && visit(base);
+          });
         }
         return (r.matches(source) || o is WorkObject && _adoptionAdvance(o, r, source)) &&
             visit(source);

@@ -15,11 +15,13 @@ const form = {
 const slot = { title: '运动', start: '2099-03-09T00:00:00Z', end: '2099-03-09T01:00:00Z' }
 const state = {}
 const undoRoutes = ['command.adopt', 'commit_schedule', 'prism:decision']
-let scenario, plan
+const streamProposalReady = Promise.withResolvers()
+const streamGate = Promise.withResolvers()
+let scenario, plan, streamDeltaFn
 let turn = 0
 const runner = {
   enabled: true, health: async () => true, forget: async () => {},
-  async turn({ text, onTool }) {
+  async turn({ text, onTool, onDelta }) {
     const payload = JSON.parse(text)
     const tool = (name, args = {}) => onTool({ name, args, callId: randomUUID() })
     const wait = async (question, schema, confirmArtifactId) => {
@@ -56,6 +58,24 @@ const runner = {
     scenario = payload.input.text
     state.zone = payload.zone
     state.dayZone = (await tool('get_day_context', { date: '2099-03-09' })).zone
+    if (scenario === 'stream_note') {
+      const msg = payload.input
+      await tool('apply_change', {
+        type: 'artifact',
+        data: {
+          kind: 'note_proposal',
+          origin: 'conversation_distilled',
+          title: '为什么想去小米',
+          text: '我是真的喜欢这家公司，也在意大结果。',
+          occurred: '2026-12-31',
+          refs: [{ id: msg.id, v: msg.v }],
+        },
+      })
+      streamDeltaFn = onDelta
+      streamProposalReady.resolve()
+      await streamGate.promise
+      return { text: '我理解你的感受，咱们先稳住心态。' }
+    }
     if (scenario === 'form') return wait('如何安排？', form)
     if (scenario === 'selection' || scenario === 'confirm') {
       if (scenario === 'confirm') await tool('propose_schedule', { slots: [slot] })
@@ -97,8 +117,28 @@ const input = createInterface({ input: process.stdin, crlfDelay: Infinity })
 try {
   for await (const command of input) {
     if (command === 'close') break
-    await service.runtime.tick()
-    await service.runtime.idle()
+    if (command === 'start_stream') {
+      await service.runtime.tick()
+      await streamProposalReady.promise
+      streamDeltaFn?.('我理解你的感受，')
+      reply({ ready: true })
+      continue
+    }
+    if (command === 'poll_stream') {
+      await service.runtime.tick()
+      streamDeltaFn?.('咱们先稳住心态。')
+      reply(await service.db.tx(t => ({
+        works: t.list('work').map(w => ({ id: w.id, v: w.v, status: w.data.status })),
+      })))
+      continue
+    }
+    if (command === 'finish_stream') {
+      streamGate.resolve()
+      await service.runtime.idle()
+    } else {
+      await service.runtime.tick()
+      await service.runtime.idle()
+    }
     if (command === 'revise') {
       await service.db.tx(t => {
         const p = t.list('artifact').find(a => a.data.status === 'draft')
@@ -114,6 +154,7 @@ try {
     })))
   }
 } finally {
+  streamGate.resolve()
   input.close()
   await service.close()
 }

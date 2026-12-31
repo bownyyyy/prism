@@ -857,3 +857,135 @@ for(const via of ['command.adopt','commit_schedule','prism:decision']){
     assert.deepEqual((await h.get(draft.id)).data.adoption,expected)
   })
 }
+
+for(const status of ['adopted','dismissed']){
+  test('流式输出期间'+status+'笔记提案不会中断主对话，显式笔记交付与后续历史保持完整',async t=>{
+    const created=Promise.withResolvers(),resume=Promise.withResolvers()
+    const deltas=[]
+    let proposal
+    const h=await fixture(t,async(input)=>{
+      const body=payload(input)
+      if(body.kind!=='chat')return {text:'NO_REPLY'}
+      if(!proposal){
+        const msg=body.input
+        proposal=await ask(input,'apply_change',{type:'artifact',data:{
+          kind:'note_proposal',origin:'conversation_distilled',title:'为什么想去小米',
+          text:'我是真的喜欢这家公司，也在意大结果。',occurred:'2026-12-31',refs:[{id:msg.id,v:msg.v}]
+        }})
+        input.onDelta('第一段流式回复。')
+        created.resolve(proposal)
+        await resume.promise
+        input.onDelta('第二段流式回复。')
+        return {text:'第一段流式回复。第二段流式回复。'}
+      }
+      return {text:'第二轮继续聊'}
+    },{emit:e=>{if(e.type==='delta')deltas.push(e.text)}})
+    const work=await h.send('请把这段想法整理成笔记并回复我')
+    await h.rt.tick()
+    await created.promise
+    const runningBefore=await h.get(work.id)
+    assert.equal(runningBefore.data.status,'running')
+    const changes=[
+      ...(status==='adopted'?[{id:uuid(),type:'record',expected:0,operationId:uuid(),at:new Date().toISOString(),
+        data:{origin:'conversation_distilled',sourceConversationId:h.chat.id,text:'我是真的喜欢这家公司，也在意大结果。',title:'为什么想去小米',just:false}}]:[]),
+      {id:proposal.id,type:'artifact',expected:proposal.v,operationId:uuid(),at:new Date().toISOString(),
+        data:{status}}
+    ]
+    const command={id:uuid(),changes}
+    await h.tx(tx=>mutate(tx,'device',command,h.rt))
+    // Poll while streaming must keep the running work revision untouched and
+    // must not abort the active turn with stale/denied.
+    await h.rt.tick()
+    const runningAfter=await h.get(work.id)
+    assert.equal(runningAfter.data.status,'running')
+    assert.equal(runningAfter.v,runningBefore.v)
+    resume.resolve()
+    await h.rt.idle()
+    const done=await h.get(work.id)
+    assert.equal(done.data.status,'completed')
+    assert.deepEqual(done.data.missing,[])
+    assert.deepEqual(await h.log('codex.stop'),[])
+    assert.deepEqual(deltas,['第一段流式回复。','第二段流式回复。'])
+    const replies=(await h.list('message')).filter(m=>m.data.role==='assistant')
+    assert.equal(replies.length,1)
+    assert.equal(replies[0].data.text,'第一段流式回复。第二段流式回复。')
+    // Follow-up turn still reads the first assistant reply; adopted keeps warm
+    // session reuse, dismissed forces cold rebuild while keeping the reply.
+    await h.send('那我下周发邮件跟进吗')
+    await h.run()
+    const chatTurns=h.turns.filter(turn=>payload(turn).kind==='chat')
+    assert.equal(chatTurns.length,2)
+    assert.equal(chatTurns[1].reuse,status==='adopted')
+    await h.tx(tx=>{
+      assert.equal(visible(tx,tx.get(replies[0].id),'chat'),true)
+      assert.equal(visible(tx,tx.get(proposal.id),'chat'),status==='adopted')
+    })
+  })
+}
+
+test('流式输出期间篡改笔记提案正文或撤销原消息仍会立即中止，采纳日程草案不会中断流式回复',async t=>{
+  // 1. Direct text edit of a draft note_proposal (not a pure status change) still aborts.
+  {
+    const created=Promise.withResolvers(),release=Promise.withResolvers()
+    let proposal
+    const h=await fixture(t,async input=>{
+      const msg=payload(input).input
+      proposal=await ask(input,'apply_change',{type:'artifact',data:{
+        kind:'note_proposal',origin:'conversation_distilled',title:'笔记',
+        text:'原始提案正文',refs:[{id:msg.id,v:msg.v}]
+      }})
+      created.resolve()
+      await release.promise
+      return {text:'不应发布'}
+    })
+    const work=await h.send('聊一段想法')
+    await h.rt.tick()
+    await created.promise
+    const badCmd={id:uuid(),changes:[
+      {id:proposal.id,type:'artifact',expected:proposal.v,operationId:uuid(),at:new Date().toISOString(),
+        data:{status:'adopted',text:'被篡改的正文'}}
+    ]}
+    await h.tx(tx=>mutate(tx,'device',badCmd,h.rt))
+    await h.rt.tick()
+    release.resolve()
+    await h.rt.idle()
+    assert.equal((await h.get(work.id)).data.status,'paused')
+    assert.equal((await h.log('codex.stop'))[0].reason,'stale')
+  }
+  // 2. Adopting a schedule plan mid-stream keeps work.v stable and lets the reply finish.
+  {
+    const created=Promise.withResolvers(),resume=Promise.withResolvers()
+    const deltas=[]
+    let draft
+    const h=await fixture(t,async input=>{
+      draft=await ask(input,'propose_schedule',{slots:[{...shorter,...ref(old)}],refs:[ref(old)]})
+      input.onDelta('我已帮你试排。')
+      created.resolve()
+      await resume.promise
+      input.onDelta('你可以直接确认。')
+      return {text:'我已帮你试排。你可以直接确认。'}
+    },{emit:e=>{if(e.type==='delta')deltas.push(e.text)}})
+    const old=await h.put('action',{title:'旧日程',start:'2099-02-01T08:00:00+08:00',end:'2099-02-01T09:00:00+08:00',fixed:false,zone},'move-mid')
+    const work=await h.send('请帮我试排日程并说明原因')
+    await h.rt.tick()
+    await created.promise
+    const runningBefore=await h.get(work.id)
+    assert.equal(runningBefore.data.status,'running')
+    const planCmd=adoptCommand(old,draft)
+    await h.tx(tx=>mutate(tx,'device',planCmd,h.rt))
+    await h.rt.tick()
+    const runningAfter=await h.get(work.id)
+    assert.equal(runningAfter.data.status,'running')
+    assert.equal(runningAfter.v,runningBefore.v)
+    resume.resolve()
+    await h.rt.idle()
+    const done=await h.get(work.id)
+    assert.equal(done.data.status,'completed')
+    assert.deepEqual(done.data.missing,[])
+    assert.deepEqual(await h.log('codex.stop'),[])
+    assert.deepEqual(deltas,['我已帮你试排。','你可以直接确认。'])
+    const replies=(await h.list('message')).filter(m=>m.data.role==='assistant')
+    assert.equal(replies.length,1)
+    assert.equal(replies[0].data.text,'我已帮你试排。你可以直接确认。')
+  }
+})

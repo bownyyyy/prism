@@ -202,7 +202,7 @@ export function ownerChange(t,c,deviceId,adoption) {
   }
   if(!c.deleted&&type==='artifact'&&['note_proposal','plan'].includes(prev?.data.kind)&&data?.status){
     data={...prev.data,...data,kind:prev.data.kind,conversationId:prev.data.conversationId,workId:prev.data.workId}
-    if(prev.data.kind==='plan')refs??=prev.refs
+    if(['plan','note_proposal'].includes(prev.data.kind))refs??=prev.refs
   }
   if(!c.deleted&&type==='artifact'&&data?.kind==='plan'){
     // The service supplies the verified batch separately from the client

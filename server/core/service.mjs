@@ -10,7 +10,7 @@ import {check,isId,active} from '../app/extensions.js'
 import {now,conflicts,textRange} from '../app/domain.js'
 import {ownerChange,internal,MAIN_CHAT,visibleToOwner} from '../app/workspace.js'
 import {digest,policy,visible,invoke,verifyCode} from './gateway.mjs'
-import {adoptionReceipt,checkPlanRefs,reconcilePlan,reconcileWorks} from './adoption.mjs'
+import {adoptionReceipt,checkPlanRefs,reconcileNoteProposals,reconcilePlan,reconcileWorks} from './adoption.mjs'
 import {calculations} from './calculations.mjs'
 import {database} from './database.mjs'
 import {localEmbedding} from './local-embedding.mjs'
@@ -89,7 +89,7 @@ export function mutate(t,device,command,runtime){
   }else{
     check(Array.isArray(command.changes) && command.changes.length>0 && command.changes.length<=128,'请核对操作数量')
     const batch=command.adopt===true?prepareAdoption(t,command.changes):null
-    const advanced=new Map(),adopted=[]
+    const advanced=new Map(),adopted=[],resolvedNotes=[]
     const modified=new Set(command.changes.map(c=>c.id))
     const busy=command.adopt?t.list('action').filter(x=>!modified.has(x.id)&&!x.data.done).map(o=>o.data):[]
     // Apply moves before status edits regardless of the client's ordering.
@@ -136,8 +136,16 @@ export function mutate(t,device,command,runtime){
           check(c.data.adoption==null||isDeepStrictEqual(c.data.adoption,adoption),'采纳回执与本次日程变更不一致，请重新同步','conflict',
             {reason:'adoption_mismatch',field:'adoption.actions',retryable:false})
         }
+        const priorArtifact=!c.deleted&&c.type==='artifact'?t.get(c.id):null
         const o=ownerChange(t,c,device,adoption)
         verifyCode(o,t.compute)
+        if(priorArtifact?.data.kind==='note_proposal'&&priorArtifact.data.status==='draft'&&
+          !c.deleted&&o.type==='artifact'&&o.data.kind==='note_proposal'&&
+          ['adopted','dismissed'].includes(o.data.status)&&
+          o.data.text===priorArtifact.data.text&&o.data.title===priorArtifact.data.title&&
+          o.data.occurred===priorArtifact.data.occurred&&o.data.workId===priorArtifact.data.workId){
+          resolvedNotes.push({previous:priorArtifact,current:o})
+        }
         if(batch&&!c.deleted&&(o.type==='action'||plan)){
           advanced.set(o.id,{from:o.v-1,to:o.v})
           if(plan)adopted.push(o)
@@ -148,7 +156,9 @@ export function mutate(t,device,command,runtime){
       }
       t.set(k,fingerprint)
     }
-    reconcileWorks(t,adopted,advanced)
+    reconcileWorks(t,adopted,advanced,{skipRunning:true})
+    reconcileNoteProposals(t,resolvedNotes)
+    if(adopted.length||resolvedNotes.length)runtime?.reconcileLive?.(t,{adopted,advanced,resolvedNotes})
   }
   return t.set(key,{hash,targets:targets.filter(Boolean),status:'committed',at:now()})
 }

@@ -542,4 +542,57 @@ void main() {
     expect(resolved.adoptedPlans, isNot(contains(plan.id)));
     expect((await phone.send(LoadDay(DateTime.now()))).plans.single.adopted, isFalse);
   });
+
+  test('adopting a note proposal mid-stream keeps live deltas and finishes the reply', () async {
+    await phone.send(const SetForeground(true));
+    final seen = <String>[];
+    final gotFirst = Completer<void>();
+    final gotSecond = Completer<void>();
+    final sub = phone.previews.listen((p) {
+      seen.add(p.text);
+      if (p.text.contains('我理解你的感受') && !gotFirst.isCompleted) gotFirst.complete();
+      if (p.text.contains('咱们先稳住心态') && !gotSecond.isCompleted) gotSecond.complete();
+    });
+    addTearDown(sub.cancel);
+    await phone.send(
+      const SaveEdits([
+        Edit('message', {'conversationId': _chat, 'role': 'user', 'text': 'stream_note'}, id: 'm1'),
+      ]),
+    );
+    await phone.send(_sync);
+    await settle('start_stream');
+    await gotFirst.future.timeout(const Duration(seconds: 7));
+    await phone.send(_sync);
+    final before = await phone.send(_detail);
+    final running = before.works.single;
+    final proposal = before.artifacts.single;
+    expect(running.status, 'running');
+    expect(proposal.isNoteProposal, isTrue);
+    expect(proposal.proposalStatus, 'draft');
+    // Tap "直接存入" while the assistant is still streaming in the main chat.
+    final note = await phone.send(
+      AdoptNoteProposal(proposal.id, proposal.v, text: proposal.text, just: false),
+    );
+    expect(note.text, proposal.text);
+    await phone.send(_sync);
+    final polled = await settle('poll_stream');
+    final serverWork = (polled['works']! as List<Object?>).cast<Map<String, Object?>>().singleWhere(
+      (w) => w['id'] == running.id,
+    );
+    expect(serverWork['status'], 'running');
+    expect(serverWork['v'], running.v);
+    await gotSecond.future.timeout(const Duration(seconds: 7));
+    // No empty revocation should have wiped the in-flight streaming preview before finish.
+    expect(seen, isNot(contains('')));
+    await settle('finish_stream');
+    await phone.send(_sync);
+    await phone.send(const SetForeground(false));
+    final done = await phone.send(_detail);
+    expect(done.works, isEmpty);
+    expect(done.artifacts.single.proposalStatus, 'adopted');
+    final replies = done.messages.where((m) => m.role == 'assistant').toList();
+    expect(replies, hasLength(1));
+    expect(replies.single.text, '我理解你的感受，咱们先稳住心态。');
+    expect(await phone.send(GetAdoptedNote(proposal.id)), note.id);
+  });
 }

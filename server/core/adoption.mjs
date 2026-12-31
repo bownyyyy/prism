@@ -56,13 +56,16 @@ export function reconcilePlan(plan,change,movedActions){
 
 // Work IDs survive follow-up turns. Only a question bound to the adopted
 // revision is settled. Historical artifact receipts are never rewritten.
-export function reconcileWorks(t,plans,advanced){
+// Running works keep their revision stable while streaming so live clients
+// do not discard in-flight deltas; runtime.reconcileLive advances their guard.
+export function reconcileWorks(t,plans,advanced,{skipRunning=false}={}){
   if(!plans.length)return
   const adopted=new Set(plans.map(o=>o.id))
   const owners=new Set(plans.map(o=>o.data.workId))
   const matches=r=>adopted.has(r.id)&&advanced.get(r.id).from===r.v
   for(const w of t.list('work')){
     const d=w.data
+    if(skipRunning&&d.status==='running')continue
     const settle=d.status==='waiting'&&d.question&&Array.isArray(d.waitPlanTargets)&&d.waitPlanTargets.some(matches)
     if(!settle&&!owners.has(w.id)&&!d.refs?.some(matches)&&!w.refs?.some(matches))continue
     const refs=reconcileRefs(w.refs,advanced)
@@ -71,6 +74,45 @@ export function reconcileWorks(t,plans,advanced){
     const data={...d}
     if(sources)data.refs=sources
     if(settle)Object.assign(data,{status:'completed',question:null,form:null,expiresAt:null,waitPlanTargets:null,reason:null,runId:null})
+    t.put('work',data,w.id,{expected:w.v,author:'system',workId:w.id,trigger:d.kind,refs})
+  }
+}
+
+function dedupeEdges(list){
+  if(!list)return list
+  const seen=new Set(),out=[]
+  for(const r of list){
+    if(!r?.id)continue
+    const key=r.id+'#'+(r.v??'')
+    if(seen.has(key))continue
+    seen.add(key)
+    out.push(r)
+  }
+  return out
+}
+
+export function reconcileNoteProposals(t,resolvedNotes){
+  if(!resolvedNotes?.length)return
+  const byId=new Map(resolvedNotes.map(item=>[item.current.id,item]))
+  const rewrite=list=>{
+    if(!list)return list
+    let changed=false
+    const next=[]
+    for(const r of list){
+      const hit=byId.get(r.id)
+      if(!hit||r.v!==hit.previous.v){next.push(r);continue}
+      changed=true
+      if(hit.current.data.status==='adopted')next.push({...r,v:hit.current.v})
+      else next.push(...(hit.previous.refs??hit.previous.data.refs??[]))
+    }
+    return changed?dedupeEdges(next):list
+  }
+  for(const w of t.list('work')){
+    const d=w.data
+    if(d.status==='running')continue
+    const refs=rewrite(w.refs),sources=rewrite(d.refs)
+    if(refs===w.refs&&sources===d.refs)continue
+    const data=sources===d.refs?d:{...d,refs:sources}
     t.put('work',data,w.id,{expected:w.v,author:'system',workId:w.id,trigger:d.kind,refs})
   }
 }

@@ -686,5 +686,59 @@ void main() {
         'answers': answers,
       });
     });
+
+    test(
+      'adopting or dismissing a note proposal keeps active work visible while gating dismissed drafts and revoked sources',
+      () {
+        final msg = object('message', 'origin-msg', {
+          'conversationId': _main,
+          'role': 'user',
+          'text': '我喜欢小米',
+        });
+        final proposal = object('artifact', 'note-draft', {
+          'kind': 'note_proposal',
+          'status': 'draft',
+          'conversationId': _main,
+          'workId': 'chat-turn',
+          'text': '整理后的笔记',
+          'refs': [msg.ref.toJson()],
+        }, author: 'bot');
+        final work = object('work', 'chat-turn', {
+          'conversationId': _main,
+          'status': 'running',
+          'refs': [msg.ref.toJson(), proposal.ref.toJson()],
+        });
+        dao.write(() {
+          dao.putHead(object('conversation', _main, const {'title': '主对话'}));
+          dao.putHead(msg);
+          dao.putHead(proposal);
+          dao.putHead(work);
+        });
+        expect(dao.policy.canProject(work), isTrue);
+        dao.write(
+          () => dao.putHead(
+            object('artifact', proposal.id, {...proposal.data, 'status': 'adopted'}, v: 2),
+          ),
+        );
+        expect(dao.policy.canProject(work), isTrue);
+        dao.write(
+          () => dao.putHead(
+            object('artifact', proposal.id, {...proposal.data, 'status': 'dismissed'}, v: 2),
+          ),
+        );
+        expect(dao.policy.canProject(dao.head(proposal.id)), isFalse);
+        expect(dao.policy.canProject(work), isTrue);
+        dao.write(
+          () => dao.putHead(
+            object('policy', 'policy', {
+              'rules': [
+                {'id': msg.id, 'mode': 'denied'},
+              ],
+            }),
+          ),
+        );
+        expect(dao.policy.canProject(work), isFalse);
+      },
+    );
   });
 }

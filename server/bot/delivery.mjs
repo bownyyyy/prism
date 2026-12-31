@@ -94,13 +94,25 @@ export function evaluate(t,w,run,ids,text,can){
   const created=new Set(writes.filter(x=>x.event.operation==='create'&&x.target.v===1).map(x=>x.target.id))
   for(const {target,event} of writes){
     const id=event.operationId
-    if(t.get(target.id)?.v!==target.v||!can(target)||need.fresh&&!created.has(target.id))continue
+    const current=t.get(target.id)
+    const resolvedProposal=target.type==='artifact'&&['note_proposal','plan'].includes(target.data.kind)&&
+      current&&!current.deleted&&current.author==='user'&&current.v===target.v+1&&
+      current.data.kind===target.data.kind&&current.data.workId===w.id&&current.data.conversationId===d.conversationId&&
+      (current.data.status==='adopted'&&can(current)&&
+          (target.data.kind!=='note_proposal'||
+            current.data.text===target.data.text&&current.data.title===target.data.title&&
+            current.data.occurred===target.data.occurred)||
+        target.data.kind==='note_proposal'&&current.data.status==='dismissed'&&
+          current.data.text===target.data.text&&current.data.title===target.data.title&&
+          current.data.occurred===target.data.occurred&&
+          (target.refs??target.data.refs??[]).every(r=>{const s=t.get(r.id);return !!s&&(!r.v||s.v===r.v)&&can(s)}))
+    if(!resolvedProposal&&(current?.v!==target.v||!can(target))||need.fresh&&!created.has(target.id))continue
     if(target.type==='artifact'){
       if(target.data.workId!==w.id||target.data.conversationId!==d.conversationId||
         !validArtifact(t,target,can))continue
       const kind=target.data.kind??'document'
       delivered.add(kind)
-      artifacts.push({...ref(target),kind,operationId:id})
+      if(!resolvedProposal||can(current))artifacts.push({...ref(resolvedProposal?current:target),kind,operationId:id})
       result=true
     }else if(['view','wiki','collection','skill','tool','plugin'].includes(target.type)&&active(target)){
       delivered.add(target.type)
