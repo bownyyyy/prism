@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.5.3] - 2026-12-31
+
 ### Fixed
 - Prevented adopting or dismissing a `note_proposal` (or adopting a schedule `plan`) while a chat turn is still streaming from tripping `guard()` stale-ref aborts, discarding in-flight SSE deltas, or failing explicit delivery checks, and preserved assistant replies in conversation history after proposal adoption/dismissal while keeping underlying source revocation and content-tamper guards intact.
 
