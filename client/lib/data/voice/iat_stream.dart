@@ -5,6 +5,7 @@ enum VoiceIssue implements Exception {
   notConfigured('尚未配置讯飞听写，可以直接输入文字。'),
   quotaExceeded('今天的听写次数用完了，可以直接输入文字。'),
   authFailed('听写授权未通过，请检查设备配对和讯飞配置。可以直接输入文字。'),
+  clockSkew('设备时间与服务器偏差较大，请开启系统自动对时。可以直接输入文字。'),
   micPermissionDenied('没有麦克风权限，可在系统设置中允许录音，或直接输入文字。'),
   micUnavailable('麦克风不可用，请检查设备或占用情况。可以直接输入文字。'),
   networkLost('听写连接中断，已有文字已保留。可继续编辑或重新听写。'),

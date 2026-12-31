@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- Tolerated bounded device-to-server clock drift when validating server-issued Xfyun voice tickets (anchoring remaining lifetime to the authenticated HTTPS `Date` header within Xfyun's ±5 min HMAC window, with a 30 s fallback without `Date`), and surfaced a dedicated system-clock hint instead of misreporting excessive clock skew as a pairing or Xfyun config failure.
+
 ## [2.5.3] - 2026-12-31
 
 ### Fixed

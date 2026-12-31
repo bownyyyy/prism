@@ -90,13 +90,13 @@ final class ApiClient implements SyncTransport {
 
   // Voice uses a separate short-lived connection so cancelling a stalled
   // request cannot abort a concurrent sync or live feed.
-  Future<Json> _voice(String path, {required bool status}) async {
+  Future<({Json body, DateTime? date})> _voice(String path, {required bool status}) async {
     final token = _token;
     if (token == null || !RegExp(r'^[A-Za-z0-9_-]{1,512}$').hasMatch(token)) {
       throw const ApiException(403);
     }
     final client = _newConnection();
-    Future<Json> read() async {
+    Future<({Json body, DateTime? date})> read() async {
       final request = await client.openUrl(
         status ? 'GET' : 'POST',
         origin.resolve('/api/voice/$path'),
@@ -115,13 +115,14 @@ final class ApiClient implements SyncTransport {
       if (response.headers.contentType?.mimeType != 'application/json') {
         throw const FormatException('听写响应无效');
       }
+      final date = response.headers.date;
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response) {
         if (bytes.length + chunk.length > 4096) throw const FormatException('听写响应过长');
         bytes.add(chunk);
       }
       try {
-        return jsonDecode(utf8.decode(bytes.takeBytes())) as Json;
+        return (body: jsonDecode(utf8.decode(bytes.takeBytes())) as Json, date: date);
       } catch (_) {
         throw const FormatException('听写响应无效');
       }
@@ -135,15 +136,17 @@ final class ApiClient implements SyncTransport {
   }
 
   Future<bool> voiceStatus() async {
-    final body = await _voice('status', status: true);
+    final (:body, date: _) = await _voice('status', status: true);
     if (body.length != 2 || body['provider'] != 'xfyun_iat_v2' || body['configured'] is! bool) {
       throw const FormatException('听写状态无效');
     }
     return body['configured'] as bool;
   }
 
-  Future<XfyunTicket> voiceTicket() async =>
-      XfyunTicket.fromServer(await _voice('xfyun/ticket', status: false));
+  Future<XfyunTicket> voiceTicket() async {
+    final (:body, :date) = await _voice('xfyun/ticket', status: false);
+    return XfyunTicket.fromServer(body, serverNow: date);
+  }
 
   Future<Pairing> pair(String code, String name, {String? device}) async => Pairing.fromJson(
     await _json('pair', {'code': code.trim(), 'name': name, 'device': ?device}) as Json,

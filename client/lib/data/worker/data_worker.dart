@@ -57,7 +57,7 @@ part 'collection_requests.dart';
 part 'collection_commands.dart';
 part 'extension_requests.dart';
 
-enum FailureCode { closed, open, storage, stale, invalid, denied, network, api }
+enum FailureCode { closed, open, storage, stale, invalid, clockSkew, denied, network, api }
 
 final class WorkerFailure implements Exception {
   const WorkerFailure(this.code, {this.status});
@@ -73,6 +73,7 @@ final class WorkerFailure implements Exception {
     SocketException() ||
     HttpException() ||
     TimeoutException() => const WorkerFailure(FailureCode.network),
+    VoiceClockSkewException() => const WorkerFailure(FailureCode.clockSkew),
     ArgumentError() || FormatException() => const WorkerFailure(FailureCode.invalid),
     StateError() => const WorkerFailure(FailureCode.denied),
     _ => const WorkerFailure(FailureCode.storage),

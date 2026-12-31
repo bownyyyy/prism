@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_client/data/voice/xfyun_iat.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/shell/voice_sheet.dart';
+import 'package:prism_client/state/voice.dart';
 
 import '../helpers/golden_fonts.dart';
 import '../helpers/phase2_app.dart';
@@ -98,6 +99,12 @@ void main() {
           scale: 1.4,
         );
         expect(find.text('听写内容'), findsOneWidget);
+        expect(voiceFailure(const WorkerFailure(FailureCode.clockSkew)), VoiceIssue.clockSkew);
+        expect(voiceFailure(const WorkerFailure(FailureCode.invalid)), VoiceIssue.authFailed);
+        await app.click(keyOf('voice-wave'));
+        app.host.voice.say('', done: true, issue: VoiceIssue.clockSkew);
+        await app.settle();
+        expect(find.text('请检查系统时间设置'), findsOneWidget);
         await app.click(keyOf('voice-wave'));
         app.host.voice.say('', done: true, issue: VoiceIssue.offline);
         await app.settle();

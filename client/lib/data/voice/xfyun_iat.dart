@@ -21,6 +21,17 @@ const _business = <String, Object>{
 final _app = RegExp(r'^[a-zA-Z0-9_-]{1,128}$');
 final _token = RegExp(r'^[A-Za-z0-9_.+~/=-]{1,256}$');
 const _lifetime = 60000;
+// Bounded tolerance for client/server clock drift without an HTTP Date anchor.
+const _clockSkew = 30000;
+// Maximum drift between the device clock and an authenticated HTTPS Date
+// header, matching Xfyun's own +/-300s HMAC window to keep replay bounded.
+const _maxHeaderSkew = 300000;
+// Small backward-step margin (e.g. OS SNTP adjustment between receipt and open)
+// without extending a ticket's upper expiry bound.
+const _stepMargin = 5000;
+// Node's cached HTTP Date header can lag Date.now() by up to one second across
+// a second rollover.
+const _dateLag = 2000;
 
 String _signed(String auth, String date) =>
     '$_endpoint?authorization=${Uri.encodeComponent(auth)}&date=${Uri.encodeComponent(date)}&host=$_host';
@@ -45,41 +56,47 @@ final class XfyunCredentials {
 
   XfyunTicket issue([DateTime? now]) {
     final at = now ?? DateTime.now();
-    return XfyunTicket._(signUrl(at), _appId, at.millisecondsSinceEpoch ~/ 1000 * 1000);
+    final issued = at.millisecondsSinceEpoch ~/ 1000 * 1000;
+    return XfyunTicket._(signUrl(at), _appId, issued - _stepMargin, issued + _lifetime);
   }
+}
+
+final class VoiceClockSkewException extends FormatException {
+  const VoiceClockSkewException() : super('设备时间与服务器偏差较大');
 }
 
 /// An opaque, short-lived capability. Its private URL also contains a
 /// reversible API key. Only this library can read it, even for local signing.
 final class XfyunTicket {
-  const XfyunTicket._(this._url, this._appId, this._issued);
+  const XfyunTicket._(this._url, this._appId, this._validFrom, this._validUntil);
   final String _url, _appId;
-  final int _issued;
+  final int _validFrom, _validUntil;
 
   bool validAt(DateTime time) {
     final ms = time.millisecondsSinceEpoch;
-    return _issued <= ms && ms < _issued + _lifetime;
+    return _validFrom <= ms && ms < _validUntil;
   }
 
   static final _header = RegExp(
     r'^api_key="[A-Za-z0-9_.+~/=-]{1,256}", algorithm="hmac-sha256", headers="host date request-line", signature="[A-Za-z0-9+/]{43}="$',
   );
 
-  factory XfyunTicket.fromServer(Map<String, dynamic> data, {DateTime? now}) {
-    // Check the exact wire format. Do not propagate parsing exceptions whose
+  factory XfyunTicket.fromServer(Map<String, dynamic> data, {DateTime? now, DateTime? serverNow}) {
+    // Check the exact wire format before time bounds so tampering is never
+    // misclassified as clock skew. Do not propagate parsing exceptions whose
     // source, message or URI could include the bearer capability.
+    final String url, appId;
+    final int at;
     try {
-      final url = data['url'] as String;
-      final appId = data['appId'] as String;
-      final at = data['issuedAt'] as int;
+      url = data['url'] as String;
+      appId = data['appId'] as String;
+      at = data['issuedAt'] as int;
       final business = data['business'] as Map<String, dynamic>;
-      final ticket = XfyunTicket._(url, appId, at);
       if (data.length != 5 ||
           !_app.hasMatch(appId) ||
           at % 1000 != 0 ||
           data['expiresAt'] is! int ||
           data['expiresAt'] != at + _lifetime ||
-          !ticket.validAt(now ?? DateTime.now()) ||
           url.length > 2048 ||
           business.length != _business.length ||
           !_business.entries.every((e) => business[e.key] == e.value)) {
@@ -93,10 +110,27 @@ final class XfyunTicket {
           !_header.hasMatch(ascii.decode(raw))) {
         throw const FormatException();
       }
-      return ticket;
     } catch (_) {
       throw const FormatException('听写凭证无效');
     }
+
+    final nowMs = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    if (serverNow != null) {
+      final srvMs = serverNow.millisecondsSinceEpoch;
+      if (srvMs < at - _dateLag || srvMs >= at + _lifetime) {
+        throw const FormatException('听写凭证无效');
+      }
+      if ((nowMs - srvMs).abs() > _maxHeaderSkew) {
+        throw const VoiceClockSkewException();
+      }
+      final remaining = (at + _lifetime - srvMs).clamp(1, _lifetime);
+      return XfyunTicket._(url, appId, nowMs - _stepMargin, nowMs + remaining);
+    }
+    if (nowMs < at - _clockSkew || nowMs >= at + _lifetime) {
+      throw const VoiceClockSkewException();
+    }
+    final validUntil = (nowMs < at ? nowMs : at) + _lifetime;
+    return XfyunTicket._(url, appId, at - _clockSkew, validUntil);
   }
 }
 

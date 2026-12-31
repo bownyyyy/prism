@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/data/db/encrypted_db.dart';
 import 'package:prism_client/data/network/api_client.dart';
 import 'package:prism_client/data/network/protocol.dart';
+import 'package:prism_client/data/voice/xfyun_iat.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:test/test.dart';
 
@@ -96,6 +98,89 @@ void main() {
       await expectLater(
         worker.send(const RequestVoiceTicket()),
         throwsA(isA<WorkerFailure>().having((e) => e.code, 'code', FailureCode.network)),
+      );
+    },
+  );
+
+  test(
+    'Server ticket tolerates bounded HTTP Date drift and separates clock skew from bad tickets',
+    () async {
+      final vault = TestVault();
+      addTearDown(vault.dispose);
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final origin = 'http://127.0.0.1:${server.port}';
+      final db = EncryptedDb.open(vault.path, vault.copyKey());
+      final dao = ObjectDao(db, Projection.desktop);
+      dao.write(() {
+        dao.setMeta('server_url', origin);
+        dao.setMeta('device_token', 'unit-device');
+      });
+      db.close();
+      final worker = await DataWorker.open(
+        path: vault.path,
+        key: vault.copyKey(),
+        projection: Projection.desktop,
+        allowLoopback: true,
+      );
+      addTearDown(worker.close);
+      addTearDown(() => server.close(force: true));
+
+      final creds = XfyunCredentials('fixture-app', 'fixture-key', 'fixture-secret');
+      var mode = 'behind';
+      server.listen((request) async {
+        final now = DateTime.now().toUtc();
+        final serverTime = switch (mode) {
+          // Server clock 2 min ahead of client (client lags behind server NTP).
+          'behind' => now.add(const Duration(seconds: 120)),
+          // Server clock 2 min behind client (client runs ahead of server NTP).
+          'ahead' => now.subtract(const Duration(seconds: 120)),
+          // Excessive 10-minute drift outside Xfyun's +/-5 min window.
+          'extreme' => now.add(const Duration(minutes: 10)),
+          // Server returns an already-expired ticket with current Date header.
+          _ => now,
+        };
+        final issued = (mode == 'expired'
+            ? serverTime.subtract(const Duration(seconds: 60))
+            : serverTime);
+        final issuedMs = issued.millisecondsSinceEpoch ~/ 1000 * 1000;
+        final issuedAt = DateTime.fromMillisecondsSinceEpoch(issuedMs, isUtc: true);
+        request.response.headers.contentType = ContentType.json;
+        request.response.headers.date = serverTime;
+        request.response.write(
+          jsonEncode({
+            'url': creds.signUrl(issuedAt),
+            'appId': 'fixture-app',
+            'issuedAt': issuedMs,
+            'expiresAt': issuedMs + 60000,
+            'business': {
+              'language': 'zh_cn',
+              'domain': 'iat',
+              'accent': 'mandarin',
+              'dwa': 'wpgs',
+              'ptt': 1,
+              'vad_eos': 2500,
+            },
+          }),
+        );
+        await request.response.close();
+      });
+
+      for (final next in ['behind', 'ahead']) {
+        mode = next;
+        final ticket = await worker.send(const RequestVoiceTicket());
+        expect(ticket.validAt(DateTime.now()), isTrue);
+      }
+
+      mode = 'extreme';
+      await expectLater(
+        worker.send(const RequestVoiceTicket()),
+        throwsA(isA<WorkerFailure>().having((e) => e.code, 'code', FailureCode.clockSkew)),
+      );
+
+      mode = 'expired';
+      await expectLater(
+        worker.send(const RequestVoiceTicket()),
+        throwsA(isA<WorkerFailure>().having((e) => e.code, 'code', FailureCode.invalid)),
       );
     },
   );

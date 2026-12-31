@@ -196,6 +196,7 @@ class _VoiceSheetState extends ConsumerState<VoiceSheet> with WidgetsBindingObse
             VoiceIssue.offline => '听写需要联网',
             VoiceIssue.notConfigured => '尚未配置听写',
             VoiceIssue.authFailed => '请检查设备配对和听写配置',
+            VoiceIssue.clockSkew => '请检查系统时间设置',
             VoiceIssue.micPermissionDenied => '请允许使用麦克风',
             VoiceIssue.micUnavailable => '麦克风不可用',
             VoiceIssue.networkLost => '听写连接中断',

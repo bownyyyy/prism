@@ -433,6 +433,7 @@ String failureText(Object error) => switch (error) {
   WorkerFailure(status: 403) => '连接授权失效，请检查配对和权限。',
   WorkerFailure(code: FailureCode.network || FailureCode.api) => '个人服务器暂时无法连接，请稍后重试。',
   WorkerFailure(code: FailureCode.denied) => '请检查读取权限、保存位置或待同步的修改。',
+  WorkerFailure(code: FailureCode.clockSkew) => '设备时间与服务器偏差较大，请检查系统时间。',
   WorkerFailure(code: FailureCode.invalid) ||
   FormatException() ||
   ArgumentError() => '请核对输入内容或附件大小。',

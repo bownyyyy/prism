@@ -7,6 +7,7 @@ VoiceIssue voiceFailure(WorkerFailure error) => switch (error.code) {
   FailureCode.network => VoiceIssue.offline,
   FailureCode.api when error.status == 503 => VoiceIssue.notConfigured,
   FailureCode.api => VoiceIssue.fromCode(error.status),
+  FailureCode.clockSkew => VoiceIssue.clockSkew,
   FailureCode.stale || FailureCode.denied || FailureCode.invalid => VoiceIssue.authFailed,
   _ => VoiceIssue.networkLost,
 };

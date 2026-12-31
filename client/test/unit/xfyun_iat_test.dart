@@ -271,6 +271,7 @@ void main() {
     };
     final result = XfyunTicket.fromServer(ticket, now: _time);
     expect(result.validAt(_time.add(const Duration(milliseconds: 59999))), isTrue);
+    expect(result.validAt(_time.add(const Duration(milliseconds: 60000))), isFalse);
     expect(result.toString().contains('fixture'), isFalse);
     for (final bad in [
       {'url': url.replaceFirst('wss:', 'ws:')},
@@ -284,12 +285,66 @@ void main() {
       {'business': <String, dynamic>{}},
       {'extra': 0},
     ]) {
-      expect(() => XfyunTicket.fromServer({...ticket, ...bad}, now: _time), throwsFormatException);
+      expect(
+        () => XfyunTicket.fromServer({
+          ...ticket,
+          ...bad,
+        }, now: _time.add(const Duration(minutes: 10))),
+        throwsA(allOf(isA<FormatException>(), isNot(isA<VoiceClockSkewException>()))),
+      );
     }
-    for (final offset in [-1, 60000]) {
+    // Without an HTTP Date anchor, tolerate bounded client-behind-server lag
+    // (up to 30 s) without extending the 60 s ticket lifetime, and still reject
+    // excessive lag or expired tickets.
+    for (final offset in [-546, -30000]) {
+      final at = _time.add(Duration(milliseconds: offset));
+      final skewed = XfyunTicket.fromServer(ticket, now: at);
+      expect(skewed.validAt(at), isTrue);
+      expect(skewed.validAt(at.add(const Duration(milliseconds: 59999))), isTrue);
+      expect(skewed.validAt(at.add(const Duration(milliseconds: 60000))), isFalse);
+    }
+    for (final offset in [-30001, 60000]) {
       expect(
         () => XfyunTicket.fromServer(ticket, now: _time.add(Duration(milliseconds: offset))),
-        throwsFormatException,
+        throwsA(isA<VoiceClockSkewException>()),
+      );
+    }
+    // With an authenticated HTTPS Date anchor, tolerate +/-5 min device drift
+    // while strictly enforcing server-side remaining lifetime and replay bounds.
+    final serverNow = _time.add(const Duration(seconds: 10));
+    for (final drift in [-300000, -120000, -546, 120000, 300000]) {
+      final localNow = serverNow.add(Duration(milliseconds: drift));
+      final anchored = XfyunTicket.fromServer(ticket, now: localNow, serverNow: serverNow);
+      expect(anchored.validAt(localNow), isTrue);
+      expect(anchored.validAt(localNow.subtract(const Duration(seconds: 2))), isTrue);
+      expect(anchored.validAt(localNow.add(const Duration(milliseconds: 49999))), isTrue);
+      expect(anchored.validAt(localNow.add(const Duration(milliseconds: 50000))), isFalse);
+    }
+    final laggedHeader = XfyunTicket.fromServer(
+      ticket,
+      now: _time.subtract(const Duration(milliseconds: 546)),
+      serverNow: _time.subtract(const Duration(seconds: 1)),
+    );
+    expect(laggedHeader.validAt(_time.subtract(const Duration(milliseconds: 546))), isTrue);
+    expect(laggedHeader.validAt(_time.add(const Duration(milliseconds: 59454))), isFalse);
+    for (final drift in [-300001, 300001]) {
+      expect(
+        () => XfyunTicket.fromServer(
+          ticket,
+          now: _time.add(Duration(milliseconds: drift)),
+          serverNow: _time,
+        ),
+        throwsA(isA<VoiceClockSkewException>()),
+      );
+    }
+    for (final badServerNow in [-2001, 60000]) {
+      expect(
+        () => XfyunTicket.fromServer(
+          ticket,
+          now: _time,
+          serverNow: _time.add(Duration(milliseconds: badServerNow)),
+        ),
+        throwsA(allOf(isA<FormatException>(), isNot(isA<VoiceClockSkewException>()))),
       );
     }
     for (final bad in ['', 'abc\n', 'abc"', 'a b', 'x' * 257]) {
