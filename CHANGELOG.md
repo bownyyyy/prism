@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Ships the complete v2.5.0 Agent UX, tool reliability, and four-layer desktop/home-screen widget synchronization release to GitHub Releases & OTA (structured multi-field elicitation forms, `propose_schedule`/`commit_schedule` tools, automatic Android/Windows IANA timezone detection, cross-device action-only undo receipts, and 7-day rolling UTC-instant widget sync with exact boundary alarms and low-power `WorkManager`).
+
+### Changed
+- Parallelized Windows and Android release builds alongside CI checks in `.github/workflows/release.yml` while keeping full CI + artifact audits mandatory before `publish-release`.
+
+### Fixed
+- Tightened Android/Windows release archive file-extension checks in `client/tool/release_package.py` so database files (`.sqlite`, `.sqlite3`, `.sqlite-wal`, `.db`) remain strictly blocked without falsely rejecting AndroidX WorkManager's `META-INF/androidx.sqlite_*.version` metadata entries.
+
 ## [2.5.0] - 2026-12-31
 
 ### Added

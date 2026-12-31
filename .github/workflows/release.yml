@@ -22,7 +22,6 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   release-tag:
-    needs: ci
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.check.outputs.tag }}
@@ -171,7 +170,7 @@ jobs:
           path: client/dist/Prism-Android.apk
 
   publish-release:
-    needs: [release-tag, build-windows, build-android]
+    needs: [ci, release-tag, build-windows, build-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -11,6 +11,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tool'))
 import build_manifest as ota
+import release_package as pkg
 
 
 class ManifestTest(unittest.TestCase):
@@ -114,6 +115,33 @@ class ManifestTest(unittest.TestCase):
         self.spec.write_text('version: 2.4.3+2')
         with self.assertRaises(ValueError):
             ota.version_info(self.spec)
+
+    def test_release_package_check_files_allows_androidx_sqlite_metadata_and_blocks_databases(self):
+        allowed = [
+            'META-INF/androidx.sqlite_sqlite.version',
+            'META-INF/androidx.sqlite_sqlite-framework.version',
+            'lib/arm64-v8a/libsqlcipher.so',
+            'classes.dex',
+        ]
+        self.assertEqual(pkg.check_files(allowed), allowed)
+        for forbidden in (
+            'prism_v2.sqlite',
+            'data/prism_v2.sqlite-wal',
+            'data/prism_v2.sqlite-shm',
+            'data/prism_v2.sqlite-journal',
+            'data/prism_v2.sqlite3',
+            'data/prism_v2.sqlite3-wal',
+            'data/app.db',
+            'data/app.db-wal',
+            'node.exe',
+            'WebView2Loader.dll',
+            'keys/release.p12',
+            '.env',
+            'vault.dpapi',
+            'signing.key',
+        ):
+            with self.subTest(forbidden=forbidden), self.assertRaisesRegex(RuntimeError, 'Non-distributable file'):
+                pkg.check_files([forbidden])
 
 
 if __name__ == '__main__':

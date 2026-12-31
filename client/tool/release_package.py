@@ -142,9 +142,9 @@ def check_files(files):
         path = PurePosixPath(name)
         require(not path.is_absolute() and '..' not in path.parts and '\\' not in name
                 and ':' not in name and '*' not in name and '?' not in name, 'Unsafe path')
-        require(not re.search(r'(?i)(?:^|/)node\.exe|webview2|\.sqlite|\.db(?:$|-)|\.p12$|'
+        require(not re.search(r'(?i)(?:^|/)node\.exe|webview2|\.sqlite3?(?:$|-)|\.db(?:$|-)|\.p12$|'
                               r'\.jks$|\.keystore$|\.dpapi$|\.pem$|\.log$|\.pdb$|\.env$|\.key$', name),
-                'Non-distributable file')
+                'Non-distributable file: ' + name)
     return names
 
 
