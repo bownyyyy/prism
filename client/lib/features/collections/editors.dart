@@ -114,8 +114,8 @@ class _CreateBookState extends ConsumerState<_CreateBook> {
             '收录方式',
             ChoiceButton(
               modes[_mode] ?? '选择字段',
-              onTap: () async {
-                final next = await chooseValue(context, '收录方式', modes, selected: _mode);
+              onTap: (button) async {
+                final next = await chooseValue(button, '收录方式', modes, selected: _mode);
                 if (mounted && next != null) setState(() => _mode = next);
               },
             ),
@@ -290,17 +290,19 @@ class _NewViewState extends ConsumerState<_NewView> {
                 selected: entry.key == kind,
                 onSelected: (_) => _selectKind(entry.key),
               ),
-            PrismFilterChip(
-              label: _common.containsKey(kind) ? '更多视图' : kind.label,
-              icon: PrismIcons.chevronDown,
-              selected: !_common.containsKey(kind),
-              onSelected: (_) async {
-                final next = await chooseValue(context, '更多视图', {
-                  for (final k in ViewKind.values)
-                    if (!_common.containsKey(k)) k: k.label,
-                }, selected: kind);
-                if (mounted && next != null) _selectKind(next);
-              },
+            Builder(
+              builder: (button) => PrismFilterChip(
+                label: _common.containsKey(kind) ? '更多视图' : kind.label,
+                icon: PrismIcons.chevronDown,
+                selected: !_common.containsKey(kind),
+                onSelected: (_) async {
+                  final next = await chooseValue(button, '更多视图', {
+                    for (final k in ViewKind.values)
+                      if (!_common.containsKey(k)) k: k.label,
+                  }, selected: kind);
+                  if (mounted && next != null) _selectKind(next);
+                },
+              ),
             ),
           ],
         ),
@@ -317,8 +319,8 @@ class _NewViewState extends ConsumerState<_NewView> {
             '分组字段',
             ChoiceButton(
               groups.where((f) => f.id == group).firstOrNull?.label ?? '选择字段',
-              onTap: () async {
-                final id = await chooseValue(context, '分组字段', {
+              onTap: (button) async {
+                final id = await chooseValue(button, '分组字段', {
                   '': '不分组',
                   for (final f in groups) f.id: f.label,
                 }, selected: group ?? '');
@@ -332,8 +334,8 @@ class _NewViewState extends ConsumerState<_NewView> {
             ChoiceButton(
               calculation?.title ?? '不使用插件',
               key: const ValueKey('choose-plugin'),
-              onTap: () async {
-                final id = await chooseValue(context, '选择计算插件', {
+              onTap: (button) async {
+                final id = await chooseValue(button, '选择计算插件', {
                   '': '不使用插件',
                   for (final p in plugins) p.ref.id: p.title,
                 }, selected: calculation?.ref.id ?? '');
@@ -361,8 +363,8 @@ class _NewViewState extends ConsumerState<_NewView> {
               ChoiceButton(
                 fields.where((f) => f.id == _inputs[key]).firstOrNull?.label ?? '选择对应字段',
                 key: ValueKey('bind-$key'),
-                onTap: () async {
-                  final id = await chooseValue(context, '选择对应字段', {
+                onTap: (button) async {
+                  final id = await chooseValue(button, '选择对应字段', {
                     for (final f in fields)
                       if (calculation.compatible(key, f)) f.id: f.label,
                   }, selected: _inputs[key]);
@@ -375,7 +377,7 @@ class _NewViewState extends ConsumerState<_NewView> {
         if (fields.isNotEmpty && kind != ViewKind.form) ...[
           ChoiceButton(
             selected.isEmpty ? '显示全部字段' : '显示 ${selected.length} 个字段',
-            onTap: () => setState(() => _showFields = !_showFields),
+            onTap: (_) => setState(() => _showFields = !_showFields),
           ),
           if (_showFields)
             Wrap(

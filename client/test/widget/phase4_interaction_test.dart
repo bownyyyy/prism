@@ -142,8 +142,8 @@ void main() {
         await a.click(keyOf('entry-save'));
         expect(find.textContaining('有效日期'), findsOneWidget);
         await a.text(fieldWithin('input-date-0'), '2026-12-29');
-        await a.click(keyOf('input-state-0'));
-        await a.click(menuOption('想去'));
+        if (mobile) await a.click(keyOf('input-state-0'));
+        await a.click(mobile ? menuOption('想去') : find.text('想去'));
         await a.text(fieldWithin('input-minutes-0'), 'NaN');
         await a.click(keyOf('entry-save'));
         expect(find.textContaining('有效数字'), findsOneWidget);

@@ -28,12 +28,12 @@ class ChoiceButton extends StatelessWidget {
   const ChoiceButton(this.text, {super.key, required this.onTap, this.hint});
   final String text;
   final String? hint;
-  final VoidCallback? onTap;
+  final ValueChanged<BuildContext>? onTap;
   @override
   Widget build(BuildContext context) => HoverTile(
     hint: hint,
     touch: true,
-    onTap: onTap,
+    onTap: onTap == null ? null : () => onTap!(context),
     fill: context.prism.subtle,
     stroke: context.prism.line,
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

@@ -50,8 +50,8 @@ class _CollectionGraphViewState extends ConsumerState<CollectionGraphView> {
     final frame = widget.frame;
     final visible = {for (final r in frame.rows) r.id: r};
     final center = visible[selected] ?? frame.rows.first;
-    Future<void> chooseCenter() async {
-      final id = await chooseValue(context, '选择中心记录', {
+    Future<void> chooseCenter(BuildContext button) async {
+      final id = await chooseValue(button, '选择中心记录', {
         for (final r in frame.rows) r.id: r.title,
       }, selected: center.id);
       if (mounted && id != null) change(id);
@@ -64,10 +64,12 @@ class _CollectionGraphViewState extends ConsumerState<CollectionGraphView> {
         state.isLoading ? '正在读取关联…' : '这条记录暂时没有可查看的关联。',
         action: state.isLoading || visible.length < 2
             ? null
-            : PrismButton(
-                key: const ValueKey('choose-center'),
-                label: '选择其他记录',
-                onPressed: chooseCenter,
+            : Builder(
+                builder: (button) => PrismButton(
+                  key: const ValueKey('choose-center'),
+                  label: '选择其他记录',
+                  onPressed: () => chooseCenter(button),
+                ),
               ),
       );
     }

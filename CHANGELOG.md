@@ -11,9 +11,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Show color swatches when creating a collection. Offer list, table and gallery first when creating a view, with other layouts and field selection available on demand.
 - Ask the assistant to reuse existing record books, start new tables empty, and ask only for missing decisions that affect the result.
 - Show selected answers first in long assistant forms. Expand a field to compare choices and use the pencil to enter a custom answer. Simplified note and schedule proposals.
+- Show short choices inline and group consecutive yes-or-no fields in desktop record forms. Add a custom record title on demand.
 
 ### Fixed
 - Let users answer a yes-or-no question with no default in one tap. Hide the previous version in the activity log when an item has no earlier version.
+- Open desktop record and view menus beside the control that was clicked.
 
 ## [2.5.4] - 2026-12-31
 

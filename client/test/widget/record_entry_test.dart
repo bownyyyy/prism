@@ -87,6 +87,10 @@ void main() {
       await app.click(find.byTooltip('背：否'));
       await app.click(find.byTooltip('手臂：是'));
       await app.click(find.byTooltip('手臂：是'));
+      await expectLater(
+        keyOf('phase2-root'),
+        matchesGoldenFile('../golden/phase4/03-entry-desktop.png'),
+      );
       await app.click(keyOf('entry-save'));
       final row = (await app.request(const ListObjects('entry'))).single;
       final values = row.data.mapAt('values')!;
@@ -100,4 +104,27 @@ void main() {
     empty: true,
     size: const Size(1120, 720),
   );
+
+  for (final scale in [1.25, 2.0]) {
+    phase4Test(
+      'desktop training record supports a custom title and large text at $scale',
+      (app, t) async {
+        await _open(app);
+        await app.click(find.text('计划休息'));
+        await app.click(find.text('计划休息'));
+        await app.click(find.byTooltip('腹部 / 核心：否'));
+        await app.click(find.byTooltip('腹部 / 核心：是'));
+        await app.click(find.text('添加标题'));
+        await app.text(fieldWithin('entry-title'), '拉伸');
+        await app.click(keyOf('entry-save'));
+        final row = (await app.request(const ListObjects('entry'))).single;
+        expect(row.title, '拉伸');
+        expect(row.data.mapAt('values')!['status'], '计划休息');
+        expect(row.data.mapAt('values')!['core'], true);
+      },
+      empty: true,
+      scale: scale,
+      size: const Size(1120, 720),
+    );
+  }
 }

@@ -148,8 +148,8 @@ void main() {
       await a.text(fieldWithin('input-beans-0'), '花溪');
       await a.text(fieldWithin('input-powder-0'), '15');
       await a.text(fieldWithin('input-water-0'), '255');
-      await a.click(keyOf('input-status-0'));
-      await a.click(menuOption('新豆'));
+      if (mobile) await a.click(keyOf('input-status-0'));
+      await a.click(mobile ? menuOption('新豆') : find.text('新豆'));
       await a.click(keyOf('entry-save'));
       await _sync(a, s);
       expect((await _table(a)).rows.length, 2);

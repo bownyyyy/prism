@@ -49,21 +49,23 @@ class _FormViewState extends State<FormView> {
             children: [
               ViewTools(title: data.schema?.title ?? data.item.title, [
                 if (frame.rows.any((o) => !o.readOnly))
-                  PrismButton(
-                    label: row == null ? '编辑已有记录' : '改填新记录',
-                    style: PrismButtonStyle.secondary,
-                    key: const ValueKey('form-choose'),
-                    onPressed: () async {
-                      if (row != null) {
-                        setState(() => selected = null);
-                        return;
-                      }
-                      final id = await chooseValue(context, '编辑已有记录', {
-                        for (final r in frame.rows)
-                          if (!r.readOnly) r.id: r.title,
-                      });
-                      if (mounted && id != null) setState(() => selected = id);
-                    },
+                  Builder(
+                    builder: (button) => PrismButton(
+                      label: row == null ? '编辑已有记录' : '改填新记录',
+                      style: PrismButtonStyle.secondary,
+                      key: const ValueKey('form-choose'),
+                      onPressed: () async {
+                        if (row != null) {
+                          setState(() => selected = null);
+                          return;
+                        }
+                        final id = await chooseValue(button, '编辑已有记录', {
+                          for (final r in frame.rows)
+                            if (!r.readOnly) r.id: r.title,
+                        });
+                        if (mounted && id != null) setState(() => selected = id);
+                      },
+                    ),
                   ),
               ]),
               Container(
@@ -124,6 +126,7 @@ class _EntryEditorState extends ConsumerState<EntryEditor> {
   final _changed = <String>{};
   String? error;
   bool busy = false;
+  bool _addTitle = false;
   List<FieldSpec> get fields => widget.only == null ? before.fields : [widget.only!];
 
   @override
@@ -299,11 +302,30 @@ class _EntryEditorState extends ConsumerState<EntryEditor> {
           ],
         );
       case FieldKind.enumValue:
+        if (!context.handset &&
+            !f.multiple &&
+            f.options.length <= 4 &&
+            f.options.every((option) => option.runes.length <= 6)) {
+          return Segments(
+            key: key,
+            items: f.options,
+            expand: true,
+            index: f.options.indexWhere((option) => option == raw),
+            onSelect: (index) {
+              final option = f.options[index];
+              _set(f, slot, !f.required && option == raw ? null : option);
+            },
+          );
+        }
         return ChoiceButton(
-          raw is String ? raw : '选择${f.label}',
+          raw is String
+              ? raw
+              : context.handset
+              ? '选择${f.label}'
+              : '请选择',
           key: key,
-          onTap: () async {
-            final result = await chooseValue(context, f.label, {
+          onTap: (button) async {
+            final result = await chooseValue(button, f.label, {
               if (!f.required) '': '暂不填写',
               for (final option in f.options) option: option,
             }, selected: raw as String?);
@@ -329,7 +351,7 @@ class _EntryEditorState extends ConsumerState<EntryEditor> {
               child: ChoiceButton(
                 text,
                 key: key,
-                onTap: () async {
+                onTap: (_) async {
                   if (media) {
                     final files = await attempt(context, () => ref.read(filesProvider).pick());
                     if (mounted && files != null && files.isNotEmpty) {
@@ -409,6 +431,85 @@ class _EntryEditorState extends ConsumerState<EntryEditor> {
     );
   }
 
+  Iterable<Widget> _inputs() sync* {
+    var flags = <FieldSpec>[];
+    for (final field in fields) {
+      if (row?.hidden.contains(field.id) == true) continue;
+      if (!context.handset &&
+          widget.only == null &&
+          field.kind == FieldKind.boolean &&
+          !field.multiple &&
+          !field.readOnly &&
+          (row?.writable(field) ?? true)) {
+        flags.add(field);
+        continue;
+      }
+      if (flags.isNotEmpty) {
+        yield _flags(flags);
+        flags = [];
+      }
+      yield _field(field);
+    }
+    if (flags.isNotEmpty) yield _flags(flags);
+  }
+
+  Widget _flags(List<FieldSpec> group) {
+    if (group.length == 1) return _field(group.single);
+    return LayoutBuilder(
+      builder: (context, box) {
+        const gap = 8.0;
+        final columns = ((box.maxWidth + gap) / (165 * context.scale)).floor().clamp(1, 3);
+        final width = (box.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final f in group) SizedBox(width: width, child: _flag(f, _slots[f.id]!.single)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _flag(FieldSpec field, _Slot slot) {
+    final t = context.prism;
+    final name = field.required ? '${field.label}（必填）' : field.label;
+    Widget choice(bool yes) {
+      final selected = slot.raw == yes;
+      return HoverTile(
+        hint: '${field.label}：${yes ? '是' : '否'}',
+        active: selected,
+        fill: selected ? t.accentSoft : null,
+        onTap: () => _set(field, slot, selected ? null : yes),
+        padding: const EdgeInsets.all(7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            if (yes) Expanded(child: label(name, lines: null, medium: selected)),
+            PrismIcon(
+              yes ? PrismIcons.check : PrismIcons.close,
+              size: 15,
+              color: selected ? t.accentInk : t.ink3,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      key: ValueKey('input-${field.id}-0'),
+      padding: const EdgeInsets.all(3),
+      decoration: context.surface(fill: t.pane, stroke: t.line),
+      child: Row(
+        children: [
+          Expanded(child: choice(true)),
+          choice(false),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(collectionProvider(before.key));
@@ -433,6 +534,7 @@ class _EntryEditorState extends ConsumerState<EntryEditor> {
         : row == null
         ? '添加记录'
         : '编辑记录';
+    final optionalTitle = !context.handset && row == null && widget.only == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -442,13 +544,30 @@ class _EntryEditorState extends ConsumerState<EntryEditor> {
           DialogHeading(text)
         else
           Text(text, style: PrismTypography.section),
-        if (widget.only == null)
+        if (widget.only == null && !optionalTitle)
           LabeledField(
             '记录标题',
             Field(key: const ValueKey('entry-title'), controller: _title, hint: '留空时使用第一项文字'),
           ),
-        for (final f in fields)
-          if (row?.hidden.contains(f.id) != true) _field(f),
+        ..._inputs(),
+        if (optionalTitle)
+          if (_addTitle || _title.text.isNotEmpty)
+            Field(
+              key: const ValueKey('entry-title'),
+              controller: _title,
+              hint: '记录标题',
+              autofocus: true,
+            )
+          else
+            Align(
+              alignment: Alignment.centerLeft,
+              child: PrismButton(
+                label: '添加标题',
+                leading: PrismIcons.plus,
+                style: PrismButtonStyle.ghost,
+                onPressed: () => setState(() => _addTitle = true),
+              ),
+            ),
         if (error != null) label(error!, color: context.prism.sigNeed, lines: null),
         Wrap(
           alignment: WrapAlignment.end,

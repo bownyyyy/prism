@@ -33,8 +33,8 @@ class _CompareViewState extends ConsumerState<CompareView> {
     if (!identical(oldWidget.frame.data, frame.data)) _prior = null;
   }
 
-  Future<void> _choose(int index, ViewRow left) async {
-    final next = await chooseValue(context, index == 0 ? '第一条记录' : '第二条记录', {
+  Future<void> _choose(BuildContext button, int index, ViewRow left) async {
+    final next = await chooseValue(button, index == 0 ? '第一条记录' : '第二条记录', {
       for (final row in frame.rows)
         if (index == 0 || row.id != left.id) row.id: row.title,
     }, selected: index == 0 ? _a : _b);
@@ -122,7 +122,7 @@ class _CompareViewState extends ConsumerState<CompareView> {
           ChoiceButton(
             row.title,
             key: ValueKey('compare-$i'),
-            onTap: i == 1 && other.isEmpty ? null : () => _choose(i, left),
+            onTap: i == 1 && other.isEmpty ? null : (button) => _choose(button, i, left),
           ),
           label(
             '${i == 1 && contrast.contains(row.id) ? '已确认的反例 · ' : ''}${provenance(row)}',
