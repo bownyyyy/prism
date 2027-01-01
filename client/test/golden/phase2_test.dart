@@ -129,6 +129,7 @@ void main() {
 
   shot('01-journal', '/today', personal: true);
   shot('01-proposal', '/assistant?tab=chat&chat=chat', personal: true);
+  shot('01-side-chats-folded', '/assistant?tab=chat&chat=chat', personal: true, view: '旁聊');
   shot(
     '01-proposal-mobile',
     '/assistant?tab=chat&chat=chat',

@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
@@ -87,6 +88,9 @@ void main() {
     expect(pinned, findsOneWidget);
     await app.click(keyOf('chat-menu'));
     expect(find.text('历史会话'), findsOneWidget);
+    final button = t.getRect(keyOf('chat-menu'));
+    final history = t.getRect(find.text('历史会话'));
+    expect(history.top - button.bottom, inInclusiveRange(0, 48));
     await app.click(find.text('已归档'));
     expect(main, findsNothing);
     await app.click(find.byTooltip('返回活跃对话'));
@@ -105,6 +109,16 @@ void main() {
       expect(id, isNotNull);
       expect(id, isNot(_main));
       expect(keyOf('conversation-$id').hitTestable(), findsOneWidget);
+      await app.click(find.text('梳理今日安排'));
+      expect(_inside(keyOf('conversation-$id'), '梳理今日安排'), findsOneWidget);
+      await app.request(
+        SubmitCapture('follow-up', const {'text': '再补一项'}, send: true, conversationId: id!),
+      );
+      await app.settle();
+      expect(_inside(keyOf('conversation-$id'), '梳理今日安排'), findsOneWidget);
+      final row = (await app.request(const LoadConversations())).single;
+      expect(row.title, isEmpty);
+      expect(row.preview, '再补一项');
     },
     desktop: true,
     empty: true,
@@ -127,6 +141,30 @@ void main() {
     await app.click(find.text('查看更多'));
     await app.click(main);
     expect(app.path, chatPath(_main));
+  }, desktop: true);
+
+  scenario('Desktop side chat menu works after the pointer leaves the row', (app, t) async {
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(t.getCenter(keyOf('conversation-else')));
+    await app.settle();
+    await app.click(keyOf('chat-actions-else'));
+    await mouse.moveTo(t.getCenter(find.text('置顶')));
+    await app.settle();
+    await app.click(find.text('置顶'));
+    await mouse.removePointer();
+    expect((await app.request(const GetObject('else')) as ConversationObject).pinned, isTrue);
+  }, desktop: true);
+
+  scenario('Desktop side chat actions can be reached with Tab', (app, t) async {
+    final action = keyOf('chat-actions-else');
+    expect(action, findsNothing);
+    Focus.of(t.element(_inside(keyOf('conversation-else'), '读诗'))).requestFocus();
+    await app.settle();
+    expect(action.hitTestable(), findsOneWidget);
+    await app.key(LogicalKeyboardKey.tab, ctrl: false);
+    await app.key(LogicalKeyboardKey.enter, ctrl: false);
+    expect(find.text('置顶'), findsOneWidget);
   }, desktop: true);
 
   scenario('Phone header opens the pinned chat with an editable composer', (app, t) async {
