@@ -69,6 +69,49 @@ void main() {
     );
   }
 
+  scenario('Desktop main chat stays above pinned and newer conversations', (app, t) async {
+    final main = keyOf('conversation-$_main');
+    final pinned = keyOf('conversation-chat');
+    final recent = keyOf('conversation-else');
+    expect(t.getTopLeft(main).dy, lessThan(t.getTopLeft(pinned).dy));
+    expect(t.getTopLeft(pinned).dy, lessThan(t.getTopLeft(recent).dy));
+    expect(t.widget<MainComposer>(find.byType(MainComposer)).conversationId, 'chat');
+    await app.click(find.text('旁聊'));
+    expect(pinned, findsNothing);
+    expect(main.hitTestable(), findsOneWidget);
+    expect(t.widget<MainComposer>(find.byType(MainComposer)).conversationId, 'chat');
+    await app.text(_field(keyOf('chat-search')), '读诗');
+    expect(main, findsNothing);
+    expect(recent, findsOneWidget);
+    await app.click(find.byTooltip('清空搜索'));
+    expect(recent, findsNothing);
+    await app.click(find.text('旁聊'));
+    expect(pinned, findsOneWidget);
+    await app.click(keyOf('chat-menu'));
+    expect(find.text('历史会话'), findsOneWidget);
+    await app.click(find.text('已归档'));
+    expect(main, findsNothing);
+    await app.click(find.byTooltip('返回活跃对话'));
+    await app.click(main);
+    expect(app.path, chatPath(_main));
+  }, desktop: true);
+
+  scenario(
+    'Desktop creates a side chat from a folded empty list',
+    (app, t) async {
+      expect(keyOf('conversation-$_main').hitTestable(), findsOneWidget);
+      await app.click(find.text('旁聊'));
+      expect(await app.request(const LoadConversations()), isEmpty);
+      await app.click(keyOf('chat-create'));
+      final id = Uri.parse(app.path).queryParameters['chat'];
+      expect(id, isNotNull);
+      expect(id, isNot(_main));
+      expect(keyOf('conversation-$id').hitTestable(), findsOneWidget);
+    },
+    desktop: true,
+    empty: true,
+  );
+
   scenario('Phone header opens the pinned chat with an editable composer', (app, t) async {
     final header = find.descendant(
       of: find.byType(AssistantScreen),

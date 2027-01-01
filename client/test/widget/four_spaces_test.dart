@@ -137,6 +137,7 @@ void main() {
         await a.click(find.text('归档'));
         if (phone) await a.click(keyOf('chat-switch'));
         expect(keyOf('conversation-$id'), findsNothing);
+        if (!phone) await a.click(keyOf('chat-menu'));
         await a.click(find.text('已归档'));
         expect(keyOf('conversation-$id'), findsOneWidget);
         await a.click(keyOf('conversation-$id'));
