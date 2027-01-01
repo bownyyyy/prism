@@ -56,6 +56,7 @@ part 'ledger_requests.dart';
 part 'collection_requests.dart';
 part 'collection_commands.dart';
 part 'extension_requests.dart';
+part 'skill_requests.dart';
 
 enum FailureCode { closed, open, storage, stale, invalid, clockSkew, denied, network, api }
 

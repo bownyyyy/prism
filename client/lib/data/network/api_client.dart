@@ -168,6 +168,30 @@ final class ApiClient implements SyncTransport {
       (await _json('compute', {'id': wireId(id), 'version': version, 'args': args})
           as Json)['value'];
 
+  Future<List<Json>> builtinSkills() async {
+    final response = await _json('skills');
+    if (response is! Json || response['items'] is! List<Object?>) {
+      throw const FormatException('Invalid skill catalog');
+    }
+    final seen = <String>{};
+    final items = <Json>[];
+    for (final item in response.list<Object?>('items')) {
+      if (item is! Json ||
+          !wireId(item['id']).startsWith('prism:skill:') ||
+          !seen.add(item['id']! as String) ||
+          ![
+            'title',
+            'whenToUse',
+            'text',
+          ].every((key) => item[key] is String && (item[key]! as String).trim().isNotEmpty)) {
+        throw const FormatException('Invalid built-in skill');
+      }
+      wireInt(item['version'], minimum: 1);
+      items.add(item);
+    }
+    return items;
+  }
+
   Future<Invite> invite() async {
     final value = await _json('invite') as Json;
     return (

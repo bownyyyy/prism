@@ -52,7 +52,7 @@ final class ViewObject extends ExtensionObject {
 }
 
 final class SkillObject extends ExtensionObject {
-  SkillObject(Json j) : super(j, 'skill', const {'text'});
+  SkillObject(Json j) : super(j, 'skill', const {'text', 'whenToUse'});
 }
 
 abstract base class CalculationObject extends ExtensionObject {

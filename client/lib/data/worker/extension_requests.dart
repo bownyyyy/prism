@@ -31,6 +31,10 @@ typedef ExtensionDetails = ({
 
 bool _restorable(_CollectionScope scope, PrismObject o) {
   if (o.data['status'] == 'quarantined' || !scope.dao.policy.allows(o, write: true)) return false;
+  if (o is SkillObject) {
+    return _personalSkill(scope, o, write: true) &&
+        _editableSkillStates.contains(o.status ?? 'active');
+  }
   if (o is! SchemaObject) return true;
   final fields = o.data['fields'];
   return fields is List<Object?> &&
@@ -223,6 +227,7 @@ final class ExtensionHistory extends DataRequest<List<ExtensionRevision>> {
 
 void _checkLifecycle(_CollectionScope scope, PrismObject next) {
   if (!extensionKinds.contains(next.type)) throw StateError('请核对扩展');
+  if (next is SkillObject && scope.active(next)) _checkSkillName(scope, next);
   if (!scope.active(next)) {
     if (_inUse(scope, next.id)) throw StateError('仍有其他功能在用');
     return;
@@ -282,6 +287,7 @@ final class ChangeExtension extends DataRequest<SourceRef> {
     final scope = _CollectionScope(r.dao);
     final old = scope.checked(current, write: true, installed: true);
     if (old.data['status'] == 'quarantined' ||
+        old is SkillObject && (!_restorable(scope, old) || _inUse(scope, old.id)) ||
         !scope.field(old, 'status', write: true) ||
         old is AutomationObject && !scope.field(old, 'enabled', write: true)) {
       throw StateError('扩展不可修改');
@@ -289,6 +295,7 @@ final class ChangeExtension extends DataRequest<SourceRef> {
     if (restore != null) {
       if (prior == null || !scope.allowed(prior)) throw const StaleRevision();
       if (!_restorable(scope, old) || !_restorable(scope, prior)) throw StateError('扩展不可回退');
+      if (prior is SkillObject && !scope.active(prior)) _checkSkillName(scope, prior);
       _checkLifecycle(scope, prior);
       return r.local.rollbackExtension(old, prior).ref;
     }
