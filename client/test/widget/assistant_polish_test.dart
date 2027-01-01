@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,6 +109,25 @@ void main() {
     desktop: true,
     empty: true,
   );
+
+  scenario('Desktop main stays visible beyond the first page of side chats', (app, t) async {
+    for (var i = 0; i < 61; i++) {
+      await app.request(const CreateConversation());
+    }
+    await app.settle();
+    final main = keyOf('conversation-$_main');
+    final top = t.getTopLeft(main);
+    final list = find.descendant(
+      of: find.byType(ConversationList),
+      matching: find.byType(ListView),
+    );
+    await t.fling(list, const Offset(0, -3000), 3000);
+    await app.settle();
+    expect(t.getTopLeft(main), top);
+    await app.click(find.text('查看更多'));
+    await app.click(main);
+    expect(app.path, chatPath(_main));
+  }, desktop: true);
 
   scenario('Phone header opens the pinned chat with an editable composer', (app, t) async {
     final header = find.descendant(
@@ -272,8 +289,8 @@ void main() {
     expect(find.text('请 AI 提炼为笔记'), findsOneWidget);
     await app.click(find.text('多选整理'));
     await app.click(find.text('取消多选'));
-    unawaited(openHistory(t.element(find.byType(AssistantScreen))));
-    await app.settle();
+    await app.click(keyOf('chat-menu'));
+    await app.click(find.text('历史会话'));
     await app.click(
       find.descendant(of: find.byType(HistoryDrawer), matching: keyOf('chat-actions-else')),
     );

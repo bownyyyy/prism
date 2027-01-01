@@ -103,38 +103,6 @@ class _ChatWorkspaceState extends ConsumerState<ChatWorkspace> {
       builder: (context, box) {
         final split = box.maxWidth >= 720 && !context.narrow && context.scale <= 1.5;
         void create() => unawaited(createChat(context, ref, _open));
-        final sidebar = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PaneBar(
-              title: label('我的对话', strong: true),
-              divider: false,
-              children: [
-                PrismButton(
-                  key: const ValueKey('chat-create'),
-                  leading: PrismIcons.plus,
-                  label: '新建对话',
-                  style: PrismButtonStyle.secondary,
-                  onPressed: create,
-                ),
-                PrismIconButton(
-                  icon: PrismIcons.history,
-                  label: '历史会话',
-                  onPressed: () => openHistory(context),
-                ),
-              ],
-            ),
-            Expanded(
-              child: ConversationList(
-                selectedId: id,
-                onRemoved: (removed) {
-                  if (removed == id) _back();
-                },
-                open: (row) => _open(row.id, hit: row.match),
-              ),
-            ),
-          ],
-        );
         final content = ConversationPane(
           key: ValueKey((id, widget.messageId)),
           id: id,
@@ -152,7 +120,14 @@ class _ChatWorkspaceState extends ConsumerState<ChatWorkspace> {
             Container(
               width: (box.maxWidth * .29).clamp(258, 342),
               decoration: BoxDecoration(border: Border(right: context.edge)),
-              child: sidebar,
+              child: ConversationList(
+                selectedId: id,
+                sidebar: (open: _open, history: () => openHistory(context)),
+                onRemoved: (removed) {
+                  if (removed == id) _back();
+                },
+                open: (row) => _open(row.id, hit: row.match),
+              ),
             ),
             Expanded(child: content),
           ],
