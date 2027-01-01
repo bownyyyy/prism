@@ -24,6 +24,7 @@ dependencies:
   cryptography: 2.9.0
   ffi: 2.2.0
   path: 1.9.1
+  yaml: 3.1.4
   # Later releases require a newer meta than Flutter 3.41.1 provides.
   sqlite3: 3.5.2
 
