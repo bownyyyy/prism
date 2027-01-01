@@ -198,6 +198,7 @@ void main() {
       double currentScale() => tester.widget<Transform>(transform).transform.entry(0, 0);
       await show();
       expect(attempts, 0);
+      expect(find.text('日程草案'), findsOneWidget);
       await tapText(tester, '修改');
       expect(edits, 1);
       await tapText(tester, '采纳排期');

@@ -153,7 +153,7 @@ void main() {
       (a, t) async {
         expect(find.byType(NoteProposalCard), findsOneWidget);
         final before = (await a.request(const ListObjects('record'))).length;
-        await a.click(find.text('编辑并存入'));
+        await a.click(find.byTooltip('编辑提案'));
         final body = _field('proposal-body');
         expect(t.widget<TextField>(body).controller, isA<PrismMarkdownEditingController>());
         await a.text(body, '我记住了**海风**，还有桥边的树。');

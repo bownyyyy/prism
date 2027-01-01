@@ -216,13 +216,20 @@ class MessageTurn extends ConsumerWidget {
       onLongPressStart: (details) => menu(details.globalPosition),
       onSecondaryTapDown: (details) => menu(details.globalPosition),
       child: context.handset
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                turn,
-                if (!me) Align(alignment: Alignment.centerLeft, child: more),
-              ],
-            )
+          ? !me && message.waitForm != null
+                ? Row(
+                    children: [
+                      Expanded(child: turn),
+                      more,
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      turn,
+                      if (!me) Align(alignment: Alignment.centerLeft, child: more),
+                    ],
+                  )
           : _HoverActions(
               turn: turn,
               alignment: me ? Alignment.centerRight : Alignment.centerLeft,

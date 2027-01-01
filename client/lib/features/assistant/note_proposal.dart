@@ -115,7 +115,24 @@ class _NoteProposalCardState extends ConsumerState<NoteProposalCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 8,
               children: [
-                label(proposal.title.trim().isEmpty ? '笔记提案' : proposal.title, strong: true),
+                Row(
+                  children: [
+                    Expanded(
+                      child: label(
+                        proposal.title.trim().isEmpty ? '笔记提案' : proposal.title,
+                        strong: true,
+                        lines: 2,
+                      ),
+                    ),
+                    PrismIconButton(
+                      label: '编辑提案',
+                      icon: PrismIcons.edit,
+                      onPressed: _busy
+                          ? null
+                          : () => _editNote(context, _NoteEditor(proposal: proposal)),
+                    ),
+                  ],
+                ),
                 PrismMarkdown(
                   text: proposal.text,
                   mode: PrismMarkdownMode.compact,
@@ -130,13 +147,6 @@ class _NoteProposalCardState extends ConsumerState<NoteProposalCard> {
                       label: '忽略',
                       style: PrismButtonStyle.ghost,
                       onPressed: _busy ? null : () => _resolve(save: false),
-                    ),
-                    PrismButton(
-                      label: '编辑并存入',
-                      style: PrismButtonStyle.secondary,
-                      onPressed: _busy
-                          ? null
-                          : () => _editNote(context, _NoteEditor(proposal: proposal)),
                     ),
                     PrismButton(
                       label: '直接存入',

@@ -46,6 +46,9 @@ enum PrismIcons {
   timeline,
   sort,
   selectAll,
+  unchecked,
+  radio,
+  radioSelected,
   duplicate,
   restore,
 }
@@ -413,6 +416,14 @@ class _LinePainter extends CustomPainter {
           ..moveTo(7.5, 12)
           ..lineTo(10.7, 15.2)
           ..lineTo(16.8, 9);
+      case PrismIcons.unchecked:
+        box(3.5, 3.5, 17, 17, 3);
+      case PrismIcons.radio:
+      case PrismIcons.radioSelected:
+        circle(12, 12, 8.5);
+        if (icon == PrismIcons.radioSelected) {
+          canvas.drawCircle(const Offset(12, 12), 4.5, Paint()..color = color);
+        }
       case PrismIcons.restore:
         p
           ..moveTo(3.5, 4.5)

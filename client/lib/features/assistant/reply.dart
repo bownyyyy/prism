@@ -90,6 +90,7 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
   late final _key = DraftKeys.work(widget.work.id, widget.work.v, widget.action);
   _FormReply? _form;
   bool _ready = false, _sending = false, _focused = false;
+  bool _showNote = false;
   String? _error;
   @override
   void dispose() {
@@ -159,6 +160,7 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
         !current.work.actionsAt(ref.read(clockProvider).now).contains(widget.action);
     if (!_ready && draft.ready) {
       _text.text = draft.text;
+      _showNote = draft.text.isNotEmpty;
       if (w.form case final WaitForm schema when reply) {
         _form = _FormReply(schema, draft);
       }
@@ -181,6 +183,8 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
       );
     }
     final enabled = _ready && !_sending && !stale && !current.pending;
+    final canAddNote = form != null && compact && !widget.focus && !_showNote;
+    final showStatus = !compact && (_sending || draft.writing || draft.text.isNotEmpty);
     if (!widget.focus) _focused = false;
     if (enabled && widget.focus && !_focused) {
       _focused = true;
@@ -219,21 +223,12 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: compact ? 7 : 10,
       children: [
-        if (reply) ...[
-          label(
-            compact ? '待回答' : '助手提问',
-            size: PrismSize.caption,
-            strong: true,
-            color: t.sigNeed,
-            lines: null,
-          ),
-          if (!widget.hideQuestionTitle)
-            if (widget.onOpen != null)
-              HoverTile(touch: true, onTap: widget.onOpen, child: title)
-            else
-              title,
-        ] else
-          Text('补充说明', style: PrismTypography.section),
+        if (!reply)
+          Text('补充说明', style: PrismTypography.section)
+        else if (!widget.hideQuestionTitle)
+          widget.onOpen == null
+              ? title
+              : HoverTile(touch: true, onTap: widget.onOpen, child: title),
         if (form != null)
           for (final field in form.schema.fields)
             _WaitInput(
@@ -242,35 +237,36 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
               form: form,
               enabled: enabled,
             ),
-        Field(
-          key: ValueKey(reply ? 'reply-field' : 'amend-field'),
-          controller: _text,
-          focus: _focus,
-          active: enabled,
-          fill: t.pane,
-          contentPadding: compact || form != null
-              ? null
-              : const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-          minLines: compact || form != null ? 1 : 2,
-          lines: form != null ? 1 : 6,
-          hint: form != null
-              ? '补充说明（可选）'
-              : reply
-              ? '写下你的回答…'
-              : '接下来按什么要求做？',
-          style: PrismTypography.input.copyWith(color: t.ink1),
-          onChanged: changeText,
-        ),
+        if (!canAddNote)
+          Field(
+            key: ValueKey(reply ? 'reply-field' : 'amend-field'),
+            controller: _text,
+            focus: _focus,
+            active: enabled,
+            fill: t.pane,
+            contentPadding: compact || form != null
+                ? null
+                : const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+            minLines: compact || form != null ? 1 : 2,
+            lines: form != null ? 1 : 6,
+            hint: form != null
+                ? '补充说明'
+                : reply
+                ? '写下你的回答…'
+                : '接下来按什么要求做？',
+            style: PrismTypography.input.copyWith(color: t.ink1),
+            onChanged: changeText,
+          ),
         if (form?.error case final String error) label(error, color: t.sigErr, lines: null),
         if (stale && current != null || _error != null || draft.error != null)
           label(stale ? '问题已更新，请查看最新' : _error ?? '草稿暂未保存，请重试。', color: t.sigErr, lines: null),
         Wrap(
-          alignment: WrapAlignment.spaceBetween,
+          alignment: compact || showStatus ? WrapAlignment.spaceBetween : WrapAlignment.end,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 6,
           runSpacing: 4,
           children: [
-            if (!compact)
+            if (showStatus)
               label(
                 _sending
                     ? '正在提交…'
@@ -281,12 +277,25 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
                 color: t.ink2,
                 lines: null,
               ),
-            if (compact && widget.onOpen != null)
-              PrismButton(
-                label: '任务详情',
-                trailing: PrismIcons.chevronRight,
-                style: PrismButtonStyle.ghost,
-                onPressed: widget.onOpen,
+            if (compact)
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (widget.onOpen != null)
+                    PrismIconButton(label: '任务详情', icon: PrismIcons.list, onPressed: widget.onOpen),
+                  if (canAddNote)
+                    PrismButton(
+                      label: '补充',
+                      leading: PrismIcons.plus,
+                      style: PrismButtonStyle.ghost,
+                      onPressed: enabled
+                          ? () {
+                              setState(() => _showNote = true);
+                              _focus.requestFocus();
+                            }
+                          : null,
+                    ),
+                ],
               ),
             actions,
           ],
@@ -297,7 +306,7 @@ class _WorkEditorState extends ConsumerState<WorkEditor> {
     return Container(
       key: const ValueKey('reply-card'),
       padding: EdgeInsets.symmetric(horizontal: compact ? 13 : 17, vertical: compact ? 11 : 15),
-      decoration: context.surface(radius: 13, fill: t.sigNeedBg, stroke: t.sigNeedBd),
+      decoration: context.surface(radius: 13, fill: t.subtle, stroke: t.line),
       child: body,
     );
   }

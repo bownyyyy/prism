@@ -246,10 +246,10 @@ class ScheduleProposalCard extends StatelessWidget {
             spacing: 7,
             runSpacing: 4,
             children: [
-              PrismStatusPill(
-                status: adopted ? PrismStatus.verified : PrismStatus.neutral,
-                label: adopted ? '已加入日程' : '日程建议 · 确认后才会写入',
-              ),
+              if (adopted)
+                const PrismStatusPill(status: PrismStatus.verified, label: '已加入日程')
+              else
+                Text('日程草案', style: PrismTypography.section.copyWith(color: t.ink1)),
               Text(
                 rangeLabel,
                 style: PrismTypography.metric(

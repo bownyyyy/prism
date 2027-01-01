@@ -196,7 +196,7 @@ void main() {
   scenario('Proposal preview has a separate editor and one-tap adoption', (app, t) async {
     expect(find.byType(NoteProposalCard), findsOneWidget);
     expect(keyOf('proposal-body'), findsNothing);
-    await app.click(find.text('编辑并存入'));
+    await app.click(find.byTooltip('编辑提案'));
     final proposal = await app.request(const GetObject('proposal'));
     expect(t.widget<TextField>(_field(keyOf('proposal-body'))).controller!.text, proposal!.text);
     await app.click(find.text('取消'));

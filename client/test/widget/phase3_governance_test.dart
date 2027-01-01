@@ -313,6 +313,8 @@ void main() {
     a.go(ledger);
     await a.settle();
     await a.click(keyOf('event-o:planned'));
+    expect(find.text('v0'), findsNothing);
+    expect(find.text('v1'), findsWidgets);
     await a.click(find.text('「校对样稿」 ›'));
     expect(find.text('调整日程'), findsOneWidget);
   }, route: ledger);

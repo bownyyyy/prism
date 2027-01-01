@@ -84,7 +84,7 @@ class _FormReply {
     save();
   }
 
-  void toggle(WaitField field, bool selected) {
+  void toggle(WaitField field, bool? selected) {
     _choices[field.id] = selected;
     save();
   }
@@ -113,76 +113,132 @@ class _FormReply {
   }
 }
 
-class _WaitInput extends StatelessWidget {
+class _WaitInput extends StatefulWidget {
   const _WaitInput({super.key, required this.field, required this.form, required this.enabled});
   final WaitField field;
   final _FormReply form;
   final bool enabled;
 
   @override
+  State<_WaitInput> createState() => _WaitInputState();
+}
+
+class _WaitInputState extends State<_WaitInput> {
+  bool _expanded = false;
+  late bool _custom = widget.form.inputs[widget.field.id]?.text.isNotEmpty == true;
+
+  @override
   Widget build(BuildContext context) {
+    final field = widget.field, form = widget.form, enabled = widget.enabled;
     final t = context.prism;
     final value = form.value(field);
-    final title = label(field.label, medium: true, lines: null);
+    final name = field.required ? field.label : '${field.label}（可选）';
+    final title = label(name, medium: true, lines: null, color: t.ink2);
     if (field.kind == WaitFieldKind.toggle) {
-      return Row(
+      return Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 6,
         children: [
-          Expanded(child: title),
-          PrismSwitch(
-            label: field.label,
-            value: value == true,
-            onChanged: enabled ? (v) => form.toggle(field, v) : null,
-          ),
+          title,
+          if (field.defaultValue is bool)
+            PrismSwitch(
+              label: field.label,
+              value: value == true,
+              onChanged: enabled ? (v) => form.toggle(field, v) : null,
+            )
+          else
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final v in [true, false])
+                  PrismFilterChip(
+                    label: v ? '是' : '否',
+                    selected: value == v,
+                    onSelected: enabled ? (on) => form.toggle(field, on ? v : null) : null,
+                  ),
+              ],
+            ),
         ],
       );
     }
+    bool selected(WaitOption option) =>
+        value is List<String> ? value.contains(option.value) : value == option.value;
+    bool described(WaitOption option) =>
+        option.description?.isNotEmpty == true && option.description != option.label;
+    final preview = field.options.where(selected).toSet();
+    for (final option in field.options) {
+      if (preview.length >= 3) break;
+      preview.add(option);
+    }
+    final multi = field.kind == WaitFieldKind.multi;
+    final custom = field.allowCustom && field.options.isNotEmpty;
+    final input = form.inputs[field.id];
+    Widget choice(WaitOption option) {
+      final active = selected(option);
+      final chip = PrismFilterChip(
+        label: option.label,
+        selected: active,
+        icon: switch ((multi, active)) {
+          (true, true) => PrismIcons.selectAll,
+          (true, false) => PrismIcons.unchecked,
+          (false, true) => PrismIcons.radioSelected,
+          (false, false) => PrismIcons.radio,
+        },
+        onSelected: enabled
+            ? (on) {
+                if (!multi && _custom) setState(() => _custom = false);
+                form.select(field, option.value, on);
+              }
+            : null,
+      );
+      if (!described(option) || !_expanded && !active) return chip;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          chip,
+          label(option.description!, size: PrismSize.caption, color: t.ink2, lines: null),
+        ],
+      );
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 5,
+      spacing: 4,
       children: [
-        Wrap(
-          spacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            title,
-            if (field.kind == WaitFieldKind.multi)
-              label('可多选', size: PrismSize.caption, color: t.ink2),
-            if (!field.required) label('可选', size: PrismSize.caption, color: t.ink2),
-          ],
-        ),
-        if (field.options.isNotEmpty)
+        if (field.options.isEmpty)
+          title
+        else ...[
+          Semantics(excludeSemantics: true, label: '$name，${multi ? '可多选' : '单选'}', child: title),
           Wrap(
-            spacing: 7,
-            runSpacing: 5,
+            spacing: 5,
+            runSpacing: 4,
             children: [
               for (final option in field.options)
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    PrismFilterChip(
-                      label: option.label,
-                      selected: value is List<String>
-                          ? value.contains(option.value)
-                          : value == option.value,
-                      onSelected: enabled ? (v) => form.select(field, option.value, v) : null,
-                    ),
-                    if (option.description?.isNotEmpty == true)
-                      label(
-                        option.description!,
-                        size: PrismSize.caption,
-                        color: t.ink2,
-                        lines: null,
-                      ),
-                  ],
+                if (_expanded || preview.contains(option)) choice(option),
+              if (preview.length < field.options.length ||
+                  field.options.any((o) => described(o) && !selected(o)))
+                PrismIconButton(
+                  icon: _expanded ? PrismIcons.minus : PrismIcons.more,
+                  label: '${_expanded ? '收起' : '展开'}${field.label}选项',
+                  onPressed: enabled ? () => setState(() => _expanded = !_expanded) : null,
+                ),
+              if (custom && !_custom)
+                PrismIconButton(
+                  icon: PrismIcons.edit,
+                  label: '自定义${field.label}',
+                  onPressed: enabled ? () => setState(() => _custom = true) : null,
                 ),
             ],
           ),
-        if (form.inputs[field.id] case final controller?)
+        ],
+        if (input != null && (!custom || _custom))
           Field(
             key: ValueKey('wait-input-${field.id}'),
-            controller: controller,
+            controller: input,
+            autofocus: custom && input.text.isEmpty,
             hint: field.placeholder ?? (field.allowCustom ? '自定义' : '请输入'),
             active: enabled,
             fill: t.pane,

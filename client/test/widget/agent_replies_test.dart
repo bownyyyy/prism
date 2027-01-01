@@ -204,6 +204,83 @@ void main() {
     return change.mapAt('data')!;
   }
 
+  scenario(
+    'mobile reply card shows a saved selection outside the first three choices',
+    (app, t) async {
+      await expectLater(
+        keyOf('phase2-root'),
+        matchesGoldenFile('../golden/phase3/05-mobile-form.png'),
+      );
+      expect(find.text('待回答'), findsNothing);
+      expect(find.text('可多选'), findsNothing);
+      expect(find.bySemanticsLabel('日期，可多选'), findsOneWidget);
+      expect(find.bySemanticsLabel('训练时间，单选'), findsOneWidget);
+      expect(find.text('周六'), findsOneWidget);
+      expect(find.text('周五'), findsNothing);
+      expect(find.text('休息日'), findsNothing);
+      await app.click(find.byTooltip('展开日期选项'));
+      expect(find.text('休息日'), findsOneWidget);
+      await app.click(find.text('周五'));
+      expect(find.text('休息日'), findsOneWidget);
+      await app.click(find.byTooltip('收起日期选项'));
+      expect(find.text('周四'), findsNothing);
+      await app.restart(route: _route);
+      expect(find.text('周五'), findsOneWidget);
+      expect(find.text('周六'), findsOneWidget);
+      expect(find.text('周四'), findsNothing);
+      await app.click(keyOf('work-send'));
+      expect((await queued(app))['answers'], {
+        'time': 'pm',
+        'days': ['sat', 'fri'],
+      });
+    },
+    form: const {
+      'fields': [
+        {
+          'id': 'time',
+          'kind': 'single',
+          'label': '训练时间',
+          'options': [
+            {'value': 'am', 'label': '上午'},
+            {'value': 'pm', 'label': '下午'},
+            {'value': 'night', 'label': '晚上'},
+          ],
+          'allowCustom': true,
+          'default': 'pm',
+        },
+        {
+          'id': 'days',
+          'kind': 'multi',
+          'label': '日期',
+          'options': [
+            {'value': 'mon', 'label': '周一'},
+            {'value': 'tue', 'label': '周二'},
+            {'value': 'wed', 'label': '周三'},
+            {'value': 'thu', 'label': '周四'},
+            {'value': 'fri', 'label': '周五', 'description': '休息日'},
+            {'value': 'sat', 'label': '周六'},
+          ],
+          'default': ['sat'],
+        },
+      ],
+    },
+  );
+
+  scenario(
+    'an unanswered switch can be answered no without first saying yes',
+    (app, t) async {
+      expect(t.widget<PrismButton>(keyOf('work-send')).onPressed, isNull);
+      await app.click(find.text('否'));
+      await app.click(keyOf('work-send'));
+      expect((await queued(app))['answers'], {'notify': false});
+    },
+    form: const {
+      'fields': [
+        {'id': 'notify', 'kind': 'toggle', 'label': '提醒'},
+      ],
+    },
+  );
+
   scenario('persisted question is shown once and all four defaults send in one tap', (
     app,
     t,
@@ -213,7 +290,10 @@ void main() {
     expect(t.widget<WorkEditor>(editor).hideQuestionTitle, isTrue);
     expect(find.text('「$_question」'), findsNothing);
     expect(t.widget<MessageTurn>(find.byType(MessageTurn)).message.text, _question);
-    expect(find.text('早餐后'), findsOneWidget);
+    expect(find.text('早餐后'), findsNothing);
+    expect(_field('wait-input-when'), findsNothing);
+    expect(_field('wait-input-days'), findsNothing);
+    expect(_field('reply-field'), findsNothing);
     final chips = t.widgetList<PrismFilterChip>(
       find.descendant(of: editor, matching: find.byType(PrismFilterChip)),
     );
@@ -241,12 +321,20 @@ void main() {
     app,
     t,
   ) async {
+    await app.click(find.byTooltip('展开时间段选项'));
+    expect(find.text('早餐后'), findsOneWidget);
+    await app.click(find.byTooltip('收起时间段选项'));
     await app.click(find.text('上午'));
+    expect(find.text('早餐后'), findsOneWidget);
+    expect(find.byTooltip('展开时间段选项'), findsNothing);
     await app.click(find.text('周三'));
     await app.click(find.byType(PrismSwitch));
+    await app.click(find.byTooltip('自定义时间段'));
     await app.text(_field('wait-input-when'), '傍晚');
+    await app.click(find.byTooltip('自定义日期'));
     await app.text(_field('wait-input-days'), '周末');
     await app.text(_field('wait-input-count'), '6次');
+    await app.click(find.text('补充'));
     await app.text(_field('reply-field'), '避开下雨天');
     const values = {
       'when': '傍晚',
@@ -281,6 +369,7 @@ void main() {
       expect(send().onPressed, isNull);
       await app.restart(route: _route);
       expect(send().onPressed, isNull);
+      await app.click(find.text('补充'));
       await app.text(_field('reply-field'), '暂不限定次数');
       await app.click(keyOf('work-send'));
       final data = await queued(app);
@@ -296,6 +385,7 @@ void main() {
   ) async {
     final tooLong = 'a' * 2049;
     await app.text(_field('wait-input-count'), tooLong);
+    await app.click(find.text('补充'));
     await app.text(_field('reply-field'), '保留我的说明');
     expect(find.textContaining('2048 个字符'), findsOneWidget);
     expect(t.widget<PrismButton>(keyOf('work-send')).onPressed, isNull);
@@ -337,6 +427,7 @@ void main() {
     app,
     t,
   ) async {
+    await app.click(find.text('补充'));
     await app.text(_field('reply-field'), '尚未发送的表单意见');
     await app.text(composerText, '改成周二吧');
     await app.click(send);

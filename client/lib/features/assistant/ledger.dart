@@ -423,8 +423,10 @@ class _Detail extends StatelessWidget {
               spacing: 5,
               runSpacing: 3,
               children: [
-                label('v${e.before ?? 0}', color: t.ink2),
-                PrismIcon(PrismIcons.arrowRight, size: 13, color: t.ink2),
+                if (e.before case final int before when before > 0) ...[
+                  label('v$before', color: t.ink2),
+                  PrismIcon(PrismIcons.arrowRight, size: 13, color: t.ink2),
+                ],
                 label('v${e.after}', medium: true),
                 label(diff, lines: null, color: t.ink2),
               ],
