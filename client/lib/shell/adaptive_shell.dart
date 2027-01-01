@@ -87,7 +87,8 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
       } else {
         navigate(context, ref, '/collections');
       }
-    } else if (uri.path.startsWith('/notes/') || uri.path == '/collections') {
+    } else if (uri.path.startsWith('/notes/') ||
+        (context.handset ? uri.path == '/graph' : uri.path == '/collections')) {
       navigate(context, ref, '/notes');
     } else if (uri.path == '/settings') {
       navigate(context, ref, ref.read(returnPathProvider));

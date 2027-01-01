@@ -113,6 +113,7 @@ void main() {
   shot('films', dpr: 1.5, name: '03-films-150dpi');
   shot('chart', mobile: true, scale: 1.3, name: '03-chart-mobile-130');
   shot('form', mobile: true, dark: true, name: '03-form-mobile-dark');
+  shot('hub', mobile: true);
   shot('extensions', mobile: true, dark: true, name: '03-extensions-mobile-dark');
   shot(
     'coffee',

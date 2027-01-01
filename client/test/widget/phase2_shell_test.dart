@@ -368,7 +368,7 @@ void main() {
       expect(orb.size, const Size.square(52));
       expect(dock.height, 52);
       expect(orb.left - dock.right, 9);
-      for (final path in ['/notes', '/graph', '/assistant', '/today']) {
+      for (final path in ['/notes', '/collections', '/assistant', '/today']) {
         await app.click(keyOf('mobile-$path'));
         expect(app.path, path);
         expect(t.getRect(keyOf('voice-orb')), orb);
@@ -396,7 +396,7 @@ void main() {
     'Speech from all tabs never auto-sends; hand edit, photo, private save and send are separate',
     (app, t) async {
       await app.start(size: const Size(390, 844), reduced: false);
-      for (final path in ['/graph', '/assistant', '/notes', '/today']) {
+      for (final path in ['/collections', '/assistant', '/notes', '/today']) {
         await app.click(keyOf('mobile-$path'));
         await app.click(keyOf('voice-orb'));
         expect(find.byType(VoiceSheet), findsOneWidget);

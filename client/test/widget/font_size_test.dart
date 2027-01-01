@@ -165,7 +165,7 @@ void main() {
                   final dock = t.getRect(keyOf('mobile-dock'));
                   final orb = t.getRect(keyOf('voice-orb'));
                   expect(dock.right + 9, orb.left);
-                  for (final tab in ['今日', '笔记', '图谱', '助手']) {
+                  for (final tab in ['今日', '笔记', '记录本', '助手']) {
                     final text = find.descendant(
                       of: keyOf('mobile-dock'),
                       matching: find.text(tab),

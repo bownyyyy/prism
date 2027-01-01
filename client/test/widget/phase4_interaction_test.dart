@@ -339,14 +339,14 @@ void main() {
       'navigation | hub, new collection, field editor, view creation and filtering',
       (a, t) async {
         if (mobile) {
-          await a.click(find.byTooltip('集合与主题'));
+          await a.click(keyOf('mobile-/collections'));
           expect(a.path, '/collections');
-          await a.click(find.text('新建集合'));
+          await a.click(find.byTooltip('新建记录本'));
         } else {
           await a.click(find.byTooltip('新建集合'));
         }
         await a.text(fieldWithin('collection-name'), '带回家的书');
-        await a.click(find.text('清晨'));
+        await a.click(find.byTooltip('清晨'));
         await a.click(keyOf('create-book'));
         expect(a.path, startsWith('/collections/'));
         final id = Uri.parse(a.path).pathSegments.last;
@@ -363,6 +363,10 @@ void main() {
         expect(schema.data.list<Json>('fields').last['label'], '作者');
         await a.click(keyOf('new-view'));
         await a.text(fieldWithin('view-name'), '新书画廊');
+        expect(find.text('关系图'), findsNothing);
+        await a.click(find.text('更多视图'));
+        await a.click(menuOption('时间线'));
+        expect(find.text('时间线'), findsOneWidget);
         await a.click(find.text('画廊').last);
         await a.click(keyOf('save-view'));
         expect(keyOf('renderer-gallery'), findsOneWidget);

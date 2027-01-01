@@ -94,7 +94,7 @@ void main() {
         final bar = t.widget<PrismPageHeader>(header);
         expect(
           bar.actions.whereType<PrismIconButton>().map((b) => b.label),
-          mobile ? ['集合与主题', '更多', '写笔记', '设置'] : ['更多'],
+          mobile ? ['更多', '写笔记', '设置'] : ['更多'],
         );
       }
       final search = find.byType(PrismSearchBar);

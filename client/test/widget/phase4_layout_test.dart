@@ -31,8 +31,9 @@ void main() {
                 expect(keyOf('renderer-$kind'), findsOneWidget, reason: '$kind at $size');
               }
               if (mobile) {
-                expect(keyOf('voice-orb'), findsNothing);
-                expect(keyOf('mobile-dock'), findsNothing);
+                final visible = kind == 'hub' ? findsOneWidget : findsNothing;
+                expect(keyOf('voice-orb'), visible);
+                expect(keyOf('mobile-dock'), visible);
               }
               expect(find.textContaining('暂时无法显示'), findsNothing);
               expect(t.takeException(), isNull, reason: '$kind at $size');

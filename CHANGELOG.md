@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- Put record books in the phone dock and moved the knowledge graph to the Notes menu. The desktop sidebar keeps its shortcuts.
+- Show color swatches and the three most common view layouts when creating a collection or view. Other layouts and field selection remain available on demand.
+
 ## [2.5.4] - 2026-12-31
 
 ### Fixed

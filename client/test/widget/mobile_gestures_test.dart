@@ -57,7 +57,7 @@ void main() {
   ) async {
     await app.start(size: _phone, reduced: false);
     final haptics = _haptics(t);
-    Offset center(int i) => t.getCenter(keyOf('mobile-${destinations[i].path}'));
+    Offset center(int i) => t.getCenter(keyOf('mobile-${mobileDestinations[i].path}'));
     final drag = await t.startGesture(center(0));
     final orb = t.getRect(keyOf('voice-orb'));
     await drag.moveBy(const Offset(23, 0));
@@ -68,7 +68,7 @@ void main() {
       await drag.moveTo(center(i));
       await t.pump();
       await t.pump(const Duration(milliseconds: 24));
-      expect(app.path, destinations[i].path);
+      expect(app.path, mobileDestinations[i].path);
       expect(t.getRect(keyOf('voice-orb')), orb);
       expect(t.getCenter(keyOf('dock-indicator')).dx, closeTo(center(i).dx, .01));
     }

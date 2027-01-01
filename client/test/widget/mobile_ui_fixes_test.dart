@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_client/features/assistant/assistant.dart';
+import 'package:prism_client/features/collections/collections.dart';
 import 'package:prism_client/features/graph/graph.dart';
 import 'package:prism_client/features/notes/notes.dart';
 import 'package:prism_client/features/today/composer.dart';
@@ -257,7 +258,7 @@ void main() {
     t,
   ) async {
     await app.start(size: _phone, reduced: false);
-    const pages = [TodayScreen, NotesScreen, GraphScreen, AssistantScreen];
+    const pages = [TodayScreen, NotesScreen, CollectionsHub, AssistantScreen];
     bool isScreen(Widget w) => pages.contains(w.runtimeType);
     final onstage = find.byWidgetPredicate(isScreen);
     final mounted = find.byWidgetPredicate(isScreen, skipOffstage: false);
@@ -289,7 +290,7 @@ void main() {
       current = next;
     }
 
-    Finder tab(int index) => keyOf('mobile-${destinations[index].path}');
+    Finder tab(int index) => keyOf('mobile-${mobileDestinations[index].path}');
     for (final index in [1, 2, 3, 1, 0]) {
       await t.tap(tab(index));
       await check(index);

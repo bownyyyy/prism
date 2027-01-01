@@ -50,7 +50,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
   List<_Choice> _results = [];
   bool _loading = false;
   List<_Choice> get _choices => [
-    for (final (i, item) in [...destinations, settingsDestination].indexed)
+    for (final (i, item) in [...desktopDestinations, settingsDestination].indexed)
       if (item.label.toLowerCase().contains(_input.text.trim().toLowerCase()))
         (
           group: _quick,
@@ -61,8 +61,14 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
         ),
     if ('写笔记'.contains(_input.text.trim()))
       (group: _quick, title: '写笔记', meta: 'Ctrl N', icon: PrismIcons.edit, path: '/notes/write'),
-    if ('集合与主题'.contains(_input.text.trim()))
-      (group: _quick, title: '集合与主题', meta: '笔记库', icon: PrismIcons.notes, path: '/collections'),
+    if ('集合与主题'.contains(_input.text.trim()) || booksDestination.label.contains(_input.text.trim()))
+      (
+        group: _quick,
+        title: context.handset ? booksDestination.label : '集合与主题',
+        meta: context.handset ? '集合与主题' : '笔记库',
+        icon: booksDestination.icon,
+        path: booksDestination.path,
+      ),
     if ('扩展管理'.contains(_input.text.trim()))
       (group: _quick, title: '扩展管理', meta: '集合', icon: PrismIcons.settings, path: '/extensions'),
     if ('新建对话'.contains(_input.text.trim()))

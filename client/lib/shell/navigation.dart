@@ -7,12 +7,18 @@ import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
 
 typedef Destination = ({String path, String label, String short, PrismIcons? icon});
-const destinations = <Destination>[
-  (path: '/today', label: '今日', short: '今日', icon: PrismIcons.today),
-  (path: '/notes', label: '笔记库', short: '笔记', icon: PrismIcons.notes),
-  (path: '/graph', label: '知识图谱', short: '图谱', icon: PrismIcons.graph),
-  (path: '/assistant', label: 'AI 助手', short: '助手', icon: null),
-];
+const _today = (path: '/today', label: '今日', short: '今日', icon: PrismIcons.today);
+const _notes = (path: '/notes', label: '笔记库', short: '笔记', icon: PrismIcons.notes);
+const _assistant = (path: '/assistant', label: 'AI 助手', short: '助手', icon: null);
+const graphDestination = (path: '/graph', label: '知识图谱', short: '图谱', icon: PrismIcons.graph);
+const booksDestination = (
+  path: '/collections',
+  label: '记录本',
+  short: '记录本',
+  icon: PrismIcons.folder,
+);
+const desktopDestinations = <Destination>[_today, _notes, graphDestination, _assistant];
+const mobileDestinations = <Destination>[_today, _notes, booksDestination, _assistant];
 const settingsDestination = (
   path: '/settings',
   label: '设置',
@@ -44,19 +50,23 @@ String settingsPath(int index) =>
 extension ShellRoutes on Uri {
   bool get showMobileDock => switch (path) {
     '/today' => !schedule,
-    '/notes' || '/graph' => true,
+    '/notes' || '/graph' || '/collections' => true,
     '/assistant' => !queryParameters.containsKey('work'),
     _ => false,
   };
 
-  int get tabIndex =>
-      destinations.indexWhere((d) => selected(d.path) || d.path == '/notes' && collectionArea);
+  int get tabIndex {
+    if (collectionArea) return mobileDestinations.indexOf(booksDestination);
+    if (path == graphDestination.path) return mobileDestinations.indexOf(_notes);
+    return mobileDestinations.indexWhere((d) => selected(d.path));
+  }
 
-  bool get detail => path.startsWith('/notes/') || collectionArea || path == '/settings';
+  bool get detail =>
+      path.startsWith('/notes/') || collectionArea && path != '/collections' || path == '/settings';
 
   bool isChildOf(Uri parent) =>
       path == '/settings' && parent.path != path ||
-      parent.path == '/notes' && (path.startsWith('/notes/') || path == '/collections') ||
+      parent.path == '/notes' && path.startsWith('/notes/') ||
       parent.path == '/collections' && collectionArea && path != parent.path ||
       path == '/extensions' &&
           parent.path == path &&

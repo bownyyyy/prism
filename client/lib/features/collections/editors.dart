@@ -88,6 +88,7 @@ class _CreateBookState extends ConsumerState<_CreateBook> {
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(catalogProvider).valueOrNull;
+    final noun = collectionNoun(context, topic: widget.topic);
     final modes = {
       'new': '自定义字段',
       'manual': '手动收录笔记',
@@ -99,11 +100,11 @@ class _CreateBookState extends ConsumerState<_CreateBook> {
       spacing: 15,
       mainAxisSize: MainAxisSize.min,
       children: [
-        DialogHeading(widget.topic ? '新建主题' : '新建集合'),
+        DialogHeading('新建$noun'),
         Field(
           key: const ValueKey('collection-name'),
           controller: _name,
-          hint: widget.topic ? '主题名称' : '集合名称',
+          hint: '$noun名称',
           autofocus: true,
           onChanged: (_) => setState(() => _error = null),
           onSubmitted: (_) => unawaited(_create()),
@@ -127,16 +128,18 @@ class _CreateBookState extends ConsumerState<_CreateBook> {
             children: [
               for (final e in collectionColors.entries)
                 HoverTile(
+                  hint: e.value,
                   active: _color == e.key,
                   touch: true,
+                  radius: 999,
                   onTap: () => setState(() => _color = e.key),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
+                  padding: const EdgeInsets.all(5),
+                  stroke: _color == e.key ? t.ink1 : null,
+                  child: Stack(
+                    alignment: Alignment.center,
                     children: [
-                      dot(collectionColor(t, e.key), size: 9),
-                      label(e.value, color: t.ink2),
+                      dot(collectionColor(t, e.key), size: 22),
+                      if (_color == e.key) PrismIcon(PrismIcons.check, color: t.ink1, size: 14),
                     ],
                   ),
                 ),
@@ -149,7 +152,7 @@ class _CreateBookState extends ConsumerState<_CreateBook> {
           child: PrismButton(
             key: const ValueKey('create-book'),
             onPressed: _name.text.trim().isEmpty || _busy ? null : _create,
-            label: widget.topic ? '创建主题' : '创建集合',
+            label: '创建$noun',
           ),
         ),
       ],
@@ -165,15 +168,37 @@ class _NewView extends ConsumerStatefulWidget {
 }
 
 class _NewViewState extends ConsumerState<_NewView> {
+  static const _common = {
+    ViewKind.list: PrismIcons.list,
+    ViewKind.table: PrismIcons.table,
+    ViewKind.gallery: PrismIcons.gallery,
+  };
   final _name = TextEditingController();
   ViewKind kind = ViewKind.list;
   String? group;
   CalculationTemplate? plugin;
   final _inputs = <String, String>{};
   final selected = <String>{};
-  bool busy = false;
+  bool busy = false, _showFields = false;
   String? error;
   String get fallback => '${widget.data.item.title} · ${kind.label}';
+
+  void _selectKind(ViewKind next) {
+    if (next == kind) return;
+    setState(() {
+      kind = next;
+      group = next == ViewKind.board
+          ? widget.data.fields
+                .where((f) => f.kind == FieldKind.enumValue && !f.multiple)
+                .firstOrNull
+                ?.id
+          : null;
+      plugin = null;
+      _inputs.clear();
+      error = null;
+    });
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -258,23 +283,25 @@ class _NewViewState extends ConsumerState<_NewView> {
           spacing: 5,
           runSpacing: 5,
           children: [
-            for (final k in ViewKind.values)
+            for (final entry in _common.entries)
               PrismFilterChip(
-                label: k.label,
-                selected: k == kind,
-                onSelected: (_) => setState(() {
-                  kind = k;
-                  group = k == ViewKind.board
-                      ? fields
-                            .where((f) => f.kind == FieldKind.enumValue && !f.multiple)
-                            .firstOrNull
-                            ?.id
-                      : null;
-                  plugin = null;
-                  _inputs.clear();
-                  error = null;
-                }),
+                label: entry.key.label,
+                icon: entry.value,
+                selected: entry.key == kind,
+                onSelected: (_) => _selectKind(entry.key),
               ),
+            PrismFilterChip(
+              label: _common.containsKey(kind) ? '更多视图' : kind.label,
+              icon: PrismIcons.chevronDown,
+              selected: !_common.containsKey(kind),
+              onSelected: (_) async {
+                final next = await chooseValue(context, '更多视图', {
+                  for (final k in ViewKind.values)
+                    if (!_common.containsKey(k)) k: k.label,
+                }, selected: kind);
+                if (mounted && next != null) _selectKind(next);
+              },
+            ),
           ],
         ),
         if (groups.isNotEmpty &&
@@ -345,9 +372,12 @@ class _NewViewState extends ConsumerState<_NewView> {
             ),
         ] else if (plugin != null)
           label('插件有变化，请重新选择。', color: context.prism.ink2, lines: null),
-        if (fields.isNotEmpty && kind != ViewKind.form)
-          LabeledField(
-            '显示字段 · 不选时显示全部',
+        if (fields.isNotEmpty && kind != ViewKind.form) ...[
+          ChoiceButton(
+            selected.isEmpty ? '显示全部字段' : '显示 ${selected.length} 个字段',
+            onTap: () => setState(() => _showFields = !_showFields),
+          ),
+          if (_showFields)
             Wrap(
               spacing: 5,
               runSpacing: 5,
@@ -355,6 +385,7 @@ class _NewViewState extends ConsumerState<_NewView> {
                 for (final f in fields)
                   PrismFilterChip(
                     label: f.label,
+                    icon: selected.contains(f.id) ? PrismIcons.check : PrismIcons.plus,
                     selected: selected.contains(f.id),
                     onSelected: (v) => setState(() {
                       if (v) {
@@ -366,7 +397,7 @@ class _NewViewState extends ConsumerState<_NewView> {
                   ),
               ],
             ),
-          ),
+        ],
         if (error != null) label(error!, color: context.prism.sigNeed, lines: null),
         if (kind == ViewKind.board && group == null || kind == ViewKind.form && fields.isEmpty)
           label(

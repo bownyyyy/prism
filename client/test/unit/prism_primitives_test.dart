@@ -140,7 +140,7 @@ void main() {
       '/settings',
       '/notes/one',
       '/notes/write',
-      '/collections',
+      '/collections/running',
       '/today?schedule=1',
       '/assistant?work=x',
     ]) {

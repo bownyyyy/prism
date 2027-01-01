@@ -162,7 +162,7 @@ class _Sidebar extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 4,
                 children: [
-                  for (final destination in destinations) item(destination),
+                  for (final destination in desktopDestinations) item(destination),
                   Container(
                     margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                     color: t.line,

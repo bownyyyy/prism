@@ -41,6 +41,8 @@ enum PrismIcons {
   folder,
   sparkles,
   list,
+  table,
+  gallery,
   timeline,
   sort,
   selectAll,
@@ -378,6 +380,16 @@ class _LinePainter extends CustomPainter {
         for (final y in [6.0, 12.0, 18.0]) {
           line(4, y, 5, y);
           line(9, y, 20, y);
+        }
+      case PrismIcons.table:
+        box(3, 4, 18, 16, 2);
+        line(3, 9, 21, 9);
+        line(3, 14.5, 21, 14.5);
+        line(10, 9, 10, 20);
+      case PrismIcons.gallery:
+        for (final x in [3.0, 14.0]) {
+          box(x, 3, 7, 7, 1.5);
+          box(x, 14, 7, 7, 1.5);
         }
       case PrismIcons.timeline:
         line(6, 7, 6, 10);

@@ -3,8 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/features/collections/controller.dart';
 import 'package:prism_client/features/shared/linked_objects.dart';
+import 'package:prism_client/shell/navigation.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
+
+String collectionNoun(BuildContext context, {bool topic = false}) {
+  if (topic) return '主题';
+  return context.handset ? booksDestination.label : '集合';
+}
 
 class DialogHeading extends StatelessWidget {
   const DialogHeading(this.text, {super.key});

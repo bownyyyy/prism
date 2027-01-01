@@ -13,6 +13,48 @@ import '../helpers/phase4_app.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadGoldenFonts);
+  phase4Test(
+    'mobile records | open a saved table from the dock, then find the graph under notes',
+    (a, t) async {
+      expect(find.text('图谱'), findsNothing);
+      await a.click(find.text('记录本'));
+      expect(a.path, '/collections');
+      expect(keyOf('mobile-/collections').hitTestable(), findsOneWidget);
+      await a.click(find.text('手冲咖啡日志'));
+      expect(a.path, route4('coffee'));
+      expect(keyOf('data-table'), findsOneWidget);
+      expect(keyOf('mobile-dock'), findsNothing);
+      await t.binding.handlePopRoute();
+      await a.settle();
+      expect(a.path, '/collections');
+      await a.click(find.text('看过的电影'));
+      await a.click(viewTab('表格'));
+      expect(a.path, collectionPath('films', view: 'film-table'));
+      expect(
+        find.descendant(of: keyOf('cell-movie0-film'), matching: find.text('末班渡轮')).hitTestable(),
+        findsOneWidget,
+      );
+      await a.click(find.byTooltip('返回记录本'));
+      await a.click(find.byTooltip('更多操作'));
+      expect(menuOption('新建主题'), findsOneWidget);
+      expect(menuOption('扩展管理'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await a.settle();
+      expect(a.path, '/collections');
+      await t.binding.handlePopRoute();
+      await a.settle();
+      expect(a.path, '/today');
+      await a.click(keyOf('mobile-/notes'));
+      await a.click(keyOf('notes-actions'));
+      await a.click(menuOption('知识图谱'));
+      expect(a.path, '/graph');
+      await t.binding.handlePopRoute();
+      await a.settle();
+      expect(a.path, '/notes');
+    },
+    mobile: true,
+    route: '/today',
+  );
   for (final phone in [false, true]) {
     phase4Test(
       'navigation | open collection, topic, view and delivered view from chat',

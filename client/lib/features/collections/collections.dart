@@ -27,7 +27,7 @@ List<PrismActionItem> _manage(
 }) {
   if (!book.writable) return const [];
   final library = ref.read(libraryProvider);
-  final type = book.type == 'topic' ? '主题' : '集合';
+  final type = collectionNoun(context, topic: book.type == 'topic');
   return [
     PrismActionItem(
       label: '重命名',
@@ -81,23 +81,33 @@ class CollectionsHub extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 6,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(title, style: PrismTypography.section),
-            PrismButton(
-              label: topic ? '新建主题' : '新建集合',
-              leading: PrismIcons.plus,
-              style: PrismButtonStyle.secondary,
-              onPressed: () => newCollection(context, ref, topic: topic),
-            ),
-          ],
-        ),
+        if (mobile && topic) Text(title, style: PrismTypography.section),
+        if (!mobile)
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(title, style: PrismTypography.section),
+              PrismButton(
+                label: topic ? '新建主题' : '新建集合',
+                leading: PrismIcons.plus,
+                style: PrismButtonStyle.secondary,
+                onPressed: () => newCollection(context, ref, topic: topic),
+              ),
+            ],
+          ),
         if (items.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
-            child: label(topic ? '暂无主题' : '暂无集合', color: t.ink2, lines: null),
+            child: label(
+              mobile
+                  ? '还没有记录本'
+                  : topic
+                  ? '暂无主题'
+                  : '暂无集合',
+              color: t.ink2,
+              lines: null,
+            ),
           ),
         for (final (index, o) in items.indexed)
           HoverTile(
@@ -127,20 +137,41 @@ class CollectionsHub extends ConsumerWidget {
     return WorkspacePane(
       header: PrismPageHeader(
         window: true,
-        leading: PrismIconButton(
-          icon: PrismIcons.arrowLeft,
-          label: '返回笔记库',
-          onPressed: () => navigate(context, ref, '/notes'),
-        ),
-        title: '集合与主题',
+        leading: mobile
+            ? null
+            : PrismIconButton(
+                icon: PrismIcons.arrowLeft,
+                label: '返回笔记库',
+                onPressed: () => navigate(context, ref, '/notes'),
+              ),
+        title: mobile ? booksDestination.label : '集合与主题',
         actions: [
-          if (mobile && context.scale > 1.35)
+          if (mobile) ...[
             PrismIconButton(
-              label: '扩展管理',
-              icon: PrismIcons.settings,
-              onPressed: () => navigate(context, ref, extensionPath()),
-            )
-          else
+              label: '新建记录本',
+              icon: PrismIcons.plus,
+              onPressed: () => newCollection(context, ref),
+            ),
+            PrismIconButton(
+              label: '更多操作',
+              icon: PrismIcons.more,
+              onPressed: () => showPrismActionSheet(
+                context,
+                actions: [
+                  PrismActionItem(
+                    label: '新建主题',
+                    icon: PrismIcons.plus,
+                    onTap: () => newCollection(context, ref, topic: true),
+                  ),
+                  PrismActionItem(
+                    label: '扩展管理',
+                    icon: PrismIcons.settings,
+                    onTap: () => navigate(context, ref, extensionPath()),
+                  ),
+                ],
+              ),
+            ),
+          ] else
             PrismButton(
               label: '扩展管理',
               style: PrismButtonStyle.ghost,
@@ -161,9 +192,13 @@ class CollectionsHub extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 20,
                     children: [
-                      section('集合', false, data.collections),
-                      Divider(color: t.line, height: 1),
-                      section('个人主题', true, data.topics),
+                      if (!mobile || data.collections.isNotEmpty || data.topics.isEmpty)
+                        section('集合', false, data.collections),
+                      if (!mobile || data.topics.isNotEmpty) ...[
+                        if (!mobile || data.collections.isNotEmpty)
+                          Divider(color: t.line, height: 1),
+                        section('个人主题', true, data.topics),
+                      ],
                     ],
                   ),
                 ),
@@ -276,7 +311,11 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
             icon: PrismIcons.file,
             onTap: () => _go(extensionPath(plugin.plugin.id)),
           ),
-        PrismActionItem(label: '全部集合与主题', icon: PrismIcons.folder, onTap: _all),
+        PrismActionItem(
+          label: context.handset ? '全部记录本' : '全部集合与主题',
+          icon: PrismIcons.folder,
+          onTap: _all,
+        ),
         PrismActionItem(
           label: '扩展管理',
           icon: PrismIcons.settings,
@@ -383,7 +422,11 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     return PrismPageHeader(
       window: true,
       compact: true,
-      leading: PrismIconButton(label: '返回集合', icon: PrismIcons.arrowLeft, onPressed: _all),
+      leading: PrismIconButton(
+        label: '返回${collectionNoun(context)}',
+        icon: PrismIcons.arrowLeft,
+        onPressed: _all,
+      ),
       title: book.title,
       actions: [
         if (allowed)
@@ -427,8 +470,12 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       return WorkspacePane(
         header: PrismPageHeader(
           window: true,
-          title: label('集合与主题', medium: true),
-          leading: PrismIconButton(icon: PrismIcons.arrowLeft, label: '返回集合', onPressed: _all),
+          title: label(context.handset ? booksDestination.label : '集合与主题', medium: true),
+          leading: PrismIconButton(
+            icon: PrismIcons.arrowLeft,
+            label: '返回${collectionNoun(context)}',
+            onPressed: _all,
+          ),
         ),
         child: NoticeView(
           state.isLoading ? '正在读取…' : '这页暂时无法查看',

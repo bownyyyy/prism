@@ -77,7 +77,7 @@ class _DockState extends ConsumerState<_Dock> {
 
   void _select(int index) {
     final previous = _drag?.round() ?? widget.uri.tabIndex;
-    if (index == previous && widget.uri.toString() == destinations[index].path) return;
+    if (index == previous && widget.uri.toString() == mobileDestinations[index].path) return;
     if (index != previous) {
       // Coalesced move events can cross multiple cell boundaries.
       final clicks = _drag == null ? 1 : (index - previous).abs();
@@ -85,11 +85,14 @@ class _DockState extends ConsumerState<_Dock> {
         unawaited(HapticFeedback.selectionClick());
       }
     }
-    navigate(context, ref, destinations[index].path);
+    navigate(context, ref, mobileDestinations[index].path);
   }
 
   void _scrub(double x, double width) {
-    final position = (x / width * destinations.length - .5).clamp(0.0, destinations.length - 1.0);
+    final position = (x / width * mobileDestinations.length - .5).clamp(
+      0.0,
+      mobileDestinations.length - 1.0,
+    );
     if ((_drag?.round() ?? widget.uri.tabIndex) != position.round()) _select(position.round());
     setState(() => _drag = position);
   }
@@ -103,7 +106,7 @@ class _DockState extends ConsumerState<_Dock> {
     final t = context.prism;
     final index = _drag?.round() ?? widget.uri.tabIndex;
     final needsReply = ref.watch(needCountProvider.select((count) => count > 0));
-    final position = _drag ?? index.clamp(0, destinations.length - 1).toDouble();
+    final position = _drag ?? index.clamp(0, mobileDestinations.length - 1).toDouble();
     final duration = PrismMotion.duration(context, PrismMotion.selection);
     return Container(
       key: const ValueKey('mobile-dock'),
@@ -124,7 +127,7 @@ class _DockState extends ConsumerState<_Dock> {
               child: LayoutBuilder(
                 builder: (context, box) {
                   final width = box.maxWidth;
-                  final cell = width / destinations.length;
+                  final cell = width / mobileDestinations.length;
                   return PrismHorizontalDrag(
                     rightOnly: false,
                     onStart: (d) => _scrub(d.localPosition.dx, width),
@@ -154,7 +157,7 @@ class _DockState extends ConsumerState<_Dock> {
                         ),
                         Row(
                           children: [
-                            for (final (i, destination) in destinations.indexed)
+                            for (final (i, destination) in mobileDestinations.indexed)
                               Expanded(
                                 child: _Tab(
                                   destination,
@@ -227,12 +230,15 @@ class _Tab extends StatelessWidget {
                       ),
                   ],
                 ),
-                Text(
-                  destination.short,
-                  textAlign: TextAlign.center,
-                  style: PrismTypography.navigation.copyWith(
-                    color: ink,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    destination.short,
+                    textAlign: TextAlign.center,
+                    style: PrismTypography.navigation.copyWith(
+                      color: ink,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
                   ),
                 ),
               ],

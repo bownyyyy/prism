@@ -126,6 +126,12 @@ class _NotesHeader extends ConsumerWidget {
     await showPrismActionSheet(
       context,
       actions: [
+        if (context.handset)
+          PrismActionItem(
+            label: graphDestination.label,
+            icon: graphDestination.icon,
+            onTap: () => navigate(context, ref, graphDestination.path),
+          ),
         PrismActionItem(
           label: state.selecting ? '完成' : '多选管理',
           icon: PrismIcons.selectAll,
@@ -199,14 +205,14 @@ class _NotesHeader extends ConsumerWidget {
             ),
       subBar: mobile ? switcher : null,
       actions: [
-        if (mobile)
+        if (!mobile)
+          switcher
+        else if (!context.handset)
           PrismIconButton(
             icon: PrismIcons.folder,
             label: '集合与主题',
             onPressed: () => navigate(context, ref, '/collections'),
-          )
-        else
-          switcher,
+          ),
         PrismIconButton(
           key: const ValueKey('notes-actions'),
           icon: PrismIcons.more,
