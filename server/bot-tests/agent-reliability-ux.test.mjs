@@ -24,6 +24,20 @@ const form={
 }
 const answers={time_slot:'pm',frequency:'每周',count:'3',online:false}
 
+test('建记录本的聊天回合要求精简追问，并区分空表与真实数据',async t=>{
+  const h=await fixture(t)
+  await h.send('做个健身记录表，之后我自己填动作和重量')
+  await h.run()
+  const {instructions,tools}=h.turns[0]
+  assert.match(instructions,/discover.*记录本.*复用/)
+  assert.match(instructions,/空表.*不写入.*示例/)
+  assert.match(instructions,/缺失.*留空.*不.*编造/)
+  assert.match(instructions,/只问.*关键/)
+  const wait=tools.find(tool=>tool.name==='request_wait')
+  assert.match(wait.description,/只问.*必要/)
+  assert.match(wait.inputSchema.properties.form.properties.fields.items.properties.options.description,/2.*3/)
+})
+
 test('8315a09f 记忆写入后、工具回调返回前执行 poll 也能看到新的 run.refs',async t=>{
   const gate=Promise.withResolvers()
   let written,polled,aborted

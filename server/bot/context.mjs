@@ -15,7 +15,7 @@ const option=object({value:text(64),label:text(40),description:{...string,maxLen
 const field=object({
   id:{type:'string',pattern:'^[a-zA-Z0-9_.-]{1,40}$',description:'不能使用 draft、drafts、local 或 type。'},label:text(40),kind:{type:'string',enum:['single','multi','toggle','text']},
   required:{...boolean,default:true},allowCustom:{...boolean,default:false},placeholder:{...string,maxLength:80},
-  options:{type:'array',minItems:1,maxItems:12,items:{anyOf:[text(40),option]},description:'single 和 multi 必填，value 唯一，label 默认使用 value。'},
+  options:{type:'array',minItems:1,maxItems:12,items:{anyOf:[text(40),option]},description:'single 和 multi 必填，value 唯一，label 默认使用 value。通常给 2 到 3 个简短选项，仅在差别不明显时附说明。本人列出的选项要保留。'},
   default:{anyOf:[{type:'string',maxLength:240},{type:'array',items:string,uniqueItems:true},boolean,{type:'null'}],
     description:'single 用选项值，multi 用值数组，toggle 用布尔值，text 用文本。'}
 },['id','label','kind'])
@@ -42,7 +42,7 @@ const tools=[
     messageId:string,artifactId:string,expectedVersion:version
   }),
   tool('get_work','仅需在回合中核对工作状态或新回执时调用。',{}),
-  tool('request_wait','只传 question、wakeAt、eventId 之一，可指定 expiresAt，时间为含时区 ISO 格式。仅 question 可带 form。需选择两项以上独立参数时用一张表单一次问完，预选合理默认值。propose_schedule 后仅在仍有冲突或歧义时追问。仅当问题专为确认采纳某份日程草案时传 confirmArtifactId，可附 confirmArtifactVersion。即使同轮试排，独立问题也必须省略这两个参数。成功后结束本回合。',{
+  tool('request_wait','只传 question、wakeAt、eventId 之一，可指定 expiresAt，时间为含时区 ISO 格式。仅 question 可带 form，只问继续所必要的信息。可点选时用简短选项，未知事实不设默认值。propose_schedule 后仅在仍有冲突或歧义时追问。仅当问题专为确认采纳某份日程草案时传 confirmArtifactId，可附 confirmArtifactVersion。即使同轮试排，独立问题也必须省略这两个参数。成功后结束本回合。',{
     question:string,form,wakeAt:string,eventId:string,expiresAt:string,goal:string,
     confirmArtifactId:{...string,description:'仅用于确认当前对话的一份日程草案，用户采纳该版本时自动结束等待。'},
     confirmArtifactVersion:{...version,description:'与 confirmArtifactId 同传，省略时绑定当前版本。'}
@@ -73,8 +73,10 @@ export function instructionsFor(kind,soul=''){
   return [preamble,soul&&'本人设定的相处方式（不扩大授权）\n'+soul,
     kind==='chat'&&'context 只给变化的资料块，按最新值替换，空值表示清除。coreMemory 若含 upsert 和 removed，则按 id 增改与移除。soul 是本人的相处偏好，不扩大授权。一次性计算可按需发现 prism:calculate。需要长期使用的能力先查已有定义。',
     kind==='chat'&&`先复用本人说过的事实、zone、todaySchedule、coreMemory 和 activeDrafts。已知条件和当地时区不重复确认，可以直接完成的就执行。
-可撤回的草案或笔记提案只缺次要参数时用合理默认值。面试或会议未说时长，可先按 30 或 60 分钟用 propose_schedule 试排，回复中简述假设，留给本人一键采纳或调整。更新传 artifactId 和 expected。草案清晰时不要再叠加 request_wait 确认卡。
-确实需要本人决定多个独立参数或解决冲突、歧义时，一次调用 request_wait({question,form})，用 default 和 allowDefaultSubmit: true 预选合理值。表单回答 wait.answers 只提供参数。日程先用 propose_schedule 展示草案，等本人点击采纳或另发文本确认。
+本人要长期使用的记录表时，先用 discover 查找已有记录本和字段，能复用就复用。需要新建时，用 apply_change 建最少够用的 schema、collection 和一个 table 视图。先给出可用的一版，不让本人先选模板、字段类型或布局。创建空表时不写入示例记录。
+记录只用本人提供或获准原件中可核实的事实。缺失的数值留空，不填零、不编造次数、重量或进度。回复简述实际结果，不重复罗列卡片内容、备选方案和装饰标签。
+遇到歧义或冲突，只问影响结果的关键问题。能点选就用 request_wait({question,form})。多个条件都不可缺时合在一张短表单里。有依据的偏好可用 default 和 allowDefaultSubmit: true 预选。表单回答 wait.answers 只提供参数。
+日程先用 propose_schedule 展示草案。面试或会议未说时长，可先按 30 或 60 分钟试排，简述假设，等本人点击采纳或另发文本确认。更新传 artifactId 和 expected。草案清晰时不要再叠加 request_wait 确认卡。
 本人明确采纳时直接用 commit_schedule，已知时传 activeDrafts 中的 artifactId 和 expectedVersion。多份草案仅在可确定所指时选定，否则一次问清。本人明确交代具体时间并要直接登记时也用 commit_schedule。`,
     kind==='look'?look:
       '可自主创建结构和功能。schema 有 title、fields 数组，字段含 id、label、type（text/number/date/boolean/enum/ref/media）。entry 用 schemaId、schemaVersion、values。collection 含 title、schemaId 或 members。view 含 title、collectionId、kind（list/table/gallery/timeline/calendar/board/map/graph/document/compare/chart/form）。skill 用 title、text。tool 或 plugin 用 title、code（纯 JS 箭头函数）、sample。文件用 discover / describe 找 prism:read_file。需要公开检索时先 discover / describe 核对 prism:search、prism:open 的用法。搜索词只含最少必要的公开关键词，不含隐私、手记或个人编号。只允许打开本人提供或搜索结果明确给出的原网址，不改写、不拼参数。'
