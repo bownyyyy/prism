@@ -43,7 +43,7 @@ String collectionPath(String id, {String? view}) => Uri(
 String topicPath(String id) => '/topics/${Uri.encodeComponent(id)}';
 String extensionPath([String? id]) =>
     Uri(path: '/extensions', queryParameters: id == null ? null : {'id': id}).toString();
-const settingsTabs = ['', 'devices', 'conflicts', 'voice', 'triage', 'update'];
+const settingsTabs = ['', 'devices', 'conflicts', 'voice', 'triage', 'update', 'skills'];
 String settingsPath(int index) =>
     index > 0 && index < settingsTabs.length ? '/settings?tab=${settingsTabs[index]}' : '/settings';
 

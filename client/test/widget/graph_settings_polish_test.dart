@@ -32,7 +32,7 @@ void main() {
 
   for (final (width, scale) in [(390.0, 1.0), (320.0, 2.0)]) {
     phase3Test(
-      'All six settings tabs share a scrollable track at $width / $scale',
+      'All settings tabs share a scrollable track at $width / $scale',
       (app, t) async {
         app.container.read(updateProvider)
           ..capabilities = UpdateCapabilities(updates: Directory('updates'))
@@ -44,7 +44,7 @@ void main() {
         expect(t.widget<PrismPageHeader>(_header(SettingsScreen)).compact, isTrue);
         final segments = t.widget<Segments>(tabs);
         expect(segments.scrollable, isTrue);
-        expect(segments.items, ['外观', '设备', '冲突', '语音', '整理', '更新']);
+        expect(segments.items, ['外观', '设备', '冲突', '语音', '整理', '技能', '更新']);
         expect(find.byType(AppearancePage), findsOneWidget);
         expect(find.text('色彩比例'), findsNothing);
         expect(find.text('中性表面层级与语义色'), findsNothing);
@@ -53,7 +53,7 @@ void main() {
         expect(update, findsOneWidget);
         await app.click(update);
         expect(app.path, '/settings?tab=update');
-        expect(t.widget<Segments>(tabs).index, 5);
+        expect(t.widget<Segments>(tabs).index, 6);
         expect(t.getRect(tabs).contains(t.getCenter(update)), isTrue);
         final badge = find.descendant(
           of: _header(SettingsScreen),
@@ -84,10 +84,10 @@ void main() {
   }
 
   phase3Test(
-    'An unsupported update deep link stays inside the five-tab track',
+    'An unsupported update deep link falls back to appearance',
     (app, t) async {
       final segments = t.widget<Segments>(_tabs(SettingsScreen));
-      expect(segments.items, hasLength(5));
+      expect(segments.items, ['外观', '设备', '冲突', '语音', '整理', '技能']);
       expect(segments.index, 0);
       expect(find.byType(AppearancePage), findsOneWidget);
     },
@@ -232,8 +232,8 @@ void main() {
     app.go('/settings?tab=update');
     await app.settle();
     final segments = t.widget<Segments>(_tabs(SettingsScreen));
-    expect(segments.items, ['外观', '设备与同步', '冲突', '语音', '笔记整理', '关于与更新']);
-    expect(segments.index, 5);
+    expect(segments.items, ['外观', '设备与同步', '冲突', '语音', '笔记整理', '技能', '关于与更新']);
+    expect(segments.index, 6);
   }, route: '/graph');
 
   phase3Test(

@@ -6,6 +6,7 @@ import 'package:prism_client/features/settings/appearance.dart';
 import 'package:prism_client/features/settings/note_triage.dart';
 import 'package:prism_client/features/settings/conflicts.dart';
 import 'package:prism_client/features/settings/devices.dart';
+import 'package:prism_client/features/settings/skills.dart';
 import 'package:prism_client/features/settings/update_section.dart';
 import 'package:prism_client/features/settings/voice_settings.dart';
 import 'package:prism_client/shell/navigation.dart';
@@ -20,16 +21,18 @@ class SettingsScreen extends ConsumerWidget {
     final n = ref.watch(conflictsProvider.select((s) => s.valueOrNull?.length ?? 0));
     final supported = ref.watch(updateProvider.select((controller) => controller.supported));
     final compact = context.narrow;
-    final items = [
-      '外观',
-      compact ? '设备' : '设备与同步',
-      n == 0 ? '冲突' : '冲突 $n',
-      '语音',
-      compact ? '整理' : '笔记整理',
-      if (supported) compact ? '更新' : '关于与更新',
-    ];
+    final items = {
+      0: '外观',
+      1: compact ? '设备' : '设备与同步',
+      2: n == 0 ? '冲突' : '冲突 $n',
+      3: '语音',
+      4: compact ? '整理' : '笔记整理',
+      6: '技能',
+      if (supported) 5: compact ? '更新' : '关于与更新',
+    };
     final tab = settingsTabs.indexOf(GoRouterState.of(context).uri.queryParameters['tab'] ?? '');
-    final page = tab >= 0 && tab < items.length ? tab : 0;
+    final page = items.containsKey(tab) ? tab : 0;
+    final visible = items.keys.toList();
     return WorkspacePane(
       header: PrismPageHeader(
         title: '设置',
@@ -48,9 +51,9 @@ class SettingsScreen extends ConsumerWidget {
             update: supported && ref.watch(availableUpdateProvider) != null,
             child: Segments(
               scrollable: true,
-              items: items,
-              index: page,
-              onSelect: (i) => navigate(context, ref, settingsPath(i)),
+              items: items.values.toList(),
+              index: visible.indexOf(page),
+              onSelect: (i) => navigate(context, ref, settingsPath(visible[i])),
             ),
           ),
         ),
@@ -69,6 +72,7 @@ class SettingsScreen extends ConsumerWidget {
                 2 => const ConflictsPage(),
                 3 => const VoiceSettings(),
                 5 => const UpdateSection(),
+                6 => const SkillsPage(),
                 _ => const AppearancePage(),
               },
             ),

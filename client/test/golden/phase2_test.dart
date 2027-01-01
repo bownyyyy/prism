@@ -74,7 +74,7 @@ void main() {
             await app.settle();
             expect(app.path, '/settings?tab=update');
             final tabs = find.byType(Segments);
-            expect(tester.widget<Segments>(tabs).index, 5);
+            expect(tester.widget<Segments>(tabs).index, 6);
             expect(tester.getRect(tabs).contains(tester.getCenter(find.text('更新'))), isTrue);
             expect(find.byType(UpdateSection), findsOneWidget);
           }
