@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.6.0] - 2027-01-01
+
 ### Added
 - Manage personal skills in Settings on Windows and Android. Preview text from a Markdown file or the clipboard, edit, enable, archive, restore, and review previous versions. Imported and assistant-created skills start disabled.
 - Browse and copy the server's read-only guides for record design, views and follow-up questions. The assistant can look up relevant personal skills without loading unrelated instructions into each chat.
