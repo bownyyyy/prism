@@ -82,10 +82,12 @@ final class ConversationSummary {
     required this.updated,
     required this.messageCount,
     required this.activeWorkCount,
+    this.openingLine,
     this.match,
   });
   final ConversationObject conversation;
   final String preview, updated;
+  final String? openingLine;
   final int messageCount, activeWorkCount;
   final SearchHit? match;
   String get id => conversation.id;
@@ -94,6 +96,24 @@ final class ConversationSummary {
   bool get archived => conversation.archived;
   String? get snippet => match?.snippet;
   String? get matchedMessageId => match?.type == 'message' ? match!.id : null;
+}
+
+String? _openingLine(ObjectDao dao, ConversationObject chat) {
+  if (chat.id == PrismConstants.mainConversationId || chat.title.trim().isNotEmpty) return null;
+  final first = dao.sql
+      .select(
+        r'''
+    SELECT id FROM objects_head WHERE type='message' AND deleted=0
+      AND json_extract(data_json,'$.conversationId')=? AND author='user'
+      AND trim(json_extract(data_json,'$.text'))<>''
+    ORDER BY created,rowid LIMIT 1''',
+        [chat.id],
+      )
+      .firstOrNull;
+  if (first == null) return null;
+  final text = dao.visible(first['id']! as String)?.text.trim() ?? '';
+  if (text.isEmpty) return null;
+  return String.fromCharCodes(text.runes.take(30)).split('\n').first.trim();
 }
 
 List<WorkObject> _conversationWork(ObjectDao dao, String id, DateTime now) {
@@ -169,6 +189,7 @@ final class LoadConversations extends DataRequest<List<ConversationSummary>> {
       summaries.add(
         ConversationSummary(
           conversation: conversation,
+          openingLine: count == 0 ? null : _openingLine(dao, conversation),
           preview: String.fromCharCodes((latest?.text ?? '').trim().runes.take(120)),
           updated: row['recent']! as String,
           messageCount: count,
@@ -184,6 +205,7 @@ final class LoadConversations extends DataRequest<List<ConversationSummary>> {
 
 typedef ConversationDetail = ({
   ConversationObject conversation,
+  String? openingLine,
   List<MessageObject> messages,
   List<WorkObject> works,
   Set<String> pendingWork,
@@ -279,6 +301,7 @@ final class LoadConversationDetail extends DataRequest<ConversationDetail> {
     return (
       offset: start,
       conversation: conversation,
+      openingLine: _openingLine(dao, conversation),
       messages: messages.length > limit ? messages.sublist(1) : messages,
       more: messages.length > limit,
       works: works,

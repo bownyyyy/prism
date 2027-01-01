@@ -470,7 +470,17 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
       spacing: 7,
       children: [
         Semantics(label: ready ? '助手在线' : '助手未连接', child: dot(ready ? t.sigOk : t.ink3)),
-        Flexible(child: label(chat == null ? '主对话' : conversationTitle(chat), strong: true)),
+        Flexible(
+          child: label(
+            chat == null
+                ? '主对话'
+                : conversationTitle(
+                    chat,
+                    openingLine: widget.switchChat == null ? detail?.openingLine : null,
+                  ),
+            strong: true,
+          ),
+        ),
         if (widget.switchChat != null)
           PrismIcon(PrismIcons.chevronDown, size: PrismIcon.small, color: t.ink3),
       ],

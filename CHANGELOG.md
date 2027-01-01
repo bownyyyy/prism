@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Ask the assistant to reuse existing record books, start new tables empty, and ask only for missing decisions that affect the result.
 - Show selected answers first in long assistant forms. Expand a field to compare choices and use the pencil to enter a custom answer. Simplified note and schedule proposals.
 - Show short choices inline and group consecutive yes-or-no fields in desktop record forms. Add a custom record title on demand.
+- Keep the main chat above a collapsible side chat list in the desktop sidebar. Show one line per chat, using the opening message for untitled chats. Search and history still show message previews.
 
 ### Fixed
 - Let users answer a yes-or-no question with no default in one tap. Hide the previous version in the activity log when an item has no earlier version.

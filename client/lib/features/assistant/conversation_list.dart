@@ -12,11 +12,11 @@ import 'package:prism_client/features/shared/text_prompt.dart';
 import 'package:prism_client/shell/ui.dart';
 import 'package:prism_client/state/session.dart';
 
-String conversationTitle(ConversationObject conversation) =>
+String conversationTitle(ConversationObject conversation, {String? openingLine}) =>
     conversation.id == PrismConstants.mainConversationId
     ? '主对话'
     : conversation.title.trim().isEmpty
-    ? '新对话'
+    ? openingLine ?? '新对话'
     : conversation.title;
 
 Future<void> createChat(BuildContext context, WidgetRef ref, ValueChanged<String> open) async {
@@ -143,6 +143,7 @@ class _ConversationListState extends ConsumerState<ConversationList> {
   bool _archived = false;
   bool _expanded = true;
   String? _hovered;
+  String? _focused;
   int _limit = 60;
 
   @override
@@ -189,27 +190,29 @@ class _ConversationListState extends ConsumerState<ConversationList> {
                 spacing: 4,
                 children: [
                   Expanded(child: search),
-                  PrismIconButton(
-                    key: const ValueKey('chat-menu'),
-                    icon: PrismIcons.more,
-                    label: '对话菜单',
-                    onPressed: () => showPrismActionSheet(
-                      context,
-                      actions: [
-                        PrismActionItem(
-                          label: '历史会话',
-                          icon: PrismIcons.history,
-                          onTap: sidebar.history,
-                        ),
-                        PrismActionItem(
-                          label: '已归档',
-                          icon: PrismIcons.archive,
-                          onTap: () => setState(() {
-                            _archived = true;
-                            _limit = 60;
-                          }),
-                        ),
-                      ],
+                  Builder(
+                    builder: (button) => PrismIconButton(
+                      key: const ValueKey('chat-menu'),
+                      icon: PrismIcons.more,
+                      label: '对话菜单',
+                      onPressed: () => showPrismActionSheet(
+                        button,
+                        actions: [
+                          PrismActionItem(
+                            label: '历史会话',
+                            icon: PrismIcons.history,
+                            onTap: sidebar.history,
+                          ),
+                          PrismActionItem(
+                            label: '已归档',
+                            icon: PrismIcons.archive,
+                            onTap: () => setState(() {
+                              _archived = true;
+                              _limit = 60;
+                            }),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -354,9 +357,21 @@ class _ConversationListState extends ConsumerState<ConversationList> {
                                 color: compact ? t.ink3 : t.accentInk,
                                 semanticLabel: '已置顶',
                               ),
-                            Expanded(child: label(conversationTitle(chat), strong: !compact)),
-                            if (!compact || _hovered == row.id)
-                              ConversationActions(chat, onRemoved: removed),
+                            Expanded(
+                              child: label(
+                                conversationTitle(
+                                  chat,
+                                  openingLine: compact ? row.openingLine : null,
+                                ),
+                                strong: !compact,
+                              ),
+                            ),
+                            Visibility(
+                              visible: !compact || _hovered == row.id || _focused == row.id,
+                              // The open menu still needs the button's context after mouse exit.
+                              maintainState: true,
+                              child: ConversationActions(chat, onRemoved: removed),
+                            ),
                           ],
                         );
                         final tile = GestureDetector(
@@ -405,9 +420,18 @@ class _ConversationListState extends ConsumerState<ConversationList> {
                         );
                         if (!compact) return tile;
                         return MouseRegion(
+                          key: ValueKey(row.id),
                           onEnter: (_) => setState(() => _hovered = row.id),
                           onExit: (_) => setState(() => _hovered = null),
-                          child: tile,
+                          child: Focus(
+                            canRequestFocus: false,
+                            onFocusChange: (focused) {
+                              if (focused || _focused == row.id) {
+                                setState(() => _focused = focused ? row.id : null);
+                              }
+                            },
+                            child: tile,
+                          ),
                         );
                       },
                     ),
