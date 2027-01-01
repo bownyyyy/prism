@@ -388,9 +388,43 @@ class _EntryEditorState extends ConsumerState<EntryEditor> {
 
   Widget _field(FieldSpec f) {
     final slots = _slots[f.id]!;
+    final editable = !f.readOnly && (row?.writable(f) ?? true);
+    final name = f.required ? '${f.label}（必填）' : f.label;
+    if (editable &&
+        f.kind == FieldKind.enumValue &&
+        f.multiple &&
+        f.options.length <= 8 &&
+        f.options.every((option) => option.runes.length <= 12) &&
+        slots.every((s) => f.options.contains(s.raw)) &&
+        slots.map((s) => s.raw).toSet().length == slots.length) {
+      return LabeledField(
+        name,
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final option in f.options)
+              PrismFilterChip(
+                label: option,
+                selected: slots.any((s) => s.raw == option),
+                onSelected: (_) => setState(() {
+                  final index = slots.indexWhere((s) => s.raw == option);
+                  if (index < 0) {
+                    slots.add(_Slot(option));
+                  } else {
+                    slots.removeAt(index).dispose();
+                  }
+                  _changed.add(f.id);
+                  error = null;
+                }),
+              ),
+          ],
+        ),
+      );
+    }
     return LabeledField(
-      '${f.label}${f.required ? '（必填）' : ''}',
-      f.readOnly || row != null && !row!.writable(f)
+      name,
+      !editable
           ? label(row?.display(f) ?? '只读', color: context.prism.ink2, lines: 2)
           : Column(
               mainAxisSize: MainAxisSize.min,

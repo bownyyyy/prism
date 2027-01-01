@@ -6,7 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Manage personal skills in Settings on Windows and Android. Preview text from a Markdown file or the clipboard, edit, enable, archive, restore, and review previous versions. Imported and assistant-created skills start disabled.
+- Browse and copy the server's read-only guides for record design, views and follow-up questions. The assistant can look up relevant personal skills without loading unrelated instructions into each chat.
+
 ### Changed
+- Select multiple short options directly in record forms. Existing field definitions and saved entries stay intact.
 - Put record books in the phone dock and moved the knowledge graph to the Notes menu. The desktop sidebar keeps its shortcuts.
 - Show color swatches when creating a collection. Offer list, table and gallery first when creating a view, with other layouts and field selection available on demand.
 - Ask the assistant to reuse existing record books, start new tables empty, and ask only for missing decisions that affect the result.
