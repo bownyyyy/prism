@@ -40,6 +40,7 @@ import 'package:prism_client/platform/vault_key_bridge.dart';
 
 export 'package:prism_client/data/db/dao_search.dart' show NoteSort;
 export 'package:prism_client/data/db/local_store.dart' show DeleteResult, ObjectTarget;
+export 'package:prism_client/domain/models/dynamic_ext.dart' show SkillInfo;
 
 part 'requests.dart';
 part 'reminder_requests.dart';

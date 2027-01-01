@@ -55,6 +55,18 @@ final class SkillObject extends ExtensionObject {
   SkillObject(Json j) : super(j, 'skill', const {'text', 'whenToUse'});
 }
 
+typedef SkillInfo = ({
+  String id,
+  int version,
+  String title,
+  String whenToUse,
+  String text,
+  String status,
+  bool writable,
+  bool blocked,
+  bool restorable,
+});
+
 abstract base class CalculationObject extends ExtensionObject {
   CalculationObject(Json j, String kind)
     : super(j, kind, const {'code', 'sample', 'network', 'permissions'});

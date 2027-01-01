@@ -1,17 +1,5 @@
 part of 'data_worker.dart';
 
-typedef SkillInfo = ({
-  String id,
-  int version,
-  String title,
-  String whenToUse,
-  String text,
-  String status,
-  bool writable,
-  bool blocked,
-  bool restorable,
-});
-
 final class ListBuiltinSkills extends DataRequest<List<SkillInfo>> {
   const ListBuiltinSkills();
   @override
@@ -19,20 +7,7 @@ final class ListBuiltinSkills extends DataRequest<List<SkillInfo>> {
     final client = r.api;
     final items = await client.builtinSkills();
     if (client != r._api || r._closed) throw const StaleRevision();
-    return [
-      for (final item in items)
-        (
-          id: item['id']! as String,
-          version: item['version']! as int,
-          title: item['title']! as String,
-          whenToUse: item['whenToUse']! as String,
-          text: item['text']! as String,
-          status: 'active',
-          writable: false,
-          blocked: false,
-          restorable: false,
-        ),
-    ];
+    return items;
   }
 }
 
@@ -44,12 +19,16 @@ bool _personalSkill(_CollectionScope scope, PrismObject o, {bool write = false})
     scope.allowed(o, write: write) &&
     scope.dao.policy.allows(o, write: write);
 
-SkillInfo _skillInfo(_CollectionScope scope, PrismObject o, {bool historical = false}) {
+SkillInfo _skillInfo(
+  _CollectionScope scope,
+  PrismObject o, {
+  required bool blocked,
+  bool historical = false,
+}) {
   final status = stringValue(o.data['status']) ?? 'active';
   final writable =
       (_editableSkillStates.contains(status) || status == 'archived') &&
       _personalSkill(scope, o, write: true);
-  final blocked = scope.active(o) && _inUse(scope, o.id);
   return (
     id: o.id,
     version: o.v,
@@ -68,9 +47,13 @@ final class ListSkills extends DataRequest<List<SkillInfo>> {
   @override
   List<SkillInfo> _run(_Runtime r) {
     final scope = _CollectionScope(r.dao);
+    late final dependencies = {
+      for (final extension in scope.objects(extensionKinds))
+        if (scope.active(extension)) ..._depends(extension),
+    };
     return [
       for (final o in scope.objects(['skill']))
-        if (_personalSkill(scope, o)) _skillInfo(scope, o),
+        if (_personalSkill(scope, o)) _skillInfo(scope, o, blocked: dependencies.contains(o.id)),
     ];
   }
 }
@@ -87,7 +70,7 @@ final class SkillRevision extends DataRequest<SkillInfo> {
     if (prior == null || !_personalSkill(scope, now) || !_personalSkill(scope, prior)) {
       throw const StaleRevision();
     }
-    return _skillInfo(scope, prior, historical: true);
+    return _skillInfo(scope, prior, historical: true, blocked: _inUse(scope, now.id));
   }
 }
 
@@ -137,7 +120,6 @@ final class SaveSkill extends DataRequest<SourceRef> {
         !_editableSkillStates.contains(next.status ?? 'active')) {
       throw StateError('技能不可修改');
     }
-    _checkSkillName(scope, next);
     _checkLifecycle(scope, next);
     return r.local.save([Edit('skill', fields, id: next.id, expected: old?.v ?? 0)]).single.ref;
   }
@@ -151,10 +133,10 @@ final class ArchiveSkill extends DataRequest<SourceRef> {
   SourceRef _run(_Runtime r) {
     final scope = _CollectionScope(r.dao);
     final old = scope.checked(current, write: true, installed: true);
-    if (!_personalSkill(scope, old, write: true) ||
-        !(archived
-            ? _editableSkillStates.contains(old.status ?? 'active')
-            : old.status == 'archived')) {
+    final allowed = archived
+        ? _editableSkillStates.contains(old.status ?? 'active')
+        : old.status == 'archived';
+    if (!allowed || !_personalSkill(scope, old, write: true)) {
       throw StateError('技能不可修改');
     }
     final patch = {'status': archived ? 'archived' : 'disabled'};

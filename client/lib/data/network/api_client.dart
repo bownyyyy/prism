@@ -7,6 +7,7 @@ import 'package:prism_client/core/constants.dart';
 import 'package:prism_client/data/db/local_store.dart' show containsPrivateData;
 import 'package:prism_client/data/network/protocol.dart';
 import 'package:prism_client/data/voice/xfyun_iat.dart';
+import 'package:prism_client/domain/models/dynamic_ext.dart' show SkillInfo;
 import 'package:prism_client/domain/models/prism_object.dart';
 
 /// One authenticated client per pairing. Loopback HTTP is only available by
@@ -168,26 +169,38 @@ final class ApiClient implements SyncTransport {
       (await _json('compute', {'id': wireId(id), 'version': version, 'args': args})
           as Json)['value'];
 
-  Future<List<Json>> builtinSkills() async {
+  Future<List<SkillInfo>> builtinSkills() async {
     final response = await _json('skills');
     if (response is! Json || response['items'] is! List<Object?>) {
       throw const FormatException('Invalid skill catalog');
     }
     final seen = <String>{};
-    final items = <Json>[];
+    final items = <SkillInfo>[];
     for (final item in response.list<Object?>('items')) {
-      if (item is! Json ||
-          !wireId(item['id']).startsWith('prism:skill:') ||
-          !seen.add(item['id']! as String) ||
-          ![
-            'title',
-            'whenToUse',
-            'text',
-          ].every((key) => item[key] is String && (item[key]! as String).trim().isNotEmpty)) {
+      if (item is! Json) throw const FormatException('Invalid built-in skill');
+      final id = wireId(item['id']);
+      if (!id.startsWith('prism:skill:') || !seen.add(id)) {
         throw const FormatException('Invalid built-in skill');
       }
-      wireInt(item['version'], minimum: 1);
-      items.add(item);
+      String requiredText(String key) {
+        final value = item[key];
+        if (value is! String || value.trim().isEmpty) {
+          throw const FormatException('Missing skill text');
+        }
+        return value;
+      }
+
+      items.add((
+        id: id,
+        version: wireInt(item['version'], minimum: 1),
+        title: requiredText('title'),
+        whenToUse: requiredText('whenToUse'),
+        text: requiredText('text'),
+        status: 'active',
+        writable: false,
+        blocked: false,
+        restorable: false,
+      ));
     }
     return items;
   }

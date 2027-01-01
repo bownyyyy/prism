@@ -30,11 +30,11 @@ typedef ExtensionDetails = ({
 });
 
 bool _restorable(_CollectionScope scope, PrismObject o) {
-  if (o.data['status'] == 'quarantined' || !scope.dao.policy.allows(o, write: true)) return false;
   if (o is SkillObject) {
     return _personalSkill(scope, o, write: true) &&
         _editableSkillStates.contains(o.status ?? 'active');
   }
+  if (o.data['status'] == 'quarantined' || !scope.dao.policy.allows(o, write: true)) return false;
   if (o is! SchemaObject) return true;
   final fields = o.data['fields'];
   return fields is List<Object?> &&
@@ -152,7 +152,9 @@ final class InspectExtension extends DataRequest<ExtensionDetails> {
 /// Mobile only requests full history after explicit user intent. Inspecting
 /// it never mutates the durable heads cursor or caches unrelated revisions.
 Future<List<PrismObject>> _priorRevisions(_Runtime r, SourceRef current, {int? version}) async {
-  final now = _CollectionScope(r.dao).checked(current, installed: true);
+  final initial = _CollectionScope(r.dao);
+  final now = initial.checked(current, installed: true);
+  if (now is SkillObject && !_personalSkill(initial, now)) throw StateError('技能不可用');
   final result = <PrismObject>[];
   bool matches(PrismObject o) =>
       o.id == now.id &&
@@ -199,7 +201,8 @@ Future<List<PrismObject>> _priorRevisions(_Runtime r, SourceRef current, {int? v
   }
   final scope = _CollectionScope(r.dao);
   scope.checked(current, installed: true);
-  result.removeWhere((o) => !scope.allowed(o));
+  if (now is SkillObject && !_personalSkill(scope, now)) throw StateError('技能不可用');
+  result.removeWhere((o) => o is SkillObject ? !_personalSkill(scope, o) : !scope.allowed(o));
   return result..sort((a, b) => b.v.compareTo(a.v));
 }
 
@@ -227,12 +230,14 @@ final class ExtensionHistory extends DataRequest<List<ExtensionRevision>> {
 
 void _checkLifecycle(_CollectionScope scope, PrismObject next) {
   if (!extensionKinds.contains(next.type)) throw StateError('请核对扩展');
-  if (next is SkillObject && scope.active(next)) _checkSkillName(scope, next);
+  if (next is SkillObject && next.status != 'archived') _checkSkillName(scope, next);
   if (!scope.active(next)) {
     if (_inUse(scope, next.id)) throw StateError('仍有其他功能在用');
     return;
   }
-  if (next.type != 'automation') scope.unique(next.type, next.title, except: next.id);
+  if (next is! SkillObject && next.type != 'automation') {
+    scope.unique(next.type, next.title, except: next.id);
+  }
   final seen = <String>{};
   void visit(PrismObject o) {
     for (final id in _depends(o)) {
@@ -295,7 +300,6 @@ final class ChangeExtension extends DataRequest<SourceRef> {
     if (restore != null) {
       if (prior == null || !scope.allowed(prior)) throw const StaleRevision();
       if (!_restorable(scope, old) || !_restorable(scope, prior)) throw StateError('扩展不可回退');
-      if (prior is SkillObject && !scope.active(prior)) _checkSkillName(scope, prior);
       _checkLifecycle(scope, prior);
       return r.local.rollbackExtension(old, prior).ref;
     }
