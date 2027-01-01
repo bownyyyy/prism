@@ -2,6 +2,7 @@
 export const components = 'list table gallery timeline calendar board map graph document compare chart form'.split(' ')
 export const extensions = 'schema collection view skill tool plugin automation'.split(' ')
 export const active = o => !!o && !o.deleted && (o.data.status ?? 'active') === 'active'
+export const skillLimits = Object.freeze({title:120,whenToUse:500,text:12000})
 export const check = (ok, message, code='invalid', meta) => {
   if (!ok) throw Object.assign(new Error(message), {code, ...(meta ?? {})})
 }
@@ -55,6 +56,19 @@ export function validateExtension(t,o,previous,migration=false) {
   if (!extensions.includes(type)) return
   const catalog=t.list().filter(e=>extensions.includes(e.type) && e.id!==id)
   check(['active','disabled','archived','quarantined','draft','sleeping'].includes(d.status ?? 'active'),'请核对扩展状态')
+  if(type==='skill'){
+    for(const [key,max] of Object.entries(skillLimits)){
+      const content=d[key]
+      if(key==='whenToUse'&&content==null||previous&&previous.data[key]===content)continue
+      check(typeof content==='string'&&content.trim()&&content.length<=max&&!content.includes('\0'),
+        '请核对技能名称、使用场景和正文','invalid',{reason:'invalid_skill',field:'data.'+key,
+          hint:'请提供不超过 '+max+' 个字符的文字',retryable:true})
+    }
+    if(!previous||previous.data.title!==d.title){
+      const name=d.title.trim().toLowerCase()
+      check(!catalog.some(e=>e.type==='skill'&&e.data.title?.trim?.().toLowerCase()===name),'已有同名技能')
+    }
+  }
   if (!active(o)) {
     check(!catalog.some(e=>active(e) && dependencies(e).includes(id)),'还有其他功能在用，请先停用它们')
     return

@@ -87,6 +87,20 @@ try {
     if (line==='close') break
     switch(line) {
       case 'trace': answer({trace:trace.splice(0),leaked}); break
+      case 'skills':
+        answer(await service.db.tx(t=>{
+          const run={kind:'chat',id:uuid(),workId:uuid(),policy:policy(t)}
+          const call=(name,args)=>invoke(t,{name,args,run,operationId:uuid()})
+          const items=call('discover',{kind:'skill'}).items
+          return {items:items.map(({id,version})=>call('describe',{id,version}))}
+        }))
+        break
+      case 'propose-skill':
+        answer(await service.db.tx(t=>invoke(t,{
+          name:'apply_change',operationId:uuid(),run:{kind:'chat',id:uuid(),workId:uuid(),policy:policy(t)},
+          args:{type:'skill',data:{title:'训练部位',whenToUse:'健身打卡',text:'记录明确提到的部位。'}}
+        })))
+        break
       case 'voice-on': configured=true; answer({ok:true}); break
       case 'voice-quota':
         await service.db.tx(t=>t.set('private/voice/xfyun-iat-v2',

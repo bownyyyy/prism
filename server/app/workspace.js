@@ -174,6 +174,7 @@ export class Transaction {
 export function ownerChange(t,c,deviceId,adoption) {
   const {id,type,expected,operationId,compensates}=c
   check(isId(id)&&isId(operationId)&&Number.isInteger(expected)&&expected>=0,'请核对操作编号')
+  check(!id.startsWith('prism:skill:'),'内置技能只读，请使用新的个人技能编号','denied')
   const prev=t.get(id,true)
   check(userTypes.includes(type),'这项操作需要服务端处理','denied')
   check(!prev || !!prev.local===!!c.local,'不能更换资料保存位置')

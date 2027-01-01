@@ -114,7 +114,8 @@ export function evaluate(t,w,run,ids,text,can){
       delivered.add(kind)
       if(!resolvedProposal||can(current))artifacts.push({...ref(resolvedProposal?current:target),kind,operationId:id})
       result=true
-    }else if(['view','wiki','collection','skill','tool','plugin'].includes(target.type)&&active(target)){
+    }else if(['view','wiki','collection','skill','tool','plugin'].includes(target.type)&&
+      (active(target)||target.type==='skill'&&target.author==='bot'&&target.data.status==='disabled')){
       delivered.add(target.type)
       artifacts.push({...ref(target),kind:target.type,operationId:id})
       result=true

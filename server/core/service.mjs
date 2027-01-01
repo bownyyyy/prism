@@ -1,6 +1,7 @@
 import {createVoiceHandler} from './xfyun.mjs'
 import {searchGateway} from './search.mjs'
 import {secret as loadSecret} from '../bot/secrets.mjs'
+import {builtinSkills} from '../bot/skills.mjs'
 import {connectFences,writeFence} from './fences.mjs'
 import {createServer} from 'node:http'
 import {isDeepStrictEqual} from 'node:util'
@@ -267,6 +268,10 @@ export async function start({sqlite,url,host='127.0.0.1',port=0,admin,runner=run
       const isAdmin=admin && timingSafeEqual(Buffer.from(digest(admin)),Buffer.from(digest(token))) &&
         ['invite','devices','revoke','fences'].includes(path)
       const auth=t=>isAdmin?'admin':authenticate(t,token)
+      if(path==='skills'){
+        await db.tx(auth)
+        return send(200,{items:builtinSkills})
+      }
       if(path==='media'){
         const result=await db.tx(t=>{
           auth(t)

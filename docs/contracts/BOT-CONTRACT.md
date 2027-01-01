@@ -14,6 +14,13 @@
 - follow_links 和 get_day_context 接受从 0 开始的整数 cursor，返回已授权数量 count，每页最多 16 条，末页 cursor 为 null。翻页期间若资料变化，重新从首屏查询。日查询使用消息或委托时区，按开始时刻和编号排序。区间右端不含，截止单列，同时列出无时段且无截止的未完成事项。
 - wiki、claim、memory 写入时服务端重新计算 evidence.basis 和 evidence.context。同一原件修订只算一项，原 refs 保留片段。助手消息与引文可作为有归属的补充，不能单独构成本人证据。归档记忆停止供助手读取，下沉到 topic 的记忆可按需搜索。
 
+### 技能目录和个人技能
+
+- 设置页展开内置技能时，配对设备通过 `POST /api/skills` 读取 `{items:[{id,version,title,whenToUse,text}]}`。定义来自 `server/bot/skills.mjs`，改动正文或适用场景时同步递增该项的 version。保留 `prism:skill:` 前缀。内置定义不进入个人资料库，复制时生成独立编号。
+- 个人技能沿用 `skill` 对象和既有同步、冲突及历史版本机制。名称、场景、正文的上限分别为 120、500、12000 个 UTF-16 代码单元。旧版技能可以没有 whenToUse。导入只读取 Markdown 的 name、description 和正文，保留 `imported:true` 来源标志，不采用文件声明的编号、开关和权限。
+- 助手新建时调用 `apply_change`，传入 `type="skill"` 及 `data={title,whenToUse,text}`。网关保存为 disabled，回执带 `requiresActivation:true`。本人可在设置页启用。归档后恢复到关闭状态，回退版本前会显示目标版本的状态。
+- 对话只常驻内置索引。每轮从可见、启用且有使用场景的个人技能中，按名称和场景匹配最多三项 skillHints。助手用 `discover({kind:"skill",query})` 查目录，用 `describe({id,version})` 读取正文。来源由服务端标记为 builtin 或 personal。技能无执行入口，正文不提供写入授权，导入内容沿用外部材料限制。
+
 ## 1.3 检索和工作记录
 
 - originMessageId 指最初交代，messageId 随答复和改口前进。缺失原始编号的旧工作可用 resumeFrom.priorMessageId 或当前消息回看。流式预览以 runId、workId、conversationId 和连续 seq 为准。停止、缺段、版本变更后不拼接残片。

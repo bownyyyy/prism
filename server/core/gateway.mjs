@@ -6,7 +6,8 @@ import {allowed,independent,rejected,searchScope,memoryScope} from './visibility
 import {resurrects,transientCore,sensitive} from './memory.mjs'
 import {rank,ranked,resultPassage} from '../bot/recall.mjs'
 import {resolveZone} from '../bot/context.mjs'
-import {active,queryCollection,check,extensions,isId} from '../app/extensions.js'
+import {availableSkill,builtinSkills} from '../bot/skills.mjs'
+import {active,queryCollection,check,extensions,isId,skillLimits} from '../app/extensions.js'
 import {internal} from '../app/workspace.js'
 
 const quick=await getQuickJS()
@@ -41,6 +42,9 @@ const builtin=[
     '{slots:[{title,start,end,id?}]}',schema({slots:{type:'array',maxItems:30,items:schema({title:string,start:string,end:string,id:string},['start','end'])}},['slots'])]
 ].map(([id,title,words,whenToUse,usage,inputSchema])=>({id:'prism:'+id,v:1,type:'tool',
   data:{title,keywords:words.split(' '),whenToUse,usage,inputSchema}}))
+const guides=builtinSkills.map(({id,version,title,whenToUse})=>({
+  id,v:version,type:'skill',data:{title,whenToUse}
+}))
 
 function deny(ok,reason,message,hint,field,code='denied'){
   check(ok,message,code,{reason,field,hint,retryable:['invalid','conflict'].includes(code)})
@@ -170,19 +174,20 @@ export function invoke(t,{name,args={},run,operationId,semanticMatches}) {
   const excluded=id=>id&&id!==focus&&t.read('reject/'+pairKey(focus,id))
   const can=o=>!!o&&o.id!==run.workId&&!internal(o)&&allowed(t,o,purpose)&&
     (!focus||!excluded(o.id)&&!references(o,{includeMembers:o.type!=='collection'}).some(r=>excluded(r.id)))
+  const readable=o=>o.type!=='skill'||availableSkill(o,disabled)
   const read=id=>{
     const o=t.get(id)
-    deny(can(o),'object_unavailable','资料不可用','请使用当前可见资料的编号，不能读取已撤回的内容','id')
+    deny(can(o)&&readable(o),'object_unavailable','资料不可用','请使用当前可见资料的编号，不能读取已撤回的内容','id')
     return o
   }
-  const all=type=>searchScope(t,run,type)
+  const all=type=>searchScope(t,run,type,readable)
   const source=t.get(run.messageId??run.automationId)
   function planResult(response,slots){
     const annotated=annotate(slots,all('action'))
     return {...response,kind:'plan',slots:annotated,hasConflicts:annotated.some(s=>s.busy)}
   }
-  const available=o=>builtin.includes(o) || extensions.includes(o.type) && active(o) && can(o)
-  const catalog=()=>[...builtin,...t.list().filter(o=>!internal(o)&&extensions.includes(o.type) && available(o))]
+  const catalog=()=>[...builtin,...(run.kind==='chat'&&!disabled.includes('describe')?guides:[]),
+    ...t.list().filter(o=>extensions.includes(o.type)&&active(o)&&readable(o)&&can(o))]
     .filter(o=>!disabled.includes(o.id)&&!(o.id==='prism:decision'&&disabled.includes('commit_schedule')))
     .filter(o=>process.env.PRISM_SEARCH_URL||!['prism:open','prism:search'].includes(o.id))
   const event={operation:name,workId:run.workId,runId:run.id,trigger:run.kind,operationId,author:'bot'}
@@ -211,6 +216,13 @@ export function invoke(t,{name,args={},run,operationId,semanticMatches}) {
       'object_not_writable','不能覆盖这份资料','只能更新同类型、允许修改且由助手生成的资料','id')
     deny(!previous||expected===previous.v,'version_mismatch','资料版本不匹配','请先读取最新版本，再传入匹配的 expected','expected')
     deny(data&&typeof data==='object'&&!Array.isArray(data),'missing_data','缺少内容','请提供完整 data 对象','data','invalid')
+    if(type==='skill'){
+      deny(run.kind==='chat'&&!id,'skill_review_required','技能由本人管理','请新建个人技能供本人查看，不覆盖原件','id')
+      deny(Object.keys(data).every(key=>['title','whenToUse','text','status'].includes(key)),
+        'skill_text_only','技能只接受文字','只提交 title、whenToUse 和 text，不附加依赖或工具权限','data')
+      deny(typeof data.whenToUse==='string','missing_trigger','请补充使用场景','请在 whenToUse 中说明何时使用','data.whenToUse','invalid')
+      data={...data,status:'disabled'}
+    }
     if(type==='memory'){
       deny(!previous?.data.ownerLocked&&data.ownerLocked!==true,'memory_locked','记忆由本人锁定','不要修改本人锁定的记忆或设置锁定状态','data.ownerLocked')
       check(typeof data.text==='string'&&data.text.trim(),'记忆需要正文')
@@ -279,7 +291,8 @@ export function invoke(t,{name,args={},run,operationId,semanticMatches}) {
     verifyCode(proposal,t.compute)
     const o=t.put(type,data,realId,{expected:expected??0,author:'bot',runId:run.id,workId:run.workId,
       operationId,refs,trigger:run.kind,basis:'workspace'})
-    const response={...ref(o),type,status:'committed',operationId,refs:[ref(o)]}
+    const response={...ref(o),type,status:'committed',operationId,refs:[ref(o)],
+      ...(type==='skill'?{requiresActivation:true}:{})}
     t.set(receipt,{fingerprint,response})
     return response
   }
@@ -349,11 +362,21 @@ export function invoke(t,{name,args={},run,operationId,semanticMatches}) {
     }
     case 'discover':
       result=slice(rank(catalog().filter(o=>!args.kind||o.type===args.kind),args.query),args.cursor,
-        o=>({id:o.id,version:o.v,kind:o.type,title:o.data.title,risk:['prism:extension.rollback','prism:decision'].includes(o.id)?'write':'read'}))
+        o=>({id:o.id,version:o.v,kind:o.type,title:o.data.title,risk:['prism:extension.rollback','prism:decision'].includes(o.id)?'write':'read',
+          ...(o.type==='skill'?{origin:guides.includes(o)?'builtin':'personal',whenToUse:o.data.whenToUse}:{})}))
       result.refs=result.refs.filter(r=>!r.id.startsWith('prism:'));break
     case 'describe':case 'invoke': {
       const o=catalog().find(x=>x.id===args.id && x.v===args.version)
       deny(o,'tool_unavailable','找不到可用的指定版本','请通过 discover 核对可用的 id 和 version','id')
+      if(o.type==='skill'){
+        deny(name==='describe','not_callable','技能只提供文字说明','请用 describe 阅读技能','id')
+        const guide=builtinSkills.find(s=>s.id===o.id)
+        result=guide?{...guide,origin:'builtin'}:{
+          ...ref(o),type:'skill',origin:'personal',title:o.data.title,whenToUse:o.data.whenToUse,
+          text:typeof o.data.text==='string'?o.data.text.slice(0,skillLimits.text):'',refs:[ref(o)]
+        }
+        break
+      }
       if(name==='describe'){
         result=builtin.includes(o)?o:{...details(o,can,t),sample:o.data.sample}
         break

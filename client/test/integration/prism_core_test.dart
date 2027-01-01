@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:prism_client/data/db/dao_objects.dart';
 import 'package:prism_client/data/db/encrypted_db.dart';
 import 'package:prism_client/data/db/local_store.dart';
+import 'package:prism_client/data/skill_import.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/assistant.dart';
 import 'package:prism_client/domain/models/knowledge.dart';
@@ -86,6 +87,63 @@ void main() {
       ]),
     );
   }
+
+  test(
+    'real core | built-in skills stay separate and personal skills require activation',
+    () async {
+      await start();
+      await pair();
+      Future<List<Json>> skills() async => (await core.request('skills')).list<Json>('items');
+      final official = await phone.send(const ListBuiltinSkills());
+      final described = await skills();
+      expect(official, hasLength(3));
+      for (final skill in official) {
+        expect(skill.writable, isFalse);
+        final result = described.singleWhere((row) => row['id'] == skill.id);
+        expect(result['version'], skill.version);
+        expect(result['text'], skill.text);
+      }
+      expect(await desktop.send(const ListSkills()), isEmpty);
+      final draft = parseSkillMarkdown(
+        '---\nname: training\ndescription: 健身打卡\nstatus: active\n---\n一起记录训练部位。',
+      );
+      final saved = await desktop.send(
+        SaveSkill(title: draft.title, whenToUse: draft.whenToUse, text: draft.text, imported: true),
+      );
+      await desktop.send(const SyncLibrary());
+      await phone.send(const SyncLibrary());
+      expect((await phone.send(const ListSkills())).single.status, 'disabled');
+      expect(await skills(), hasLength(3));
+      final enabled = await phone.send(ChangeExtension.toggle(saved, true));
+      await phone.send(const SyncLibrary());
+      await desktop.send(const SyncLibrary());
+      final active = (await skills()).singleWhere((row) => row['id'] == saved.id);
+      expect(active['text'], draft.text);
+      expect(active['origin'], 'personal');
+      final edited = await desktop.send(
+        SaveSkill(title: draft.title, whenToUse: draft.whenToUse, text: '只记动作。', current: enabled),
+      );
+      await desktop.send(const SyncLibrary());
+      await phone.send(const SyncLibrary());
+      final prior = await phone.send(SkillRevision(edited, enabled.v!));
+      expect((await phone.send(GetObject(saved.id)))!.data['imported'], true);
+      expect(prior.text, draft.text);
+      final reverted = await phone.send(ChangeExtension.rollback(edited, enabled.v!));
+      await phone.send(const SyncLibrary());
+      await desktop.send(const SyncLibrary());
+      expect((await desktop.send(const ListSkills())).single.text, draft.text);
+      await desktop.send(ArchiveSkill(reverted, archived: true));
+      await desktop.send(const SyncLibrary());
+      expect(await skills(), hasLength(3));
+      final proposed = await core.request('propose-skill');
+      await phone.send(const SyncLibrary());
+      final personal = await phone.send(const ListSkills());
+      expect(personal.singleWhere((s) => s.id == saved.id).status, 'archived');
+      expect(personal.singleWhere((s) => s.id == proposed['id']).status, 'disabled');
+      expect(await skills(), hasLength(3));
+      expect((await core.trace()).where((item) => item['url'] == '/api/skills'), hasLength(1));
+    },
+  );
 
   test('real core | independent chats, gateway proposals, locks and reversible archive', () async {
     await start();
