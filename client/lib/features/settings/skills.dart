@@ -2,9 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_client/data/skill_import.dart';
 import 'package:prism_client/data/worker/data_worker.dart';
 import 'package:prism_client/domain/models/prism_object.dart';
-import 'package:prism_client/domain/skill_import.dart';
 import 'package:prism_client/features/collections/controls.dart';
 import 'package:prism_client/features/settings/sections.dart';
 import 'package:prism_client/shell/ui.dart';
@@ -54,10 +54,15 @@ class _SkillsPageState extends ConsumerState<SkillsPage> {
     }
   }
 
-  Future<void> _edit(String title, {SkillDraft? draft, SourceRef? current}) async {
+  Future<void> _edit(
+    String title, {
+    SkillDraft? draft,
+    SourceRef? current,
+    bool imported = false,
+  }) async {
     final saved = await showPrismModalSheet<bool>(
       context,
-      _SkillEditor(title, draft: draft, current: current),
+      _SkillEditor(title, draft: draft, current: current, imported: imported),
       desktopWidth: 554,
     );
     if (mounted && saved == true && current == null) notice(context, '已保存，打开开关后启用。');
@@ -65,7 +70,7 @@ class _SkillsPageState extends ConsumerState<SkillsPage> {
 
   Future<void> _import() async {
     final draft = await showPrismModalSheet<SkillDraft>(context, const _SkillImport());
-    if (mounted && draft != null) await _edit('预览导入', draft: draft);
+    if (mounted && draft != null) await _edit('预览导入', draft: draft, imported: true);
   }
 
   Future<void> _open(SkillInfo item, {bool builtin = false}) async {
@@ -423,7 +428,8 @@ class _SkillHistoryState extends ConsumerState<_SkillHistory> {
 }
 
 class _SkillEditor extends ConsumerStatefulWidget {
-  const _SkillEditor(this.heading, {this.draft, this.current});
+  const _SkillEditor(this.heading, {this.draft, this.current, required this.imported});
+  final bool imported;
   final String heading;
   final SkillDraft? draft;
   final SourceRef? current;
@@ -478,7 +484,15 @@ class _SkillEditorState extends ConsumerState<_SkillEditor> {
     try {
       await ref
           .read(libraryProvider)
-          .request(SaveSkill(title: title, whenToUse: when, text: text, current: widget.current));
+          .request(
+            SaveSkill(
+              title: title,
+              whenToUse: when,
+              text: text,
+              current: widget.current,
+              imported: widget.imported,
+            ),
+          );
       if (mounted && ModalRoute.isCurrentOf(context) == true) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {

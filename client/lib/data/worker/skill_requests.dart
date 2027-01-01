@@ -87,8 +87,15 @@ void _checkSkillName(_CollectionScope scope, PrismObject next) {
 }
 
 final class SaveSkill extends DataRequest<SourceRef> {
-  const SaveSkill({required this.title, required this.whenToUse, required this.text, this.current});
+  const SaveSkill({
+    required this.title,
+    required this.whenToUse,
+    required this.text,
+    this.current,
+    this.imported = false,
+  });
   final String title, whenToUse, text;
+  final bool imported;
   final SourceRef? current;
 
   @override
@@ -107,21 +114,22 @@ final class SaveSkill extends DataRequest<SourceRef> {
         fields['text']!.length > 12000) {
       throw ArgumentError('请核对技能名称、使用场景和正文');
     }
+    final data = <String, Object?>{...fields, if (old == null && imported) 'imported': true};
     final next =
-        old?.withData(fields) ??
+        old?.withData(data) ??
         SkillObject({
           'id': PrismIds.operationId(),
           'type': 'skill',
           'v': 1,
           'created': DateTime.now().toUtc().toIso8601String(),
-          'data': fields,
+          'data': data,
         });
     if (!_personalSkill(scope, next, write: true) ||
         !_editableSkillStates.contains(next.status ?? 'active')) {
       throw StateError('技能不可修改');
     }
     _checkLifecycle(scope, next);
-    return r.local.save([Edit('skill', fields, id: next.id, expected: old?.v ?? 0)]).single.ref;
+    return r.local.save([Edit('skill', data, id: next.id, expected: old?.v ?? 0)]).single.ref;
   }
 }
 

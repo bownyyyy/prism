@@ -264,7 +264,13 @@ class _ExtensionInspectorState extends ConsumerState<_ExtensionInspector> {
     if (result == null) return NoticeView(state.isLoading ? '正在读取…' : '扩展暂时不可用');
     final enabled = item.status == 'active';
     final code = const {'plugin', 'tool'}.contains(item.type);
-    final locked = busy || !item.writable || result.blocked || item.status == 'quarantined';
+    final skill = item.type == 'skill';
+    final locked =
+        busy ||
+        !item.writable ||
+        result.blocked ||
+        item.status == 'quarantined' ||
+        (skill && !result.restorable);
     final path = switch (item.type) {
       'collection' => collectionPath(item.id),
       'view' when item.parent != null => collectionPath(item.parent!, view: item.id),
@@ -341,7 +347,13 @@ class _ExtensionInspectorState extends ConsumerState<_ExtensionInspector> {
                 style: PrismButtonStyle.secondary,
                 onPressed: () => context.go(path),
               ),
-            if (item.version > 1)
+            if (skill)
+              PrismButton(
+                label: '管理我的技能',
+                style: PrismButtonStyle.secondary,
+                onPressed: () => navigate(context, ref, settingsPath(6)),
+              ),
+            if (!skill && item.version > 1)
               PrismButton(
                 key: const ValueKey('extension-history'),
                 label: history == null ? '查看旧版' : '收起旧版',

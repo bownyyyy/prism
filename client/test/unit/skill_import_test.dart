@@ -1,4 +1,4 @@
-import 'package:prism_client/domain/skill_import.dart';
+import 'package:prism_client/data/skill_import.dart';
 import 'package:test/test.dart';
 
 void main() {

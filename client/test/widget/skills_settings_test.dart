@@ -117,6 +117,21 @@ void main() {
     );
   }
 
+  scenario('An archived extension opens skill management without activating it', (app, t) async {
+    final saved = await app.request(
+      const SaveSkill(title: '阅读摘记', whenToUse: '分享书摘时', text: '区分摘录和感想。'),
+    );
+    await app.request(ArchiveSkill(saved, archived: true));
+    app.go('/extensions?id=${saved.id}');
+    await app.settle();
+    expect(t.widget<PrismSwitch>(keyOf('extension-toggle')).onChanged, isNull);
+    await app.click(find.text('管理我的技能'));
+    expect(app.path, _route);
+    await app.click(find.text('已归档'));
+    await app.click(find.text('恢复'));
+    expect((await _only(app)).status, 'disabled');
+  });
+
   for (final phone in [false, true]) {
     scenario(
       'Skills open from settings and toggles persist on ${phone ? 'phone' : 'desktop'}',
@@ -168,6 +183,7 @@ void main() {
         expect(skill.status, 'disabled');
         expect(skill.text, '按我提供的记录整理，不推测原因。');
         expect(skill.whenToUse, '每周复盘时');
+        expect((await app.request(GetObject(skill.id)))!.data['imported'], true);
         expect(
           (await app.request(GetObject(skill.id)))!.data.containsKey('allowed-tools'),
           isFalse,
